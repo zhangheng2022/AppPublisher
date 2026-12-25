@@ -1,0 +1,33 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins*
+build/
+**/Flutter/ephemeral/
+**/flutter/ephemeral/
+
+# Local tooling
+.idea/
+*.iml
+.DS_Store
+*.log
+
+# App packages
+*.ipa
+*.apk
+*.aab
+*.app
+*.hap
+
+# Store credentials and signing files
+.env
+.env.*
+credentials/
+credentials.json
+*service-account*.json
+*.p8
+*.p12
+*.pem
+*.jks
+*.keystore
+*.mobileprovision
+key.properties
