@@ -1,10 +1,13 @@
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app.dart';
+import 'app/router.dart';
+import 'ui/features/publish/publish_view_model.dart';
 import 'ui/local_repositories.dart';
 import 'ui/features/updates/update_controller.dart';
 
@@ -15,17 +18,18 @@ void main(List<String> args) {
     WidgetsBinding.instance.addPostFrameCallback((_) => exit(42));
     return;
   }
-  runApp(const ProviderScope(child: _DesktopSession()));
+  runApp(const ProviderScope(child: DesktopSession()));
 }
 
-class _DesktopSession extends ConsumerStatefulWidget {
-  const _DesktopSession();
+class DesktopSession extends ConsumerStatefulWidget {
+  const DesktopSession({super.key});
   @override
-  ConsumerState<_DesktopSession> createState() => _SessionState();
+  ConsumerState<DesktopSession> createState() => _SessionState();
 }
 
-class _SessionState extends ConsumerState<_DesktopSession> {
+class _SessionState extends ConsumerState<DesktopSession> {
   late final UpdateController updates;
+  late final AppLifecycleListener lifecycle;
   bool _key(KeyEvent event) {
     updates.activity();
     return false;
@@ -35,6 +39,20 @@ class _SessionState extends ConsumerState<_DesktopSession> {
   void initState() {
     super.initState();
     updates = ref.read(updatesProvider)..start();
+    lifecycle = AppLifecycleListener(
+      onExitRequested: () async {
+        final blocked = saveOpenDrafts(ref.read(openDrafts));
+        if (blocked == null) return AppExitResponse.exit;
+        if (blocked.unsaved && !blocked.busy) {
+          final router = ref.read(routerProvider);
+          final path = '/publish/${blocked.appId}';
+          if (router.routerDelegate.currentConfiguration.uri.path != path) {
+            router.go(path);
+          }
+        }
+        return AppExitResponse.cancel;
+      },
+    );
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(localRepositories, (_, next) {
       next.value?.packages.queue.start();
@@ -43,6 +61,7 @@ class _SessionState extends ConsumerState<_DesktopSession> {
 
   @override
   void dispose() {
+    lifecycle.dispose();
     HardwareKeyboard.instance.removeHandler(_key);
     super.dispose();
   }

@@ -155,11 +155,8 @@ class UpdateController extends ChangeNotifier {
                 ref.read(accountsProvider.notifier).lookingUp))) {
       return '等待当前任务完成。';
     }
-    for (final draft in ref.read(openDrafts)) {
-      if (draft.busy) return '等待发布操作完成。';
-      if (draft.unsaved) draft.save();
-      if (draft.unsaved) return '草稿未保存，已推迟安装。';
-    }
+    final draft = saveOpenDrafts(ref.read(openDrafts));
+    if (draft != null) return draft.busy ? '等待发布操作完成。' : '草稿未保存，已推迟安装。';
     return null;
   }
 

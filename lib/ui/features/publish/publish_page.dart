@@ -1,5 +1,3 @@
-import 'dart:ui' show AppExitResponse;
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
@@ -58,7 +56,6 @@ class _Editor extends StatefulWidget {
 
 class _EditorState extends State<_Editor> {
   PublishViewModel get vm => widget.vm;
-  late final AppLifecycleListener lifecycle;
   bool clearing = false;
   int? expanded;
   String? incoming;
@@ -104,14 +101,6 @@ class _EditorState extends State<_Editor> {
     expanded =
         (widget.repair ? vm.draft.rows.lastOrNull : vm.draft.rows.firstOrNull)
             ?.linkId;
-    lifecycle = AppLifecycleListener(
-      onExitRequested: () async {
-        vm.save();
-        return vm.unsaved || vm.busy
-            ? AppExitResponse.cancel
-            : AppExitResponse.exit;
-      },
-    );
   }
 
   @override
@@ -119,7 +108,6 @@ class _EditorState extends State<_Editor> {
     commonFocus.dispose();
     notesFocus.dispose();
     actionFocus.dispose();
-    lifecycle.dispose();
     vm.leave();
     super.dispose();
   }

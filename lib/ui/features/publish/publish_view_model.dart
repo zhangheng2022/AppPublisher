@@ -15,6 +15,15 @@ import '../../local_repositories.dart';
 
 final openDrafts = Provider((_) => <PublishViewModel>{});
 
+PublishViewModel? saveOpenDrafts(Iterable<PublishViewModel> drafts) {
+  PublishViewModel? blocked;
+  for (final draft in drafts) {
+    if (!draft.busy && draft.unsaved) draft.save();
+    if (draft.busy || draft.unsaved) blocked ??= draft;
+  }
+  return blocked;
+}
+
 // Keep unsaved input available after a route change, including a failed write.
 final publishProvider = Provider.family<PublishViewModel, int>((ref, id) {
   final packages = ref.watch(localRepositories).requireValue.packages;
