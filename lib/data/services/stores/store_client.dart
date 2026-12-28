@@ -138,6 +138,11 @@ class StoreAccess {
     } on StoreFailure {
       rethrow;
     } catch (_) {
+      if (a.market == Market.apple) {
+        throw const StoreFailure(
+          '无法解析 Apple 查询响应，请稍后重试或到 App Store Connect 核对应用资料',
+        );
+      }
       throw const StoreFailure('商店查询失败，请核对密钥格式、权限和应用标识');
     } finally {
       c.close();
@@ -337,6 +342,11 @@ class StoreClient {
         if (result.until > now) return result.token;
       } catch (_) {
         if (tokens[key] == future) tokens.remove(key);
+        if (market == Market.apple) {
+          throw const StoreFailure(
+            'Apple 请求签名失败，请在账号详情中检查或重新选择 App Store Connect 的 .p8 私钥',
+          );
+        }
         rethrow;
       }
       if (tokens[key] == future) tokens.remove(key);
@@ -398,7 +408,7 @@ class StoreClient {
 
   Future<Listing> inspect(String identifier, {String? remote}) async {
     final info = market == Market.apple
-        ? await appleListing(identifier)
+        ? await appleListing(identifier, remote: remote)
         : await androidListing(identifier);
     guard();
     require(

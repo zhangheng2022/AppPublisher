@@ -58,13 +58,13 @@ class LiveFixture extends PublishFixture {
 
   Iterable<http.Request> calls(String suffix) =>
       requests.where((r) => r.url.path.endsWith('/$suffix'));
-  Future<Account> account(Market m) async {
+  Future<Account> account(Market m, {bool personal = false}) async {
     final id = await accounts.save(
       alias: 'test-${m.name}',
       market: m,
-
+      personal: personal,
       fields: {
-        for (final k in m.fields)
+        for (final k in m.inputs(personal))
           k: switch (k) {
             '平台公钥' =>
               '-----BEGIN PUBLIC KEY-----\n$_rsa\n-----END PUBLIC KEY-----',

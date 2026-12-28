@@ -353,9 +353,14 @@ class _MatchState extends State<_MatchForm> {
                 onChange: (_) => setState(() {
                   candidate = null;
                   result = null;
+                  error = null;
                 }),
               ),
-              label: const Text('商店应用 ID（选填）'),
+              label: Text(
+                a.market == Market.apple
+                    ? '数字 Apple ID（选填，留空按 Bundle ID 查询）'
+                    : '商店应用 ID（选填）',
+              ),
               enabled: !looking,
             ),
             FButton(

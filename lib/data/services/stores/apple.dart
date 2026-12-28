@@ -56,10 +56,27 @@ extension AppleStore on StoreClient {
     return rows(result['data']);
   }
 
-  Future<Listing> appleListing(String package) async {
-    final app = (await _list('apps', {'filter[bundleId]': package})).single;
+  Future<Listing> appleListing(String package, {String? remote}) async {
+    final numericId = RegExp(r'^[0-9]+$');
+    require(
+      remote == null || numericId.hasMatch(remote),
+      '请填写 App Store Connect 中的数字 Apple ID，或留空按 Bundle ID 查询',
+    );
+    final apps = await _list('apps', {
+      if (remote == null) 'filter[bundleId]': package else 'filter[id]': remote,
+    });
+    require(
+      apps.isNotEmpty,
+      remote == null
+          ? '当前账号未查到此 Bundle ID。请核对应用访问权限，或填写数字 Apple ID 查询。'
+          : '当前账号未查到此 Apple ID。请核对数字 ID 和应用访问权限。',
+    );
+    require(apps.length == 1, 'Apple 返回多个应用，请核对数字 Apple ID 和 Bundle ID');
+    final app = apps.single;
     final id = _id(app), info = _attrs(app);
-    require(RegExp(r'^[0-9]+$').hasMatch(id), 'Apple 应用 ID 无效');
+    require(numericId.hasMatch(id), 'Apple 应用 ID 无效');
+    require(remote == null || remote == id, '商店返回的 Apple ID 与指定的应用不一致');
+    require(info['bundleId'] == package, '商店应用的 Bundle ID 与所选安装包不一致');
     final published = await _list('apps/$id/appStoreVersions', {
       'filter[platform]': 'IOS',
       'filter[appVersionState]': 'READY_FOR_DISTRIBUTION',
@@ -78,11 +95,7 @@ extension AppleStore on StoreClient {
         ? 'Apple 已有待处理版本或审核项目，请先在后台核对'
         : '';
     return Listing(
-      (
-        identifier: requiredValue(info['bundleId']),
-        remoteId: id,
-        name: requiredValue(info['name']),
-      ),
+      (identifier: package, remoteId: id, name: requiredValue(info['name'])),
       requiredValue(_attrs(published.single)['versionString']),
       '',
       {

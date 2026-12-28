@@ -13,6 +13,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+import '../../fixtures/account_fixtures.dart';
 import '../../fixtures/package_fixtures.dart';
 import '../../fixtures/live_fixture.dart';
 
@@ -160,6 +161,77 @@ void main() {
       }
     });
   }
+
+  test('Apple 个人密钥按数字 ID 查询，核对包标识后才读取版本', () async {
+    final a = await f.account(Market.apple, personal: true);
+    final info = await f.live.lookup(a, pkg, remote: '123');
+    expect(info.app.identifier, pkg);
+    final request = f.calls('apps').single;
+    expect(request.url.queryParameters, {'filter[id]': '123'});
+    final payload = request.headers['authorization']!.split('.')[1];
+    final claims = object(
+      jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(payload)))),
+    );
+    expect(claims['sub'], 'user');
+    expect(claims.containsKey('iss'), isFalse);
+    f.requests.clear();
+    await expectLater(
+      f.live.lookup(a, 'cn.example.other', remote: '123'),
+      throwsA(isA<StoreFailure>()),
+    );
+    expect(f.requests.single.url.path, '/v1/apps');
+    await expectLater(
+      f.live.lookup(a, pkg, remote: '456'),
+      throwsA(isA<StoreFailure>()),
+    );
+    expect(f.calls('appStoreVersions'), isEmpty);
+    await expectLater(
+      f.live.lookup(a, pkg, remote: pkg),
+      throwsA(isA<StoreFailure>()),
+    );
+    expect(f.requests, hasLength(2));
+  });
+
+  test('Apple 查询无结果、多条结果和回包异常均给出具体原因，不绑定', () async {
+    final a = await f.account(Market.apple);
+    final file = await f.add('pine.ipa', ipa());
+    final target = (appId: file.appId!, identity: file.info.identity);
+    for (final (data, reason) in <(List<Json>?, String)>[
+      ([], 'Bundle ID'),
+      ([{}, {}], '多个应用'),
+      (null, '响应'),
+    ]) {
+      f.intercept = (_) async => reply({'data': data});
+      await expectLater(
+        f.accounts.query(a, target),
+        throwsA(
+          isA<AccountError>().having((e) => e.message, '原因', contains(reason)),
+        ),
+      );
+    }
+    expect(f.requests, hasLength(3));
+    for (final r in f.requests) {
+      expect(r.method, 'GET');
+      expect(r.url.queryParameters, {'filter[bundleId]': pkg});
+    }
+    expect(f.accounts.state.links, isEmpty);
+  });
+
+  test('Apple 无法签名时提示检查 .p8 文件，不发送请求', () async {
+    final id = await f.accounts.save(
+      alias: 'test',
+      market: Market.apple,
+      fields: credentials(Market.apple),
+    );
+    f.accounts.connect(f.accounts.state.find(id)!, true);
+    await expectLater(
+      f.live.lookup(f.accounts.state.find(id)!, pkg),
+      throwsA(
+        isA<StoreFailure>().having((e) => e.message, '原因', contains('.p8')),
+      ),
+    );
+    expect(f.requests, isEmpty);
+  });
 
   test('批次隔离，Apple 仅上传，华为等待解析，小米仅上传留在草稿', () async {
     final p = await f.add('pine.apk', apk());
