@@ -96,15 +96,21 @@ void main() {
     final file = await f.add('only.apk', apk());
     final copy = f.store.copy(file.hash);
     f.store.tasks.db.execute('''
+      DROP TABLE policy;
       INSERT INTO mock_confirmations VALUES(1,1,1,0,'{"environment":"live"}',0);
       PRAGMA user_version=8;
     ''');
     await f.local.close();
     expect(() => PackageStore.open(f.root), throwsA(isA<ImportFailure>()));
     final db = sqlite3.open('${f.root.path}/library.sqlite');
+    addTearDown(db.close);
     expect(db.userVersion, 8);
+    expect(
+      db.select("SELECT 1 FROM sqlite_master WHERE name='policy'"),
+      isEmpty,
+    );
+    expect(db.select('PRAGMA foreign_key_check'), isEmpty);
     expect(db.select('SELECT * FROM mock_confirmations'), hasLength(1));
-    db.close();
     expect(copy.existsSync(), isTrue);
   });
 }
