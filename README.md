@@ -91,7 +91,16 @@ dart run tool/check.dart
 | Windows | `flutter run -d windows` | `flutter build windows --debug --no-pub` |
 | macOS | `flutter run -d macos` | `flutter build macos --debug --no-pub` |
 
-开发前请阅读[贡献指南](AGENTS.md)和[架构规范](docs/architecture.md)，了解功能目录、状态归属、路由和测试约定。
+开发前请阅读[贡献指南](AGENTS.md)和[架构规范](docs/architecture.md)。常用入口如下。
+
+| 需要修改的内容 | 源码与测试 |
+| --- | --- |
+| 桌面会话、路由、主题 | [应用组装](lib/app/) · [会话测试](test/app/local_repositories_test.dart) |
+| 页面与编辑状态 | [功能目录](lib/ui/features/) · [组件测试](test/ui/features/) |
+| 数据结构、发布规则 | [共享模型](lib/data/models/) · [模型测试](test/data/models/) |
+| 账号、安装包、预检、队列 | [业务仓库](lib/data/repositories/) · [仓库测试](test/data/repositories/) |
+| 数据库、验签、凭证、更新、商店协议 | [服务目录](lib/data/services/) · [服务测试](test/data/services/) |
+| 合成数据与独立验收 | [测试夹具](test/data/fixtures/) · [验收脚本](tool/acceptance/) |
 
 ## GitHub Actions
 

@@ -133,6 +133,15 @@ flutter test --no-pub
 - [工作台测试](../test/ui/features/home/home_page_test.dart)覆盖空列表、指南入口、键盘导航和窄窗布局。[指南测试](../test/ui/features/guide/guide_page_test.dart)覆盖鼠标、Tab、回车和深色窄窗口。复用 Forui 与 `context.theme`，保留可见焦点、文字换行和滚动能力。
 - [脚本测试](../test/tool/check_test.dart)在临时目录制造格式问题，验证提前退出和源文件不变。
 
+### 目录迁移后的复查
+
+- 在仓库根目录用 `git status --short -u` 核对未跟踪的文件，再用 `git ls-files -oi --exclude-standard -- lib test tool` 排查被忽略的源码，尤其是 `services/credentials/`。该目录只对生产和测试路径下的 Dart 源码开放，真实凭证留在系统凭证库。
+- 核对 [桌面会话](../lib/app/local_repositories.dart)创建商店访问服务。数据库目录不依赖商店协议。用[会话测试](../test/app/local_repositories_test.dart)和[商店替身测试](../test/data/repositories/releases/live_store_test.dart)验证关闭、重开和连接释放。
+- 移动 [Windows 更新实现](../lib/data/services/updates/windows_update.dart)时同步检查[安装器验收脚本](../tool/acceptance/installer.ps1)中的源码路径。脚本会读取该模块，并比对应用和签名脚本的证书指纹。
+- 用 `flutter test --no-pub tool/acceptance/history.dart` 比较摘要与完整记录。用 [Windows 验收流程](m9-acceptance.md)验证合成数据库升级、重启和整库恢复。两项验收均从 [fixtures](../test/data/fixtures/) 读取合成样本。
+
+本轮目录迁移以 `e38cfd2` 为代码基线。176 项测试通过，65 个生产文件组成 56 个可达 Dart 库，未发现循环导入。Windows x64 Debug、Release 和三轮 1 GiB 合成大包验收通过。桌面目录构建的 `app.so` 含本机路径，验收脚本拒绝打包。从 Git 导出源码到独立目录重建后，空库、v5–v8 升级与重启、整库恢复、合成 APK 验签和跨进程凭证读写通过。本轮只验证未签名的本地构建，未进行正式发行或真实商店操作。
+
 ## 历史验收记录
 
 以下为旧版本实测记录，不代表当前版本提供相同功能。
