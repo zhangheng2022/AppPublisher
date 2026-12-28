@@ -120,27 +120,29 @@ class _BindingsState extends ConsumerState<BindingsPage> {
         const SizedBox(height: 20),
         Text('选择渠道账号', style: context.theme.typography.display.lg),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final a in options)
-              OptionButton(
-                '${a.market.label} · ${a.display}（${a.environment}）',
-                a.id == account,
-                () => setState(() {
-                  account = a.id;
-                  removing = null;
-                }),
-              ),
-            FButton(
-              mainAxisSize: .min,
-              variant: .ghost,
-              size: .sm,
-              onPress: () => context.push('/accounts'),
-              child: const Text('管理渠道账号'),
+        for (final a in options)
+          FItem(
+            prefix: Icon(
+              a.id == account ? FLucideIcons.circleCheck : FLucideIcons.circle,
             ),
-          ],
+            title: Text(
+              '${a.market.label} · ${a.display}（${a.environment}）',
+              maxLines: 6,
+            ),
+            onPress: () => setState(() {
+              account = a.id;
+              removing = null;
+            }),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FButton(
+            mainAxisSize: .min,
+            variant: .ghost,
+            size: .sm,
+            onPress: () => context.push('/accounts'),
+            child: const Text('管理渠道账号'),
+          ),
         ),
         if (options.isEmpty) const Text('暂无可用账号，请先添加或启用账号。'),
         if (active != null)
@@ -148,7 +150,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
             key: ValueKey((target, active.id, active.revision)),
             target: target,
             account: active,
-            current: data.current(target, active.market, active.demo),
+            current: data.current(target, active.market),
             vm: vm,
             busy: state.busy,
             done: () => setState(() => account = null),
@@ -179,18 +181,12 @@ class _MatchForm extends StatefulWidget {
 }
 
 class _MatchState extends State<_MatchForm> {
-  Scenario scenario = Scenario.unique;
   Lookup? result;
   StoreApp? candidate;
   String? error;
   bool looking = false;
   final name = TextEditingController();
   late final remoteId = TextEditingController(text: widget.account.scope);
-  @override
-  void initState() {
-    super.initState();
-    if (widget.account.demo) query();
-  }
 
   @override
   void dispose() {
@@ -200,7 +196,6 @@ class _MatchState extends State<_MatchForm> {
   }
 
   Future<void> query() async {
-    final chosen = scenario;
     setState(() {
       looking = true;
       result = null;
@@ -211,15 +206,14 @@ class _MatchState extends State<_MatchForm> {
       final response = await widget.vm.query(
         widget.account,
         widget.target,
-        chosen,
         remote: widget.account.online && remoteId.text.trim().isNotEmpty
             ? remoteId.text.trim()
             : null,
       );
-      if (!mounted || scenario != chosen) return;
+      if (!mounted) return;
       setState(() {
         result = response;
-        candidate = response.candidates.length == 1 && !response.blocked
+        candidate = response.candidates.length == 1
             ? response.candidates.first
             : null;
       });
@@ -237,7 +231,7 @@ class _MatchState extends State<_MatchForm> {
   @override
   Widget build(BuildContext context) {
     final a = widget.account;
-    final manual = !a.demo && !a.online || result?.scenario == Scenario.empty;
+    final manual = !a.online;
     final selected = candidate;
     return Padding(
       padding: const EdgeInsets.only(top: 20),
@@ -245,42 +239,19 @@ class _MatchState extends State<_MatchForm> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          if (a.demo || a.online) ...[
-            if (a.demo) ...[
-              Text('模拟查询结果', style: context.theme.typography.display.lg),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final s in Scenario.values)
-                    OptionButton(
-                      s.label,
-                      scenario == s,
-                      looking
-                          ? null
-                          : () => setState(() {
-                              scenario = s;
-                              result = null;
-                              candidate = null;
-                              error = null;
-                            }),
-                    ),
-                ],
+          if (a.online) ...[
+            Text('将用 ${a.display} 查询商店应用和当前版本。请核对后再绑定。'),
+            FTextField(
+              control: .managed(
+                controller: remoteId,
+                onChange: (_) => setState(() {
+                  candidate = null;
+                  result = null;
+                }),
               ),
-            ] else ...[
-              Text('将用 ${a.display} 查询商店应用和当前版本。请核对后再绑定。'),
-              FTextField(
-                control: .managed(
-                  controller: remoteId,
-                  onChange: (_) => setState(() {
-                    candidate = null;
-                    result = null;
-                  }),
-                ),
-                label: const Text('商店应用 ID（选填）'),
-                enabled: !looking,
-              ),
-            ],
+              label: const Text('商店应用 ID（选填）'),
+              enabled: !looking,
+            ),
             FButton(
               mainAxisSize: .min,
               variant: .outline,
@@ -289,38 +260,15 @@ class _MatchState extends State<_MatchForm> {
                 looking
                     ? '查询中'
                     : result == null
-                    ? a.demo
-                          ? '运行模拟验证'
-                          : '查询真实商店'
+                    ? '查询真实商店'
                     : '重新查询',
               ),
             ),
             if (error != null)
               Text(error!, style: TextStyle(color: context.theme.colors.error)),
-            if (result case final Lookup lookup) ...[
-              if (lookup.blocked)
-                Text(switch (lookup.scenario) {
-                  Scenario.conflict =>
-                    '商店返回 ${lookup.candidates.first.identifier}，与本地标识冲突，无法绑定。',
-                  Scenario.denied => '模拟账号权限不足，请更换账号或重试。',
-                  _ => '模拟查询超时，原有绑定未更改。请重试。',
-                }, style: TextStyle(color: context.theme.colors.error))
-              else if (lookup.candidates.length > 1)
-                for (final app in lookup.candidates)
-                  FItem(
-                    title: Text(app.name),
-                    subtitle: Text(app.remoteId),
-                    prefix: Icon(
-                      app == candidate
-                          ? FLucideIcons.circleCheck
-                          : FLucideIcons.circle,
-                    ),
-                    onPress: () => setState(() => candidate = app),
-                  ),
-            ],
           ],
           if (manual) ...[
-            Text(a.demo ? '未找到应用，可手动填写。保存后仍需验证。' : '手动填写后仍需验证。要查询商店，请先开启真实连接。'),
+            const Text('手动填写后仍需验证。要查询商店，请先开启真实连接。'),
             FTextField(
               control: .managed(controller: name),
               label: const Text('商店应用名称'),

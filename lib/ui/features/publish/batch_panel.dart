@@ -60,9 +60,7 @@ class _BatchPanelState extends State<_BatchPanel> {
         .forApp(vm.appId)
         .where((p) => p.cached && !p.info.signature.status.blocked)
         .toList();
-    final links = vm.accounts.links.where(
-      (l) => l.target.appId == vm.appId && l.live == vm.draft.live,
-    );
+    final links = vm.accounts.links.where((l) => l.target.appId == vm.appId);
     final ids = {
       ...files.map((p) => p.info.identity),
       ...links.map((l) => l.target.identity),
@@ -75,7 +73,7 @@ class _BatchPanelState extends State<_BatchPanel> {
     final eligible = {
       for (final l in targets)
         if (vm.accounts.find(l.accountId) case final a?
-            when a.usable && l.matched && (a.demo || a.online))
+            when a.usable && l.matched && a.online)
           l.id,
     };
     final checked = selected.intersection(eligible);

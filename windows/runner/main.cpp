@@ -1,6 +1,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <filesystem>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -11,6 +12,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
     CreateAndAttachConsole();
+  }
+
+  // Only installed copies participate in Setup's current-session interlock.
+  wchar_t path[MAX_PATH];
+  auto length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+  if (length && length < MAX_PATH &&
+      GetFileAttributesW((std::filesystem::path(path).parent_path() /
+                          L"version.txt").c_str()) != INVALID_FILE_ATTRIBUTES) {
+    // Keep this handle until process exit, including during Flutter teardown.
+    HANDLE running = CreateMutexW(nullptr, FALSE, L"Local\\AppPublisher.Installed");
+    if (!running || GetLastError() == ERROR_ALREADY_EXISTS) return EXIT_FAILURE;
   }
 
   // Initialize COM, so that it is available for use in the library and/or

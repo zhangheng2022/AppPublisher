@@ -40,9 +40,6 @@ class TaskStore {
       failures INTEGER NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '',
       intent INTEGER, release_receipt TEXT);
     CREATE INDEX IF NOT EXISTS reviews_due ON reviews(due);
-    CREATE TABLE IF NOT EXISTS simulated_calls(
-      job INTEGER, attempt INTEGER, step TEXT NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL,
-      PRIMARY KEY(job,attempt));
   ''');
 
   void migrateReviews() {
@@ -53,8 +50,7 @@ class TaskStore {
         OR (c.live=1 AND j.market='apple' AND
           (SELECT count(*) FROM remote_steps s WHERE s.job=j.id AND s.step IN ('version','build','review'))<3)
         THEN 'unknown' ELSE 'submitted' END,
-        CASE WHEN c.live=0 THEN 'simulation' WHEN j.stopped=1 THEN 'manual' ELSE 'local' END,
-        CASE WHEN c.live=0 AND j.market<>'xiaomi' THEN 0 END,
+        CASE WHEN j.stopped=1 THEN 'manual' ELSE 'local' END,NULL,
         '历史受理记录，请先核对版本'
       FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch WHERE j.phase='submitted'
     """);
@@ -64,17 +60,16 @@ class TaskStore {
       .select('SELECT job FROM reviews WHERE due<=? ORDER BY due,job', [at])
       .map((r) => r['job'] as int);
 
-  bool reviewing(bool live, String market, String identifier, String remote) =>
-      db
-          .select(
-            """
+  bool reviewing(String market, String identifier, String remote) => db
+      .select(
+        """
     SELECT 1 FROM reviews v JOIN release_jobs j ON v.job=j.id JOIN mock_confirmations c ON c.id=j.batch
-    WHERE c.live=? AND j.market=? AND (j.identifier=? OR (?<>'' AND j.remote=?))
+    WHERE c.live=1 AND j.market=? AND (j.identifier=? OR (?<>'' AND j.remote=?))
     AND v.stage NOT IN ('listed','rejected') LIMIT 1
   """,
-            [live ? 1 : 0, market, identifier, remote, remote],
-          )
-          .isNotEmpty;
+        [market, identifier, remote, remote],
+      )
+      .isNotEmpty;
 
   void updateReview(
     ReleaseTask j,
@@ -174,16 +169,15 @@ class TaskStore {
 
   // Must run in the same transaction that consumes the draft.
   void enqueue(int batch, List<Map<String, Object?>> targets) {
-    final live =
-        db.select('SELECT live FROM mock_confirmations WHERE id=?', [
-          batch,
-        ]).single['live'] ==
-        1;
+    if (db.select('SELECT id FROM mock_confirmations WHERE id=? AND live=1', [
+      batch,
+    ]).isEmpty) {
+      throw const DraftError('缺少真实发布确认');
+    }
     db.execute('INSERT INTO release_batches(id) VALUES(?)', [batch]);
     for (final (slot, t) in targets.indexed) {
       final remote = t['remoteId'] as String;
       if (reviewing(
-        live,
         t['market']! as String,
         t['identifier']! as String,
         remote,
@@ -193,7 +187,6 @@ class TaskStore {
       if (t['origin'] case final int origin) {
         final prior = job(origin);
         if (prior.review?.stage != ReviewStage.rejected ||
-            prior.live != live ||
             prior.market.name != t['market'] ||
             prior.identifier != t['identifier'] ||
             prior.remote != remote) {
@@ -202,9 +195,9 @@ class TaskStore {
       }
       final conflicts = db.select(
         """
-        SELECT j.id,j.phase FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch WHERE c.live=(SELECT live FROM mock_confirmations WHERE id=?) AND market=? AND (identifier=? OR (?<>'' AND remote=?))
+        SELECT j.id,j.phase FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch WHERE c.live=1 AND market=? AND (identifier=? OR (?<>'' AND remote=?))
         AND phase <> 'cancelled'""",
-        [batch, t['market'], t['identifier'], remote, remote],
+        [t['market'], t['identifier'], remote, remote],
       );
       final files = t['files'] as List<Object?>;
       for (final old in conflicts) {
@@ -220,9 +213,7 @@ class TaskStore {
                 file['build']! as String,
               ),
         )) {
-          throw DraftError(
-            '${t["identifier"]} 此构建已${live ? "" : "模拟"}提审，请勿重复提交',
-          );
+          throw DraftError('${t["identifier"]} 此构建已提审，请勿重复提交');
         }
       }
       db.execute(
@@ -251,11 +242,7 @@ class TaskStore {
         );
         if (db.updatedRows != 1) throw const DraftError('副本不可用，请重新预检');
       }
-      log(
-        id,
-        DateTime.now().millisecondsSinceEpoch,
-        live ? '已确认并加入真实队列' : '已确认并加入模拟队列',
-      );
+      log(id, DateTime.now().millisecondsSinceEpoch, '已确认并加入发布队列');
     }
   }
 
@@ -266,34 +253,32 @@ class TaskStore {
 
   ReleaseTask _read(Row r, {List<Row>? fileRows}) {
     final batch = jsonDecode(r['payload'] as String) as Map<String, dynamic>;
-    final live = r['live'] == 1;
-    if (batch['environment'] != (live ? 'live' : 'simulation') ||
+    if (r['live'] != 1 ||
+        batch['environment'] != 'live' ||
         batch['app'] != r['app']) {
       throw const DraftError('任务环境或应用不匹配');
     }
     final data =
         (batch['targets'] as List<dynamic>)[r['slot'] as int]
             as Map<String, dynamic>;
-    if (live) {
-      final changed =
-          r['action'] != data['action'] || r['notes'] != data['notes'];
-      if (data['signatureRisk'] == true &&
-          batch['acceptedSignatureRisk'] != true) {
-        throw const DraftError('缺少签名风险确认');
+    final changed =
+        r['action'] != data['action'] || r['notes'] != data['notes'];
+    if (data['signatureRisk'] == true &&
+        batch['acceptedSignatureRisk'] != true) {
+      throw const DraftError('缺少签名风险确认');
+    }
+    if (changed) {
+      final saved = r['consent'] as String?;
+      final consent = saved == null ? null : jsonDecode(saved);
+      if (data['action'] != 'upload' ||
+          consent is! List<dynamic> ||
+          consent.length != 3 ||
+          consent.first != r['action'] ||
+          consent[1] != r['notes'] ||
+          consent.last is! Map<String, dynamic>) {
+        throw const DraftError('任务与真实发布确认不匹配');
       }
-      if (changed) {
-        final saved = r['consent'] as String?;
-        final consent = saved == null ? null : jsonDecode(saved);
-        if (data['action'] != 'upload' ||
-            consent is! List<dynamic> ||
-            consent.length != 3 ||
-            consent.first != r['action'] ||
-            consent[1] != r['notes'] ||
-            consent.last is! Map<String, dynamic>) {
-          throw const DraftError('任务与真实发布确认不匹配');
-        }
-        data['extras'] = consent.last;
-      }
+      data['extras'] = consent.last;
     }
     final inputs = data['files'] as List<dynamic>;
     final files = <TransferFile>[];
@@ -338,7 +323,6 @@ class TaskStore {
               intent: r['intent'] as int?,
               receipt: r['release_receipt'] as String?,
             ),
-      live: live,
       id: r['id'] as int,
       batch: r['batch'] as int,
       app: r['app'] as int,
@@ -419,11 +403,6 @@ class TaskStore {
     return result;
   }
 
-  List<({int id, String name, int at})> get legacy => [
-    for (final r in db.select('''SELECT c.id,a.name,c.created FROM mock_confirmations c JOIN apps a ON c.app=a.id
-      WHERE c.id NOT IN (SELECT id FROM release_batches) ORDER BY c.id DESC'''))
-      (id: r['id'] as int, name: r['name'] as String, at: r['created'] as int),
-  ];
   void pauseBatch(int id, bool value) => db.execute(
     'UPDATE release_batches SET paused=? WHERE id=?',
     [value ? 1 : 0, id],
@@ -468,18 +447,14 @@ class TaskStore {
       );
     }
     if (j.phase == TaskPhase.submitted) {
-      final manual = j.stopped && j.live;
+      final manual = j.stopped;
       final offline = j.market.name == 'xiaomi' || manual;
       db.execute(
         'INSERT OR IGNORE INTO reviews(job,stage,source,due,detail) VALUES(?,?,?,?,?)',
         [
           j.id,
           offline ? 'unknown' : 'submitted',
-          !j.live
-              ? 'simulation'
-              : manual
-              ? 'manual'
-              : 'local',
+          manual ? 'manual' : 'local',
           offline ? null : at + 15000,
           offline ? '请在商店后台核实本次版本' : '',
         ],

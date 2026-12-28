@@ -1,7 +1,6 @@
 import 'package:app_publisher/data/repositories/release_queue.dart';
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/accounts.dart';
-import 'package:app_publisher/data/release_tasks.dart';
 import 'package:app_publisher/ui/local_repositories.dart';
 import 'package:app_publisher/data/publishing.dart';
 import 'package:app_publisher/data/review.dart';
@@ -12,16 +11,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 import '../../../data/fixtures.dart';
-import '../../../data/publish_fixture.dart';
+import '../../../data/review_fixture.dart';
 
 void main() {
-  late PublishFixture f;
+  late ReviewFixture f;
   setUp(() async {
-    f = PublishFixture()..open();
+    f = ReviewFixture()..open();
     final file = await f.add('pine-universal.apk', apk());
+    final ios = await f.add('pine.ipa', ipa(), appId: 1);
     final d = f.repo.read(1)..notes = '修复离线同步问题';
     d.rows.addAll([
-      (await f.bind(Market.huawei, file))..action = PublishAction.manual,
+      (await f.bind(Market.apple, ios))..action = PublishAction.manual,
       (await f.bind(Market.honor, file))..action = PublishAction.automatic,
       (await f.bind(Market.xiaomi, file))..action = PublishAction.automatic,
       (await f.bind(Market.vivo, file))..action = PublishAction.automatic,
@@ -33,24 +33,13 @@ void main() {
       acceptPartial: true,
       acceptVersion: true,
     );
-    for (var i = 0; i < 54; i++) {
-      f.store.tasks.db.execute(
-        "UPDATE release_jobs SET due=0 WHERE phase='waiting'",
-      );
-      await f.packages.queue.tick();
-    }
-    for (final id in [1, 2, 4]) {
-      final q = f.packages.queue;
-      expect(
-        q.tasks.job(id).phase,
-        TaskPhase.submitted,
-        reason: q.tasks.job(id).message,
-      );
-      await q.refreshReview(id);
-      if (id != 4) {
-        await q.refreshReview(id);
-      }
-    }
+    f.intercept = f.status;
+    final db = f.store.tasks.db;
+    db.execute('''
+UPDATE release_jobs SET phase='submitted';
+INSERT INTO remote_steps VALUES(1,'version','version'),(1,'build','build'),(1,'review','review');
+INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','store'),(3,'unknown','local'),(4,'reviewing','store');
+''');
   });
   tearDown(() => f.dispose());
   testWidgets('限流期间仅禁用受限目标的刷新和放行，到期自动恢复', (tester) async {
@@ -72,7 +61,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('模拟待办 1 批'), findsOneWidget);
+    expect(find.textContaining('待办 1 批'), findsOneWidget);
     final batch = find.textContaining('  #1').first;
     await tester.ensureVisible(batch);
     await tester.pumpAndSettle();
@@ -117,7 +106,16 @@ void main() {
           : find.text(label).first;
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
-      await tester.tap(target);
+      if (['立即上架', '确认真实上架', '刷新审核状态'].contains(label)) {
+        await tester.runAsync(() async {
+          await tester.tap(target);
+          for (var i = 0; i < 200 && q.reviewing(1); i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+          }
+        });
+      } else {
+        await tester.tap(target);
+      }
       await tester.pumpAndSettle();
     }
 
@@ -132,13 +130,14 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tap('确认模拟上架');
+    expect(find.text('确认真实上架'), findsOneWidget);
+    await tap('确认真实上架');
     expect(q.tasks.job(1).review!.stage, ReviewStage.processing);
     await tester.binding.setSurfaceSize(const Size(1080, 920));
     await tester.pumpAndSettle();
+    f.state = 'READY_FOR_DISTRIBUTION';
     await tap('刷新审核状态');
     expect(q.tasks.job(1).review!.stage, ReviewStage.listed);
-    expect(find.textContaining('未上架'), findsNothing);
     await tap('人工核实');
     final fields = find.byType(EditableText);
     final j = q.tasks.job(3);

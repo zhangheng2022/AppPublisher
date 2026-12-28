@@ -29,26 +29,25 @@ class DraftStore {
       ...r.values.whereType<String>(),
   };
 
-  bool has(int id, {bool live = false}) => _db.select(
+  bool has(int id) => _db.select(
     "SELECT 1 FROM drafts d WHERE app=? AND live=? AND (notes<>'' OR EXISTS(SELECT 1 FROM draft_targets t WHERE t.app=d.app AND t.live=d.live))",
-    [id, live ? 1 : 0],
+    [id, 1],
   ).isNotEmpty;
 
-  PublishDraft read(int id, {bool live = false}) {
+  PublishDraft read(int id) {
     final d = _db.select('SELECT * FROM drafts WHERE app=? AND live=?', [
       id,
-      live ? 1 : 0,
+      1,
     ]).firstOrNull;
-    if (d == null) return PublishDraft(id, live: live);
+    if (d == null) return PublishDraft(id);
     return PublishDraft(
       id,
-      live: live,
       revision: d['revision'] as int,
       notes: d['notes'] as String,
       rows: [
         for (final r in _db.select(
           'SELECT * FROM draft_targets WHERE app=? AND live=? ORDER BY rowid',
-          [id, live ? 1 : 0],
+          [id, 1],
         ))
           DraftTarget(
             origin: r['origin'] as int?,
@@ -73,21 +72,17 @@ class DraftStore {
     );
   }
 
-  // Called inside the same transaction as the simulated handoff, if any.
+  // Called inside the same transaction as the queue handoff, if any.
   void write(PublishDraft d) {
-    final live = d.live ? 1 : 0;
-    _db.execute("INSERT OR IGNORE INTO drafts VALUES(?,0,'',?)", [
-      d.appId,
-      live,
-    ]);
+    _db.execute("INSERT OR IGNORE INTO drafts VALUES(?,0,'',?)", [d.appId, 1]);
     _db.execute(
       'UPDATE drafts SET revision=revision+1,notes=? WHERE app=? AND revision=? AND live=?',
-      [d.notes, d.appId, d.revision, live],
+      [d.notes, d.appId, d.revision, 1],
     );
     if (_db.updatedRows != 1) throw const DraftError('草稿已变化，请重新打开');
     _db.execute('DELETE FROM draft_targets WHERE app=? AND live=?', [
       d.appId,
-      live,
+      1,
     ]);
     for (final row in d.rows) {
       _db.execute(
@@ -105,7 +100,7 @@ class DraftStore {
           row.second,
           row.action.name,
           row.notes,
-          live,
+          1,
           jsonEncode(row.extras),
           row.origin,
           row.packageOverride ? 1 : 0,
@@ -118,13 +113,7 @@ class DraftStore {
   int record(PublishDraft d, String payload) {
     _db.execute(
       'INSERT INTO mock_confirmations(app,revision,created,payload,live) VALUES(?,?,?,?,?)',
-      [
-        d.appId,
-        d.revision,
-        DateTime.now().millisecondsSinceEpoch,
-        payload,
-        d.live ? 1 : 0,
-      ],
+      [d.appId, d.revision, DateTime.now().millisecondsSinceEpoch, payload, 1],
     );
     return _db.lastInsertRowId;
   }

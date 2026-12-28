@@ -27,7 +27,7 @@ typedef LibraryState = ({
 class PackageRepository {
   PackageRepository(this._store, {this.reader = readPackage})
     : _library = _store.snapshot() {
-    _autoClean();
+    if (!_store.upgraded) _autoClean();
   }
   final PackageStore _store;
   late final publishing = PublishRepository(_store, reader);

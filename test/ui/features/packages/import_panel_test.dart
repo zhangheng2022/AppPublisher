@@ -8,7 +8,9 @@ import 'package:app_publisher/data/services/package_reader.dart';
 import 'package:app_publisher/data/services/package_store.dart';
 import 'package:app_publisher/ui/local_repositories.dart';
 import 'package:app_publisher/data/repositories/account_repository.dart';
-import 'package:app_publisher/data/services/credential_vault.dart';
+
+import '../../../data/account_fixtures.dart';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,8 +31,12 @@ void main() {
     addTearDown(() => temp.deleteSync(recursive: true));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    final accounts = AccountRepository(store.accounts, DeviceVault(temp));
-    await accounts.save(alias: '公司 A', market: Market.huawei, demo: true);
+    final accounts = AccountRepository(store.accounts, MemoryVault());
+    await accounts.save(
+      alias: '公司 A',
+      market: Market.huawei,
+      fields: credentials(Market.huawei),
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -84,10 +90,12 @@ void main() {
     expect(find.text('Android  ·  cn.example.pine'), findsOneWidget);
 
     await tap('渠道绑定');
-    await tap('华为 · 公司 A · #1（模拟）');
-    await tap('确认绑定');
+    await tap('华为 · 公司 A · #1（本地）');
+    await tester.enterText(find.byType(EditableText).first, 'Pine');
+    await tester.enterText(find.byType(EditableText).last, '123');
+    await tap('保存待验证的绑定');
     await tap('返回');
-    expect(find.textContaining('模拟验证通过'), findsOneWidget);
+    expect(find.textContaining('待核验'), findsWidgets);
 
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     await tester.binding.setSurfaceSize(const Size(320, 240));
@@ -112,7 +120,7 @@ void main() {
     await tester.pumpAndSettle();
     final reopened = PackageStore.open(Directory('${temp.path}/library'));
     try {
-      expect(reopened.accounts.snapshot({}).links.single.matched, isTrue);
+      expect(reopened.accounts.snapshot({}).links.single.matched, isFalse);
       expect(reopened.snapshot().packages.single.cached, isFalse);
     } finally {
       reopened.close();

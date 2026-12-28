@@ -26,7 +26,7 @@ void main() {
     expect(f.unexpected, isEmpty);
   });
   Future<void> confirm({int count = 1}) async {
-    final review = await f.repo.check(1, live: true);
+    final review = await f.repo.check(1);
     expect(
       review.included,
       hasLength(count),
@@ -67,7 +67,6 @@ void main() {
         reason:
             '${j.message} ${f.requests.map((r) => r.url.pathSegments.last)}',
       );
-      expect(j.live, isTrue);
       expect(j.files.single.offset, j.files.single.size);
       final bytes = f.store.copy(j.files.single.hash).readAsBytesSync();
       final route = switch (m) {
@@ -140,7 +139,10 @@ void main() {
         );
       }
       final db = q.tasks.db;
-      expect(db.select('select * from simulated_calls'), isEmpty);
+      expect(
+        db.select("select * from sqlite_master where name='simulated_calls'"),
+        isEmpty,
+      );
       for (final table in [
         'remote_steps',
         'release_jobs',
@@ -161,14 +163,10 @@ void main() {
   test('批次隔离，Apple 仅上传，华为等待解析，小米仅上传留在草稿', () async {
     final p = await f.add('pine.apk', apk());
     final ios = await f.add('pine.ipa', ipa(), appId: 1);
-    final sim = await f.bind(Market.huawei, p);
-    final draft = f.repo.read(1)..notes = '模拟';
-    draft.rows.add(sim);
-    f.repo.save(draft);
     await f.bindOnline(Market.apple, ios, action: PublishAction.upload);
     await f.bindOnline(Market.huawei, p);
     await f.bindOnline(Market.xiaomi, p, action: PublishAction.upload);
-    final check = await f.repo.check(1, live: true);
+    final check = await f.repo.check(1);
     expect(check.results.last.skip, isTrue);
     await expectLater(
       f.repo.confirm(
@@ -189,8 +187,7 @@ void main() {
       throwsA(isA<DraftError>()),
     );
     await confirm(count: 2);
-    expect(f.repo.read(1, live: true).rows.single.market, Market.xiaomi);
-    expect(f.repo.read(1).rows.single.linkId, sim.linkId);
+    expect(f.repo.read(1).rows.single.market, Market.xiaomi);
     final q = queue();
     await q.tick();
     await q.tick();
@@ -353,7 +350,7 @@ void main() {
 
   test('远端版本变化使旧确认失效，重复点击无法再入队', () async {
     await f.bindOnline(Market.huawei, await f.add('pine.apk', apk()));
-    final report = await f.repo.check(1, live: true);
+    final report = await f.repo.check(1);
     Future<int> submit() => f.repo.confirm(
       report,
       acceptSignature: true,
@@ -523,7 +520,7 @@ void main() {
             ],
           })
         : null;
-    expect((await f.repo.check(1, live: true)).included, isEmpty);
+    expect((await f.repo.check(1)).included, isEmpty);
     f.intercept = null;
     await confirm();
     await queue().tick();
@@ -585,7 +582,7 @@ void main() {
       });
       final hashes = {'32': p.hash, '64': p64.hash};
       await f.bindOnline(market, p);
-      final draft = f.repo.read(1, live: true);
+      final draft = f.repo.read(1);
       draft.rows.single
         ..dual = true
         ..suggest(f.repo.library, 1);
@@ -679,7 +676,7 @@ void main() {
     final p = await f.add('pine.apk', apk());
     final a = await f.account(Market.huawei);
     final target = (appId: 1, identity: p.info.identity);
-    final original = await f.accounts.query(a, target, Scenario.unique);
+    final original = await f.accounts.query(a, target);
     final entered = Completer<void>(), resume = Completer<void>();
     f.intercept = (r) async {
       if (r.url.path.endsWith('app-info')) {
@@ -688,7 +685,7 @@ void main() {
       }
       return null;
     };
-    final pending = f.accounts.query(a, target, Scenario.unique);
+    final pending = f.accounts.query(a, target);
     await entered.future.timeout(const Duration(seconds: 4));
     f.accounts.connect(a, false);
     resume.complete();

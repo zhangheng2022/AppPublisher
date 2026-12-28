@@ -23,8 +23,7 @@ enum ReviewStage {
 enum Evidence {
   local('受理记录'),
   store('接口确认'),
-  manual('人工核实'),
-  simulation('模拟');
+  manual('人工核实');
 
   const Evidence(this.label);
   final String label;
@@ -57,7 +56,7 @@ class Review {
       stage == ReviewStage.ready &&
       intent == null &&
       error.isEmpty &&
-      (source == Evidence.store || source == Evidence.simulation);
+      source == Evidence.store;
 }
 
 class Observation {

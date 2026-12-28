@@ -9,12 +9,12 @@ import 'package:forui/forui.dart';
 import 'package:app_publisher/data/repositories/release_queue.dart';
 
 import '../../../data/fixtures.dart';
-import '../../../data/publish_fixture.dart';
+import '../../../data/live_fixture.dart';
 
 void main() {
-  late PublishFixture f;
+  late LiveFixture f;
   setUp(() async {
-    f = PublishFixture()..open();
+    f = LiveFixture()..open();
     final file = await f.add('pine-universal.apk', apk());
     final d = f.repo.read(1)..notes = '修复离线同步问题';
     d.rows.addAll([
@@ -28,9 +28,10 @@ void main() {
       acceptPartial: true,
       acceptVersion: true,
     );
-    for (var i = 0; i < 14; i++) {
-      await f.packages.queue.tick();
-    }
+    await f.packages.queue.tick();
+    f.store.tasks.db.execute(
+      "UPDATE release_jobs SET phase='waiting',due=9999999999999 WHERE id=2",
+    );
   });
   tearDown(() => f.dispose());
   testWidgets('限流阻止提前重试，其他目标仍可操作', (tester) async {
@@ -40,10 +41,7 @@ void main() {
     f.store.tasks.db.execute("UPDATE release_jobs SET due=? WHERE id=2", [
       queue.now + 10000,
     ]);
-    expect(queue.retryLimited(queue.tasks.job(2)), isFalse);
-    f.store.tasks.db.execute(
-      "UPDATE simulated_calls SET result='limited' WHERE job=2",
-    );
+    expect(queue.retryLimited(queue.tasks.job(2)), isTrue);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -109,12 +107,19 @@ void main() {
     expect(find.textContaining('等待重试 1'), findsOneWidget);
     await tap('继续提审');
     expect(find.text('修复离线同步问题'), findsOneWidget);
-    await tap('确认模拟提审');
+    await tap('审核通过后自动上架');
+    await tap('确认真实提审');
     expect(q.tasks.job(1).phase, TaskPhase.queued);
     await tap('返回');
     await tester.runAsync(() async {
       await q.tick();
+      q.tasks.db.execute("UPDATE release_jobs SET due=0 WHERE id=1");
       await q.tick();
+      expect(
+        q.tasks.job(1).phase,
+        TaskPhase.submitted,
+        reason: q.tasks.job(1).message,
+      );
     });
     await tester.pumpAndSettle();
     await tap('发布记录');

@@ -15,7 +15,7 @@ Observation _rejected([Object? reason]) {
 
 extension StoreReview on StoreClient {
   Future<Observation> reviewStatus(ReleaseTask job) async {
-    require(account.id == job.account && market == job.market && job.live);
+    require(account.id == job.account && market == job.market);
     final pkg = job.identifier;
     // A single reported version code cannot establish both Android artifacts.
     bool same(Object? version) =>

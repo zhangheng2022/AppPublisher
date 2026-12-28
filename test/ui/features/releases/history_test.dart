@@ -7,11 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../data/fixtures.dart';
 import '../../../data/history_fixture.dart';
-import '../../../data/publish_fixture.dart';
+import '../../../data/live_fixture.dart';
 
 void main() {
   testWidgets('历史按页显示，切换筛选回到第一页，详情与原批次一致', (tester) async {
-    final f = PublishFixture()..open();
+    final f = LiveFixture()..open();
     addTearDown(f.dispose);
     await tester.runAsync(() async {
       final file = await f.add('示例.apk', apk());

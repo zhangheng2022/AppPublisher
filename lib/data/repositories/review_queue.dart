@@ -39,6 +39,7 @@ extension ReviewQueue on ReleaseQueue {
       _beginReview(id, revision);
 
   Future<void> _beginReview(int id, int? releaseRevision) {
+    if (_updating) throw const DraftError('正在准备更新，请稍后重试');
     if (_closed) throw const DraftError('队列已关闭');
     final pending = _reviews[id];
     if (pending != null && releaseRevision == null) return pending;
@@ -54,8 +55,8 @@ extension ReviewQueue on ReleaseQueue {
         (releaseRevision != r.revision ||
             !r.canRelease ||
             j.action != PublishAction.manual ||
-            (j.live &&
-                (j.market != Market.apple || r.source != Evidence.store)))) {
+            j.market != Market.apple ||
+            r.source != Evidence.store)) {
       throw const DraftError('无法放行，请重新核对版本和授权');
     }
     _reviewAccounts.add(j.account);
@@ -78,27 +79,6 @@ extension ReviewQueue on ReleaseQueue {
       _ => 15,
     };
     return now + minutes * 60000 + (id * 7919) % 30000;
-  }
-
-  Observation _simulateReview(ReleaseTask j) {
-    final r = j.review!;
-    if (r.stage.finished || r.stage == ReviewStage.ready) {
-      return Observation(r.stage, r.detail);
-    }
-    if (r.intent != null || r.stage == ReviewStage.processing) {
-      return const Observation(ReviewStage.listed);
-    }
-    if (r.stage == ReviewStage.submitted) {
-      return const Observation(ReviewStage.reviewing);
-    }
-    if (j.market == Market.honor) {
-      return const Observation(ReviewStage.rejected, '模拟驳回 · 请补充更新说明并更换修复包');
-    }
-    return Observation(
-      j.action == PublishAction.manual
-          ? ReviewStage.ready
-          : ReviewStage.processing,
-    );
   }
 
   void _record(
@@ -131,15 +111,13 @@ extension ReviewQueue on ReleaseQueue {
   Future<void> _inspectReview(ReleaseTask job, bool release) async {
     final id = job.id;
     var j = job;
-    final source = j.live ? Evidence.store : Evidence.simulation;
+    const source = Evidence.store;
     bool current() =>
         !_closed && tasks.job(id).review?.revision == j.review!.revision;
     try {
-      final api = j.live ? await _session(j) : null;
+      final api = await _session(j);
       if (!current()) return;
-      final result = api == null
-          ? _simulateReview(j)
-          : await api.reviewStatus(j);
+      final result = await api.reviewStatus(j);
       if (!current()) return;
       require(_identityIssue(j) == null, '账号或绑定已变化，请重新核实');
       final old = j.review!;
@@ -203,19 +181,13 @@ extension ReviewQueue on ReleaseQueue {
         j = tasks.job(id);
       }
 
-      String receipt;
-      if (api == null) {
-        claim();
-        receipt = 'simulation-$id';
-      } else {
-        api.beforeWrite = claim;
-        receipt = await api.releaseApple(
-          j.remote,
-          api.checkpoints['version']!,
-          build: api.checkpoints['build']!,
-          confirmed: true,
-        );
-      }
+      api.beforeWrite = claim;
+      final receipt = await api.releaseApple(
+        j.remote,
+        api.checkpoints['version']!,
+        build: api.checkpoints['build']!,
+        confirmed: true,
+      );
       if (!current()) return;
       _record(
         j,

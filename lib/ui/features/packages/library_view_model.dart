@@ -16,6 +16,7 @@ final libraryProvider = AsyncNotifierProvider<LibraryViewModel, LibraryState>(
 
 class LibraryViewModel extends AsyncNotifier<LibraryState> {
   late PackageRepository _repo;
+  bool choosing = false;
   @override
   Future<LibraryState> build() async {
     final repo = (await ref.watch(localRepositories.future)).packages;
@@ -40,6 +41,8 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
   }
 
   Future<void> choose({int? preferred}) async {
+    if (choosing) return;
+    choosing = true;
     try {
       final files = await openFiles(
         acceptedTypeGroups: [
@@ -54,6 +57,8 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
       }
     } catch (e) {
       _error(e);
+    } finally {
+      choosing = false;
     }
   }
 
@@ -100,8 +105,7 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
   int? owner(Identity id) => _repo.owner(id);
   void Function() retain(String hash) => _repo.retain(hash);
   Set<String> get protected => _repo.protected;
-  bool hasDraft(int id, {bool live = false}) =>
-      _repo.publishing.has(id, live: live);
+  bool hasDraft(int id) => _repo.publishing.has(id);
   List<LocalPackage> preview(Policy policy) => _repo.preview(policy);
 
   bool _apply(void Function() action) {

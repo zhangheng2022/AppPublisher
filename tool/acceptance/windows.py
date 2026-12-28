@@ -19,7 +19,7 @@ RELEASE = BUILD / "windows/x64/runner/Release"
 VERSION = next(line.split()[1] for line in Path("pubspec.yaml").read_text(encoding="utf8").splitlines()
                if line.startswith("version:"))
 NAME = f"AppPublisher-{VERSION}-Windows-x64.zip"
-SCHEMA = 8
+SCHEMA = 9
 MARKER = b"synthetic-only-m9"
 EXE = "app_publisher.exe"
 
@@ -141,16 +141,6 @@ def check_artifact(name, data):
             assert path.encode(encoding) not in data, f"Rebuild outside the user profile: {name}"
 
 
-def check_draft(db, version):
-    assert db.execute("SELECT notes FROM drafts").fetchall() == [("保留通用说明",)]
-    assert db.execute("""
-        SELECT b.market,t.action,t.notes,t.package_override,t.action_override
-        FROM draft_targets t JOIN bindings b ON b.id=t.binding AND b.account=t.account
-        JOIN packages p ON p.hash=t.first_hash AND p.app=t.app AND p.cached=1
-    """).fetchall() == [("honor", "manual", "仅荣耀", int(version < 8), 1)]
-    assert db.execute("SELECT count(*) FROM bindings").fetchone() == (3,)
-
-
 def boot(root, label, version=None, *, crash=False):
     fresh = version is None
     local = root / ("fresh" if fresh else f"v{version}")
@@ -174,7 +164,7 @@ def boot(root, label, version=None, *, crash=False):
     startup.wShowWindow = subprocess.SW_HIDE
     process = subprocess.Popen(
         [str(root / EXE)], cwd=root, startupinfo=startup,
-        env=dict(os.environ, LOCALAPPDATA=str(local)),
+        env=dict(os.environ, LOCALAPPDATA=str(local), APP_PUBLISHER_OFFLINE="1"),
     )
     try:
         for tick in range(200):
@@ -187,24 +177,18 @@ def boot(root, label, version=None, *, crash=False):
                 if actual != SCHEMA:
                     continue
                 jobs = db.execute("SELECT market,phase,paused FROM release_jobs ORDER BY id").fetchall()
-                # Minimize read locks on the running queue until the expected transition.
-                if not fresh:
-                    phase = "unknown" if crash else "submitted"
-                    if jobs != [("huawei", "queued", 1), ("tencent", phase, 0)]:
-                        continue
-                calls = db.execute("SELECT job,step FROM simulated_calls ORDER BY job,attempt").fetchall()
-                reviews = db.execute("SELECT job,source FROM reviews").fetchall()
                 check_offline(db, actual)
-                if fresh:
-                    assert not jobs and not calls and not reviews
-                else:
-                    check_draft(db, version)
-                    assert calls == [(2, "single"), (2, "review")], calls
-                    assert reviews == ([] if crash else [(2, "simulation")])
-                    assert not (folder / "incoming.part").exists()
-                    assert db.execute("SELECT cached FROM packages").fetchall() == [(1,)]
-                if tick < 12 and not crash:
+                assert not jobs
+                for table in ("accounts", "bindings", "drafts", "draft_targets", "mock_confirmations",
+                              "release_batches", "release_files", "reviews"):
+                    assert not db.execute(f"SELECT 1 FROM {table}").fetchall()
+                assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='simulated_calls'").fetchall()
+                if tick < 12 or db.execute("SELECT 1 FROM cache_cleanup").fetchall():
                     continue
+                assert not (folder / "incoming.part").exists()
+                assert not list(folder.glob("*.bin"))
+                if not fresh:
+                    assert db.execute("SELECT cached FROM packages").fetchall() == [(0,)]
                 assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
                 assert not db.execute("PRAGMA foreign_key_check").fetchall()
             if crash:
@@ -212,7 +196,7 @@ def boot(root, label, version=None, *, crash=False):
                 process.wait(timeout=5)
             else:
                 close_window(process)
-            print(label, jobs, calls, reviews, "exit", process.returncode, flush=True)
+            print(label, jobs, "exit", process.returncode, flush=True)
             return
         raise TimeoutError(f"{label}: schema={actual}, jobs={jobs}, tick={tick}")
     finally:

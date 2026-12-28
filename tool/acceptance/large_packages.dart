@@ -10,7 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../../test/data/fixtures.dart';
-import '../../test/data/publish_fixture.dart';
+import '../../test/data/live_fixture.dart';
 
 // Keep fixture generation outside the measured Dart process.
 Future<File> generate(Directory root, int mib, String abi) async {
@@ -42,7 +42,7 @@ with zipfile.ZipFile(sys.argv[1], 'a') as archive:
 }
 
 Future<void> measure(int mib, int run, {bool dual = false}) async {
-  final f = PublishFixture()
+  final f = LiveFixture()
     ..isolateReader = true
     ..open();
   final repo = f.packages;

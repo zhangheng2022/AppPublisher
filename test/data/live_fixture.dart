@@ -66,7 +66,7 @@ class LiveFixture extends PublishFixture {
     final id = await accounts.save(
       alias: 'test-${m.name}',
       market: m,
-      demo: false,
+
       fields: {
         for (final k in m.fields)
           k: switch (k) {
@@ -89,15 +89,32 @@ class LiveFixture extends PublishFixture {
     LocalPackage file, {
     PublishAction action = PublishAction.automatic,
   }) async {
+    final row = await bind(m, file)
+      ..action = action;
+    final draft = repo.read(file.appId!)..notes = '修复已知问题';
+    draft.rows.add(row);
+    repo.save(draft);
+    return row;
+  }
+
+  Future<DraftTarget> bind(Market m, LocalPackage file) async {
     final acc = await account(m);
     final target = (appId: file.appId!, identity: file.info.identity);
-    final lookup = await accounts.query(acc, target, Scenario.unique);
-    accounts.confirm(acc, target, lookup.candidates.single, evidence: lookup);
+    if (file.info.identity.identifier == pkg) {
+      final lookup = await accounts.query(acc, target);
+      accounts.confirm(acc, target, lookup.candidates.single, evidence: lookup);
+    } else {
+      store.accounts.bind(acc, target, (
+        identifier: file.info.identity.identifier,
+        remoteId: '123',
+        name: name,
+      ), true);
+    }
     final row = DraftTarget.select(
       accounts.state.forAccount(acc.id).single,
       acc,
       repo.library,
-    )..action = action;
+    );
     if (m == Market.xiaomi) {
       row.extras.addAll({
         'privacyUrl': art,
@@ -108,9 +125,6 @@ class LiveFixture extends PublishFixture {
     if (m == Market.vivo) {
       fileMd5 = md5.convert(store.copy(file.hash).readAsBytesSync()).toString();
     }
-    final draft = repo.read(file.appId!, live: true)..notes = '修复已知问题';
-    draft.rows.add(row);
-    repo.save(draft);
     return row;
   }
 

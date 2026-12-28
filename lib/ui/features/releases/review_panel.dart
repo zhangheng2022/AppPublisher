@@ -103,10 +103,7 @@ class _ReviewPanelState extends ConsumerState<_ReviewPanel> {
       children: [
         const SizedBox(height: 4),
         Text('审核与上架 · ${r.stage.label}', style: theme.typography.display.lg),
-        Text(
-          '${j.live || r.source == Evidence.simulation ? r.source.label : "模拟演练 · ${r.source.label}"} · ${j.version} (${j.builds})',
-          style: quiet,
-        ),
+        Text('${r.source.label} · ${j.version} (${j.builds})', style: quiet),
         if (r.detail.isNotEmpty) Text(r.detail),
         if (r.intent case final at?)
           Text(
@@ -132,7 +129,7 @@ class _ReviewPanelState extends ConsumerState<_ReviewPanel> {
                       ? null
                       : () => run(() => q.refreshReview(j.id)),
                 ),
-              if (j.live) OptionButton('打开商店后台', false, () => run(openStore)),
+              OptionButton('打开商店后台', false, () => run(openStore)),
               for (final entry in controls.entries)
                 OptionButton(
                   entry.value,
@@ -155,7 +152,7 @@ class _ReviewPanelState extends ConsumerState<_ReviewPanel> {
                               if (vm.unsaved || vm.busy) {
                                 throw const DraftError('草稿正在保存或预检，请先完成当前编辑');
                               }
-                              draft = vm.repo.read(j.app, live: j.live);
+                              draft = vm.repo.read(j.app);
                             }
                           }
                           action = entry.key;
@@ -165,16 +162,16 @@ class _ReviewPanelState extends ConsumerState<_ReviewPanel> {
           )
         else ...[
           Text(
-            '${j.live ? "真实环境" : "模拟环境"} · ${j.input["title"]} · ${j.market.label} ${j.market.platform} · ${j.input["alias"]} #${j.account}\n${j.identifier} · ${j.remote} · ${j.version} (${j.builds})',
+            '${j.input["title"]} · ${j.market.label} ${j.market.platform} · ${j.input["alias"]} #${j.account}\n${j.identifier} · ${j.remote} · ${j.version} (${j.builds})',
           ),
           if (changed)
             const Text('记录已更新，请返回重新核对。')
           else if (action == _ReviewAction.release) ...[
-            Text(j.live ? '请核对账号和构建号。确认后将向商店申请上架此版本。' : '仅模拟上架，不会连接商店。'),
+            const Text('请核对账号和构建号。确认后将向商店申请上架此版本。'),
             Align(
               alignment: Alignment.centerLeft,
               child: OptionButton(
-                j.live ? '确认真实上架' : '确认模拟上架',
+                '确认真实上架',
                 true,
                 waiting || limited
                     ? null

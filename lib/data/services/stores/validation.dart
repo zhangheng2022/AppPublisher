@@ -7,8 +7,6 @@ import '../../publishing.dart';
 import 'store_client.dart';
 
 extension LiveCapabilities on Market {
-  bool get liveDual =>
-      {Market.oppo, Market.vivo, Market.tencent, Market.xiaomi}.contains(this);
   bool get liveManual => this == Market.apple;
   Fields get fieldsForUpdate => switch (this) {
     Market.oppo => oppoFields,
@@ -23,11 +21,7 @@ extension LiveCapabilities on Market {
       return '请明确选择可用的上线方式';
     }
     final min = this == Market.oppo || this == Market.vivo ? 5 : 1;
-    final max = this == Market.apple
-        ? 4000
-        : this == Market.vivo
-        ? 200
-        : 500;
+    final max = noteLimit;
     if (notes.trim().runes.length < min || notes.runes.length > max) {
       return '请填写 $min 至 $max 字的更新说明';
     }

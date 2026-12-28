@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../../data/packages.dart';
 import '../../publisher_shell.dart';
 import '../accounts/accounts_view_model.dart';
-import '../releases/releases_page.dart';
 import '../releases/queue_pages.dart';
 import 'import_panel.dart';
 import 'library_view_model.dart';
@@ -54,9 +53,7 @@ class AppsPage extends ConsumerWidget {
                 );
               },
             ),
-          const SizedBox(height: 32),
         ],
-        const ReleaseExamples(byApp: true),
       ],
     );
   }
@@ -103,19 +100,10 @@ class AppPage extends ConsumerWidget {
                   picking
                       ? '返回发布配置'
                       : ref.read(libraryProvider.notifier).hasDraft(id)
-                      ? '继续模拟草稿'
+                      ? '继续草稿'
                       : '准备发布',
                 ),
               ),
-              if (!picking &&
-                  ref.read(libraryProvider.notifier).hasDraft(id, live: true))
-                FButton(
-                  size: .sm,
-                  mainAxisSize: .min,
-                  variant: .outline,
-                  onPress: () => context.push('/publish/$id', extra: 'live'),
-                  child: const Text('继续真实草稿'),
-                ),
               FButton(
                 size: .sm,
                 mainAxisSize: .min,

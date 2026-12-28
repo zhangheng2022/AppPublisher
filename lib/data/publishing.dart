@@ -1,24 +1,9 @@
 import 'accounts.dart';
 import 'packages.dart';
 
-// Synthetic capabilities for rehearsal only. Never use as live store policy.
-extension Simulation on Market {
-  String? reviewProblem(PublishAction action, String notes) {
-    if (action == PublishAction.upload) return null;
-    if (action == PublishAction.review ||
-        action == PublishAction.manual && !manual) {
-      return '请选择支持的上线方式';
-    }
-    final min = this == Market.vivo ? 5 : 1;
-    if (notes.trim().runes.length < min || notes.runes.length > noteLimit) {
-      return '模拟提审的更新说明需 $min 至 $noteLimit 个字符';
-    }
-    return null;
-  }
-
-  bool get dual => this == Market.xiaomi || this == Market.oppo;
-  bool get manual =>
-      this == Market.apple || this == Market.honor || this == Market.huawei;
+extension PackageCapabilities on Market {
+  bool get liveDual =>
+      {Market.oppo, Market.vivo, Market.tencent, Market.xiaomi}.contains(this);
   int get noteLimit => switch (this) {
     Market.apple => 4000,
     Market.vivo => 200,
@@ -79,7 +64,7 @@ class DraftTarget {
     );
     final options = row.candidates(library, link.target.appId);
     row.dual =
-        account.market.dual &&
+        account.market.liveDual &&
         options.length == 2 &&
         options.any((p) => p.info.apkKind == ApkKind.arm32) &&
         options.any((p) => p.info.apkKind == ApkKind.arm64) &&
@@ -117,12 +102,10 @@ class DraftTarget {
 class PublishDraft {
   PublishDraft(
     this.appId, {
-    this.live = false,
     this.revision = 0,
     this.notes = '',
     List<DraftTarget>? rows,
   }) : rows = rows ?? [];
-  final bool live;
   final int appId;
   int revision;
   String notes;

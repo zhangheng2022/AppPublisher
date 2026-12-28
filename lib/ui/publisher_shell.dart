@@ -1,6 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
+
+import 'features/updates/update_controller.dart';
 
 enum Destination {
   home('/', '发布工作台', FLucideIcons.cloudUpload),
@@ -22,14 +27,52 @@ enum Destination {
   };
 }
 
-class PublisherShell extends StatelessWidget {
+class PublisherShell extends ConsumerWidget {
   const PublisherShell({required this.path, required this.child, super.key});
 
   final String path;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final updates = ref.watch(updatesProvider);
+    Widget updateLink(bool wide) => ListenableBuilder(
+      listenable: updates,
+      builder: (context, _) {
+        final label = switch (updates.phase) {
+          UpdatePhase.available => '发现新版本',
+          UpdatePhase.waiting || UpdatePhase.installing => '等待更新',
+          UpdatePhase.downloading => '下载中',
+          UpdatePhase.failed => '更新失败',
+          _ => '应用更新',
+        };
+        void open() => context.go('/updates');
+        if (!wide) {
+          return FButton(
+            size: .sm,
+            variant: path == '/updates' ? .secondary : .ghost,
+            mainAxisSize: .min,
+            onPress: open,
+            child: label == '应用更新'
+                ? const Icon(
+                    FLucideIcons.download,
+                    size: 16,
+                    semanticLabel: '应用更新',
+                  )
+                : Text(label),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          child: FSidebarItem(
+            icon: const Icon(FLucideIcons.download),
+            label: Text(label),
+            selected: path == '/updates',
+            onPress: open,
+          ),
+        );
+      },
+    );
     final current = Destination.values.firstWhere(
       (d) => path == d.path || path.startsWith('${d.path}/'),
       orElse: () => Destination.home,
@@ -60,7 +103,7 @@ class PublisherShell extends StatelessWidget {
       child: FSidebarItem(
         icon: Icon(d.icon),
         label: Text(d.label),
-        selected: current == d,
+        selected: path != '/updates' && current == d,
         onPress: () => context.go(d.path),
       ),
     );
@@ -79,7 +122,13 @@ class PublisherShell extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(18, 16, 12, 18),
                       child: brand,
                     ),
-                    footer: item(Destination.guide),
+                    footer: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (Platform.isWindows) updateLink(true),
+                        item(Destination.guide),
+                      ],
+                    ),
                     children: [
                       for (final d in Destination.values)
                         if (d != Destination.guide) item(d),
@@ -95,19 +144,21 @@ class PublisherShell extends StatelessWidget {
                   ),
                   child: SingleChildScrollView(
                     primary: false,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: constraints.maxWidth < 360 ? 3 : 10,
                       vertical: 6,
                     ),
                     child: Wrap(
-                      spacing: 2,
+                      spacing: constraints.maxWidth < 360 ? 0 : 2,
                       runSpacing: 2,
                       children: [
                         for (final d in Destination.values)
                           FButton(
                             size: .sm,
-                            variant: d == current ? .secondary : .ghost,
-                            selected: d == current,
+                            variant: path != '/updates' && d == current
+                                ? .secondary
+                                : .ghost,
+                            selected: path != '/updates' && d == current,
                             mainAxisSize: .min,
                             onPress: () => context.go(d.path),
                             child: Text(
@@ -117,6 +168,7 @@ class PublisherShell extends StatelessWidget {
                               semanticsLabel: d.label,
                             ),
                           ),
+                        if (Platform.isWindows) updateLink(false),
                       ],
                     ),
                   ),
@@ -132,8 +184,7 @@ class PublisherPage extends StatelessWidget {
   const PublisherPage({
     required this.title,
     required this.children,
-    this.live,
-    this.example = false,
+    this.publishing = false,
     this.backTo,
     this.backLabel = '返回',
     this.onBack,
@@ -143,8 +194,7 @@ class PublisherPage extends StatelessWidget {
 
   final String title;
   final List<Widget> children;
-  final bool? live;
-  final bool example;
+  final bool publishing;
   final String? backTo;
   final String backLabel;
   final VoidCallback? onBack;
@@ -207,17 +257,7 @@ class PublisherPage extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (live != null || example)
-                        FBadge(
-                          variant: live == true ? .primary : .secondary,
-                          child: Text(
-                            example
-                                ? '示例'
-                                : live == true
-                                ? '真实发布'
-                                : '模拟发布',
-                          ),
-                        ),
+                      if (publishing) FBadge(child: const Text('真实发布')),
                     ],
                   ),
                 ),

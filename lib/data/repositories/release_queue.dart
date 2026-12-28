@@ -9,7 +9,6 @@ import '../accounts.dart';
 import '../publishing.dart';
 import '../release_tasks.dart';
 import '../review.dart';
-import '../services/offline_delivery.dart';
 import '../services/package_store.dart';
 import '../services/task_store.dart';
 import '../services/stores/store_client.dart';
@@ -18,12 +17,8 @@ part 'live_queue.dart';
 part 'review_queue.dart';
 
 class ReleaseQueue {
-  ReleaseQueue(
-    this._store, {
-    DateTime Function()? clock,
-    OfflineDelivery? delivery,
-  }) : clock = clock ?? DateTime.now,
-       delivery = delivery ?? OfflineDelivery(_store.tasks.db) {
+  ReleaseQueue(this._store, {DateTime Function()? clock})
+    : clock = clock ?? DateTime.now {
     tasks.onQueued = _notify;
   }
   final PackageStore _store;
@@ -34,13 +29,28 @@ class ReleaseQueue {
   final _reviewAccounts = <int>{};
   int _scanAt = 0;
   final DateTime Function() clock;
-  final OfflineDelivery delivery;
   TaskStore get tasks => _store.tasks;
   int get now => clock().millisecondsSinceEpoch;
   final _updates = StreamController<void>.broadcast();
   Stream<void> get updates => _updates.stream;
   Timer? _timer;
   bool _closed = false, _busy = false, _recovered = false;
+  bool _updating = false;
+  bool get idleForUpdate =>
+      !_closed &&
+      !_busy &&
+      error == null &&
+      _working.isEmpty &&
+      _reviews.isEmpty &&
+      _active.isEmpty;
+
+  bool pauseForUpdate() {
+    if (!idleForUpdate || _updating) return false;
+    _updating = true;
+    return true;
+  }
+
+  void resumeAfterUpdate() => _updating = false;
   String? error;
   void _notify() {
     if (!_closed) _updates.add(null);
@@ -114,10 +124,8 @@ class ReleaseQueue {
     _command(batch, target, (j) {
       if (j.stopped) return;
       if (target != null) j.paused = value;
-      if (value && j.live) _active[j.id]?.close();
-      if (value &&
-          j.phase.running &&
-          !(j.live && j.phase == TaskPhase.processing)) {
+      if (value) _active[j.id]?.close();
+      if (value && j.phase.running && j.phase != TaskPhase.processing) {
         j.phase = TaskPhase.queued;
       }
       tasks.save(
@@ -131,14 +139,12 @@ class ReleaseQueue {
   void cancel(int batch, {int? target}) {
     _command(batch, target, (j) {
       if (j.stopped) return;
-      if (j.live) _active[j.id]?.close();
+      _active[j.id]?.close();
       j.stopped = true;
       j.paused = false;
       j.phase =
           j.phase.uncertain ||
-              j.live &&
-                  j.phase == TaskPhase.processing &&
-                  j.market == Market.oppo
+              j.phase == TaskPhase.processing && j.market == Market.oppo
           ? TaskPhase.unknown
           : TaskPhase.cancelled;
       j.message = j.phase.uncertain ? '已停止后续操作，仍需核实已发送的请求' : '已取消后续操作，保留已有回执';
@@ -146,8 +152,7 @@ class ReleaseQueue {
     });
   }
 
-  bool retryLimited(ReleaseTask j) =>
-      j.due > now && (j.live || delivery.query(j)?.outcome == Outcome.limited);
+  bool retryLimited(ReleaseTask j) => j.due > now;
 
   void retry(int id) {
     final j = tasks.job(id);
@@ -158,11 +163,7 @@ class ReleaseQueue {
             j.phase == TaskPhase.waiting)) {
       return;
     }
-    if (retryLimited(j)) throw DraftError(j.live ? '请等重试间隔结束' : '请等限流结束后再试');
-    final last = j.live ? null : delivery.query(j);
-    if (last?.outcome == Outcome.rejected) {
-      throw const DraftError('渠道已拒绝，请取消此目标并修复资料后重新确认');
-    }
+    if (retryLimited(j)) throw const DraftError('请等重试间隔结束');
     j.automatic = false;
     j.due = 0;
     _move(j, TaskPhase.queued, '手动重试，重新核对文件与账号');
@@ -182,36 +183,27 @@ class ReleaseQueue {
       throw const DraftError('目标已变化，请重新核对');
     }
     if (action != PublishAction.automatic &&
-        !(j.market.manual && action == PublishAction.manual)) {
+        !(j.market.liveManual && action == PublishAction.manual)) {
       throw const DraftError('请选择上线方式');
     }
-    final issue = j.live
-        ? j.market.liveProblem(action, notes)
-        : j.market.reviewProblem(action, notes);
+    final issue = j.market.liveProblem(action, notes);
     if (issue != null) throw DraftError(issue);
-    final fields = {
-      if (j.live) ...Fields.from(object(j.input['extras'])),
-      ...details,
-    };
-    if (j.live) {
-      try {
-        checkExtra(j.market, fields);
-      } on StoreFailure catch (e) {
-        throw DraftError(e.message);
-      }
+    final fields = {...Fields.from(object(j.input['extras'])), ...details};
+    try {
+      checkExtra(j.market, fields);
+    } on StoreFailure catch (e) {
+      throw DraftError(e.message);
     }
     j.action = action;
     j.notes = notes;
     j.phase = TaskPhase.queued;
     j.message = '已确认继续提审 · ${action.label}';
     _store.accounts.transaction(() {
-      if (j.live) {
-        tasks.checkpoint(
-          j.id,
-          'consent',
-          jsonEncode([action.name, notes, fields]),
-        );
-      }
+      tasks.checkpoint(
+        j.id,
+        'consent',
+        jsonEncode([action.name, notes, fields]),
+      );
       tasks.save(j, now, j.message);
     });
     _notify();
@@ -233,91 +225,9 @@ class ReleaseQueue {
   void reconcile(int id) {
     final j = tasks.job(id);
     if (!j.phase.uncertain) return;
-    if (j.live) {
-      if (!_working.contains(id)) {
-        j.due = 0;
-        _save(j);
-      }
-      return;
-    }
-    final reply = delivery.query(j);
-    if (reply == null) {
-      if (j.phase == TaskPhase.unknown && j.due > now) return;
-      j.due = now + 30000;
-      const message = '暂时查不到受理结果，请核实回执，禁止重发';
-      final changed = j.message != message;
-      j.phase = TaskPhase.unknown;
-      j.message = message;
-      _save(j, changed ? message : null);
-      return;
-    }
-    if (reply.outcome != Outcome.accepted) {
-      if (j.stopped) {
-        _move(j, TaskPhase.cancelled, '核实未受理，已取消');
-        return;
-      }
-      if (reply.outcome == Outcome.rejected) {
-        _move(j, TaskPhase.blocked, '模拟渠道拒绝，请检查发布资料');
-        return;
-      }
-      final s = tasks.settings;
-      final limited = reply.outcome == Outcome.limited;
-      final reason = limited ? '渠道限流' : '传输中断，已核实未受理';
-      final delay = s.seconds * (s.increasing ? pow(3, j.retries).toInt() : 1);
-      final auto = j.retries < s.retries;
-      j.due = now + 1000 * max(limited ? 60 : 0, auto ? delay : 0);
-      j.automatic = auto;
-      _move(
-        j,
-        auto ? TaskPhase.waiting : TaskPhase.failed,
-        auto ? '$reason，等待重试' : '$reason，请手动重试',
-      );
-      return;
-    }
-    final receipt = 'SIM-${j.id}-${j.attempt}';
-    j.retries = 0;
-    j.due = 0;
-    final file = j.next;
-    if (file == null) {
-      j.receipt = receipt;
-      _move(j, TaskPhase.submitted, '已核实提审受理 · $receipt');
-      return;
-    }
-    file.receipt = receipt;
-    file.offset = file.size;
-    final life = delivery.lifetime(j.market);
-    file.expires = life == null ? null : reply.at + life;
-    if (j.stopped) {
-      _move(j, TaskPhase.cancelled, '已保留文件回执 $receipt，后续操作已取消');
-    } else if (j.market == Market.apple) {
-      j.due = now + 2400;
-      _move(j, TaskPhase.processing, '上传完成，等待模拟构建处理');
-    } else {
-      _afterFile(j);
-    }
-  }
-
-  void _afterFile(ReleaseTask j) {
-    if (j.next != null) {
-      _move(j, TaskPhase.queued, '已有文件回执，继续核对下一份');
-    } else if (j.action == PublishAction.upload) {
-      _move(j, TaskPhase.staged, '已收到全部文件回执，继续提审须再次确认');
-    } else {
-      _move(j, TaskPhase.queued, '文件已就绪，等待执行已确认的提审');
-    }
-  }
-
-  void _dispatch(ReleaseTask j) {
-    if (j.automatic) j.retries++;
-    j.automatic = false;
-    j.attempt++;
-    j.due = 0;
-    // Commit intent first. Recovery may only query this attempt, never replay it.
-    _move(j, TaskPhase.sending, '第 ${j.attempt} 次请求 · ${j.next?.name ?? "提审"}');
-    if (!delivery.send(j, now)) {
-      final pending = tasks.job(j.id);
-      pending.due = now + 4000;
-      _move(pending, TaskPhase.unknown, '回执丢失，等待只读核实');
+    if (!_working.contains(id)) {
+      j.due = 0;
+      _save(j);
     }
   }
 
@@ -328,7 +238,7 @@ class ReleaseQueue {
         .where((l) => l.id == j.input['binding'])
         .firstOrNull;
     if (account == null ||
-        (j.live ? (account.demo || !account.online) : !account.demo) ||
+        !account.online ||
         !account.usable ||
         account.market != j.market ||
         account.revision != j.input['revision'] ||
@@ -351,10 +261,6 @@ class ReleaseQueue {
     String? issue;
     final library = _store.snapshot();
     for (final f in job.files) {
-      if (!job.live && f.receipt != null && !delivery.verified(job.id, f)) {
-        issue = '无法核实原文件回执，请核对记录';
-        break;
-      }
       final item = library.find(f.hash);
       if (item == null ||
           !item.cached ||
@@ -392,90 +298,36 @@ class ReleaseQueue {
       _move(j, TaskPhase.blocked, issue);
     } else if (j.files.any((f) => f.expired(now))) {
       _move(j, TaskPhase.expired, '文件回执过期，需确认后重传');
-    } else if (j.live && unverified(j) != null) {
+    } else if (unverified(j) != null) {
       _move(j, TaskPhase.verifyReceipt, '请先到商店后台核实暂存回执是否仍有效');
-    } else if (j.live) {
+    } else {
       await _deliver(j);
-    } else if (j.next != null) {
-      _move(
-        j,
-        TaskPhase.uploading,
-        '${j.next!.offset > 0 ? "从已核实的模拟断点继续" : "开始上传"} · ${j.next!.name}',
-      );
-    } else if (j.market == Market.apple && j.due > now) {
-      _move(j, TaskPhase.processing, '等待构建处理');
-    } else if (j.action != PublishAction.upload) {
-      _dispatch(j);
-    } else {
-      _afterFile(j);
-    }
-  }
-
-  void _advance(ReleaseTask job) {
-    if (job.live) return;
-    if (job.phase.uncertain) {
-      if (job.due <= now) reconcile(job.id);
-      return;
-    }
-    if (job.held || job.stopped) return;
-    if (job.phase == TaskPhase.staged && job.files.any((f) => f.expired(now))) {
-      _move(job, TaskPhase.expired, '文件回执过期，需确认后重传');
-      return;
-    }
-    if (job.phase == TaskPhase.processing) {
-      if (job.due <= now) _afterFile(job);
-      return;
-    }
-    if (job.phase != TaskPhase.uploading) return;
-    final file = job.next!;
-    final issue = _identityIssue(job);
-    if (issue != null) {
-      _move(job, TaskPhase.blocked, issue);
-      return;
-    }
-    // In the offline channel every simulated chunk is acknowledged locally.
-    final end = file.offset + (file.size + 11) ~/ 12;
-    if (end >= file.size) {
-      _dispatch(job);
-    } else {
-      file.offset = end;
-      _save(job);
     }
   }
 
   Future<void> tick() async {
-    if (_closed || _busy) return;
+    if (_closed || _busy || _updating) return;
     _busy = true;
     try {
       if (_recovered && !tasks.hasWork(now)) return;
       final pending = tasks.pending;
       if (!_recovered) {
         for (final job in pending) {
-          if (job.live && job.phase.uncertain) {
+          if (job.phase.uncertain) {
             job.due = 0;
             _move(job, TaskPhase.unknown, '重启后只读核对商店结果');
-          } else if (job.live && job.phase == TaskPhase.processing) {
+          } else if (job.phase == TaskPhase.processing) {
             continue;
           } else if (job.phase.running ||
               (job.phase == TaskPhase.staged && !job.held)) {
             _move(job, TaskPhase.queued, '重启后重新核对');
-          } else if (job.phase.uncertain) {
-            reconcile(job.id);
           }
         }
         _recovered = true;
-      } else {
-        for (final job in pending) {
-          _advance(job);
-        }
       }
       if (pending.isEmpty) return;
       final jobs = tasks.pending;
-      final running = jobs.where(
-        (j) => j.live
-            ? _working.contains(j.id)
-            : j.active || j.phase == TaskPhase.sending,
-      );
+      final running = jobs.where((j) => _working.contains(j.id));
       final occupied = {..._reviewAccounts, ...running.map((j) => j.account)};
       final limit = tasks.settings.parallel;
       var count = running.length;
@@ -484,7 +336,6 @@ class ReleaseQueue {
         if (count >= limit) break;
         if (_working.contains(j.id)) continue;
         final poll =
-            j.live &&
             (j.phase == TaskPhase.unknown ||
                 j.phase == TaskPhase.processing && !j.held) &&
             j.due <= now;
@@ -497,16 +348,12 @@ class ReleaseQueue {
         }
         if (!occupied.add(j.account)) continue;
         count++;
-        if (j.live) {
-          _working.add(j.id);
-          final future = _workLive(j, poll);
-          if (_timer == null) {
-            work.add(future);
-          } else {
-            unawaited(future);
-          }
+        _working.add(j.id);
+        final future = _workLive(j, poll);
+        if (_timer == null) {
+          work.add(future);
         } else {
-          work.add(_verify(j));
+          unawaited(future);
         }
       }
       await Future.wait(work);

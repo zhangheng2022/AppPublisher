@@ -56,7 +56,6 @@ class Account {
     required this.id,
     required this.market,
     required this.alias,
-    required this.demo,
     this.online = false,
     required this.personal,
     required this.revision,
@@ -69,30 +68,21 @@ class Account {
   final Market market;
   final String alias;
   final String? scope;
-  final bool online, demo, personal, enabled, deleting, available;
+  final bool online, personal, enabled, deleting, available;
   bool get usable => enabled && !deleting && available;
   String get display => '$alias · #$id';
-  String get environment => demo
-      ? '模拟'
-      : online
-      ? '真实'
-      : '本地';
+  String get environment => online ? '真实' : '本地';
   String get status => deleting
       ? '凭证清理待重试'
       : !enabled
       ? '已停用'
       : !available
       ? '凭证不可用'
-      : demo
-      ? '模拟账号'
       : online
       ? '允许真实连接 · 逐应用核验'
       : '配置完整 · 真实待核验';
   bool accepts(Account target) =>
-      id != target.id &&
-      market == target.market &&
-      demo == target.demo &&
-      target.usable;
+      id != target.id && market == target.market && target.usable;
 }
 
 typedef AppTarget = ({int appId, Identity identity});
@@ -104,24 +94,19 @@ class AppLink {
     this.accountId,
     this.target,
     this.remote,
-    this.matched, {
-    this.live = false,
-  });
+    this.matched,
+  );
   final int id, accountId;
   final AppTarget target;
   final StoreApp remote;
-  final bool matched, live;
+  final bool matched;
   String statusFor(Account account) {
     if (!account.usable) return '${account.environment} · ${account.status}';
-    if (matched && (account.demo || live)) return status;
+    if (matched) return status;
     return '${account.environment} · $status';
   }
 
-  String get status => matched
-      ? live
-            ? '真实匹配已确认'
-            : '模拟验证通过'
-      : '待核验';
+  String get status => matched ? '真实匹配已确认' : '待核验';
 }
 
 class Accounts {
@@ -132,36 +117,17 @@ class Accounts {
   Account? find(int id) => accounts.where((a) => a.id == id).firstOrNull;
   List<AppLink> forAccount(int id) =>
       links.where((b) => b.accountId == id).toList();
-  AppLink? current(AppTarget target, Market channel, bool demo) =>
-      links.where((link) {
-        final a = find(link.accountId);
-        return link.target == target && a?.market == channel && a?.demo == demo;
-      }).firstOrNull;
-}
-
-enum Scenario {
-  unique('唯一匹配'),
-  multiple('多个候选'),
-  empty('未找到应用'),
-  denied('权限不足'),
-  conflict('标识冲突'),
-  timeout('查询超时');
-
-  const Scenario(this.label);
-  final String label;
+  AppLink? current(AppTarget target, Market channel) => links.where((link) {
+    final a = find(link.accountId);
+    return link.target == target && a?.market == channel;
+  }).firstOrNull;
 }
 
 class Lookup {
-  const Lookup(this.account, this.target, this.scenario, this.candidates);
+  const Lookup(this.account, this.target, this.candidates);
   final Account account;
   final AppTarget target;
-  final Scenario scenario;
   final List<StoreApp> candidates;
-  bool get blocked => const {
-    Scenario.denied,
-    Scenario.timeout,
-    Scenario.conflict,
-  }.contains(scenario);
 }
 
 class Migration {

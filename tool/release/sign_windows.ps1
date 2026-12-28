@@ -5,11 +5,57 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $fingerprint = 'DC52974F87D8DEE0B27566DE6A6BA800518A716743D0BA35A471B7B9F1730FE5'
+function Open-SigningCertificate {
+  $pfx = [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64)
+  $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
+    $pfx, $env:WINDOWS_PFX_PASSWORD,
+    [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet)
+  $now = Get-Date
+  if (!$cert.HasPrivateKey -or $cert.GetCertHashString('SHA256') -ne $fingerprint -or
+      $now -lt $cert.NotBefore -or $now -ge $cert.NotAfter) {
+    throw 'Wrong or expired code signing certificate'
+  }
+  return $cert
+}
+
+function Set-PublisherSignature($path, $cert) {
+  Set-AuthenticodeSignature -LiteralPath $path -Certificate $cert -HashAlgorithm SHA256 -IncludeChain Signer | Out-Null
+  $signature = Get-AuthenticodeSignature -LiteralPath $path
+  if ($signature.SignerCertificate.GetCertHashString('SHA256') -ne $fingerprint -or
+      $signature.Status -notin 'Valid', 'NotTrusted', 'UnknownError') { throw 'Unexpected signature' }
+}
+
+if ($Version -cnotmatch '\A\d+\.\d+\.\d+(-beta\.[1-9]\d*)?\+[1-9]\d*\z') { throw 'Bad version' }
+if ((Split-Path $Package -Leaf) -ceq "AppPublisher-$Version-Windows-x64-Setup.exe") {
+  $file = Get-Item -LiteralPath $Package
+  $cert = Open-SigningCertificate
+  try {
+    Set-PublisherSignature $file.FullName $cert
+    $sha = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+    $data = [ordered]@{
+      product = 'AppPublisher'; platform = 'windows-x64'; version = $Version
+      channel = if ($Version.Contains('-beta.')) { 'beta' } else { 'stable' }
+      sha256 = $sha; size = (Get-Item -LiteralPath $file.FullName).Length
+      notes = $env:RELEASE_NOTES
+    }
+    if (!$data.notes -or $data.notes.Length -gt 4000) { throw 'Provide 1-4000 characters of release notes' }
+    $bytes = [Text.Encoding]::UTF8.GetBytes(($data | ConvertTo-Json -Compress))
+    $cms = [Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($bytes))
+    $signer = [Security.Cryptography.Pkcs.CmsSigner]::new($cert)
+    $signer.IncludeOption = 'EndCertOnly'
+    $cms.ComputeSignature($signer)
+    $cms.CheckSignature($true)
+    [IO.File]::WriteAllBytes((Join-Path $file.DirectoryName 'windows-x64.p7m'), $cms.Encode())
+    Move-Item -LiteralPath $file.FullName -Destination (Join-Path $file.DirectoryName 'AppPublisher-Setup.exe')
+    "installer=$sha" >> $env:GITHUB_OUTPUT
+  } finally { $cert.Dispose() }
+  return
+}
 $name = "AppPublisher-$Version-Windows-x64.zip"
 $file = Get-Item -LiteralPath $Package
 if ($file.Name -cne $name) { throw 'Unexpected package name' }
 
-# Only the EXE crosses the signing boundary. Never run the build on this runner.
+# Never execute the packaged application on the signing runner.
 $temp = [IO.Directory]::CreateTempSubdirectory('app-publisher-')
 $exe = Join-Path $temp.FullName 'app_publisher.exe'
 try {
@@ -25,17 +71,9 @@ try {
       throw 'Unexpected EXE version or existing signature'
     }
 
-    $pfx = [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64)
-    $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
-      $pfx, $env:WINDOWS_PFX_PASSWORD,
-      [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::UserKeySet)
+    $cert = Open-SigningCertificate
     try {
-      $now = Get-Date
-      if (!$cert.HasPrivateKey -or $cert.GetCertHashString('SHA256') -ne $fingerprint -or
-          $now -lt $cert.NotBefore -or $now -ge $cert.NotAfter) {
-        throw 'Wrong or expired code signing certificate'
-      }
-      Set-AuthenticodeSignature -LiteralPath $exe -Certificate $cert -HashAlgorithm SHA256 -IncludeChain Signer | Out-Null
+      Set-PublisherSignature $exe $cert
     } finally {
       $cert.Dispose()
     }

@@ -93,13 +93,9 @@ class PreflightPanel extends StatelessWidget {
                 child: Text(
                   vm.busy
                       ? '正在复核…'
-                      : report.live
-                      ? reviews > 0
-                            ? '确认真实上传并提审'
-                            : '确认真实上传'
-                      : no.isEmpty
-                      ? '确认并开始模拟（${yes.length} 个目标）'
-                      : '仅模拟通过的 ${yes.length} 个目标',
+                      : reviews > 0
+                      ? '确认真实上传并提审'
+                      : '确认真实上传',
                 ),
               ),
             FButton(

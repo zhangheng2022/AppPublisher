@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-AppPublisher defaults to simulation. Enable live access per account. Isolate drafts and batches by environment. See [architecture](docs/architecture.md) and [store research](docs/store-research.md).
+AppPublisher supports real publishing only. Enable store access per account. Preserve real drafts and batches during upgrades. See [architecture](docs/architecture.md) and [store research](docs/store-research.md).
 
 - `lib/main.dart` starts Riverpod’s root `ProviderScope`. `lib/app/` owns localization, Forui themes and go_router configuration.
 - `lib/ui/publisher_shell.dart` owns navigation and layout. Group pages under `lib/ui/features/`. Keep transient state local. Share state and dependencies through handwritten Riverpod providers. Isolate SQLite and files in `lib/data/services/`. Coordinate imports and retention in `lib/data/repositories/`.
@@ -40,4 +40,4 @@ In pull requests, describe behavior, link issues, list checks and platforms, and
 
 ## Publishing Safety
 
-Accept signed packages only. Never build or re-sign users’ apps. Keep secrets in `CredentialVault`. Test with synthetic accounts and mock HTTP. Keep channel protocols in `lib/data/services/stores/`. Simulation never grants authorization. Protect draft and pending task files. Recheck bindings and hashes on resume. Query uncertain requests without resending. Track reviews separately from uploads. Manual records cannot authorize release. Confirm Apple releases separately, recheck builds and persist intent before sending. Keep real packages, credentials and sensitive logs out of Git, tests and issues. Require explicit confirmation before uploads and flag review submissions.
+Accept signed packages only. Never build or re-sign users’ apps. Keep secrets in `CredentialVault`. Test with synthetic accounts and mock HTTP. Keep channel protocols in `lib/data/services/stores/`. Never turn legacy simulation data into authorization or live tasks. Protect draft and pending task files. Recheck bindings and hashes on resume. Query uncertain requests without resending. Track reviews separately from uploads. Manual records cannot authorize release. Confirm Apple releases separately, recheck builds and persist intent before sending. Keep real packages, credentials and sensitive logs out of Git, tests and issues. Require explicit confirmation before uploads and flag review submissions.

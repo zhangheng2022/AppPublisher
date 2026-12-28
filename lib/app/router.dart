@@ -11,10 +11,10 @@ import '../ui/features/home/home_page.dart';
 import '../ui/features/packages/apps_page.dart';
 import '../ui/features/packages/cache_page.dart';
 import '../ui/features/publish/publish_page.dart';
-import '../ui/features/releases/demo_releases.dart';
 import '../ui/features/releases/releases_page.dart';
 import '../ui/features/releases/queue_pages.dart';
 import '../ui/publisher_shell.dart';
+import '../ui/features/updates/update_page.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   int id(GoRouterState state) =>
@@ -25,6 +25,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state, child) =>
             PublisherShell(path: state.uri.path, child: child),
         routes: [
+          GoRoute(path: '/updates', builder: (_, _) => const UpdatePage()),
           GoRoute(
             path: Destination.home.path,
             builder: (_, _) => const HomePage(),
@@ -50,10 +51,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, state) => PublishPage(
               id(state),
               repair: state.extra == true,
-              live: state.extra == 'live',
-              packageHash: state.extra is String && state.extra != 'live'
-                  ? state.extra as String
-                  : null,
+              packageHash: state.extra is String ? state.extra as String : null,
             ),
           ),
           GoRoute(
@@ -92,7 +90,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: Destination.guide.path,
             builder: (_, _) => const GuidePage(),
           ),
-          GoRoute(path: '/samples', builder: (_, _) => const SamplesPage()),
           GoRoute(
             path: '/releases/settings',
             builder: (_, _) => const QueueSettingsPage(),
@@ -100,12 +97,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/releases/batch/:id',
             builder: (_, state) => BatchPage(id(state)),
-          ),
-          GoRoute(
-            path: '/releases/:id',
-            builder: (_, state) => ReleaseDetailsPage(
-              DemoRelease.values.asNameMap()[state.pathParameters['id']],
-            ),
           ),
         ],
       ),

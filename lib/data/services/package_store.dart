@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -28,6 +29,7 @@ class PackageStore {
   late final accounts = AccountStore(_db);
   late final drafts = DraftStore(_db);
   StoreAccess? live;
+  late final bool upgraded;
   late final tasks = TaskStore(_db);
 
   static PackageStore open(Directory root) {
@@ -40,7 +42,7 @@ class PackageStore {
       db = sqlite3.open(p.join(root.path, 'library.sqlite'));
       // A short-lived SQLite reader can otherwise interrupt a queue commit.
       db.execute('PRAGMA busy_timeout=250');
-      if (db.userVersion > 8) {
+      if (db.userVersion > 9) {
         throw const ImportFailure('请使用新版 AppPublisher 打开此数据库');
       }
       db.execute('''
@@ -58,6 +60,7 @@ class PackageStore {
       final store = PackageStore._(root, lock, db);
       final database = db;
       final upgrading = database.userVersion < 7;
+      store.upgraded = database.userVersion < 9;
       if (upgrading) database.execute('PRAGMA foreign_keys=OFF');
       store.accounts.transaction(() {
         // Rebuild parents without rewriting references in the v5 task ledger.
@@ -109,8 +112,12 @@ class PackageStore {
             'ALTER TABLE draft_targets ADD COLUMN origin INTEGER',
           );
         }
+        database.execute(
+          'CREATE TABLE IF NOT EXISTS cache_cleanup(hash TEXT PRIMARY KEY)',
+        );
+        if (store.upgraded) store._removeSimulation();
         if (upgrading) store.tasks.migrateReviews();
-        if (upgrading &&
+        if (store.upgraded &&
             database.select('PRAGMA foreign_key_check').isNotEmpty) {
           throw const ImportFailure('升级失败，原有引用不完整');
         }
@@ -122,15 +129,106 @@ class PackageStore {
             );
           }
         }
-        database.userVersion = 8;
+        database.userVersion = 9;
       });
       database.execute("PRAGMA foreign_keys=ON");
       store._recover();
+      store._finishCleanup();
       return store;
     } catch (_) {
       db?.close();
       lock.closeSync();
       rethrow;
+    }
+  }
+
+  // Include completed jobs and legacy confirmations with no batch.
+  Set<String> _references(int live) {
+    final hashes = <String>{
+      for (final row in _db.select(
+        '''
+        SELECT first_hash,second_hash FROM draft_targets WHERE live=?
+        UNION ALL SELECT f.hash,NULL FROM release_files f
+        JOIN release_jobs j ON j.id=f.job JOIN mock_confirmations c ON c.id=j.batch
+        WHERE c.live=?
+      ''',
+        [live, live],
+      ))
+        ...row.values.whereType<String>(),
+    };
+    for (final row in _db.select(
+      'SELECT payload FROM mock_confirmations WHERE live=?',
+      [live],
+    )) {
+      final data = jsonDecode(row['payload'] as String) as Map<String, dynamic>;
+      final environment = data['environment'];
+      if (live == 1
+          ? environment != 'live'
+          : environment != null && environment != 'simulation') {
+        throw const ImportFailure('确认记录的发布环境冲突，已停止升级');
+      }
+      if (live == 0 && !data.containsKey('targets')) continue;
+      for (final target in data['targets'] as List<dynamic>) {
+        for (final file in target['files'] as List<dynamic>) {
+          hashes.add(file['hash'] as String);
+        }
+      }
+    }
+    return hashes;
+  }
+
+  void _removeSimulation() {
+    if (_db.select('PRAGMA foreign_key_check').isNotEmpty) {
+      throw const ImportFailure('升级失败，原有引用不完整');
+    }
+    if (_db.select('''
+      SELECT 1 FROM drafts WHERE live NOT IN (0,1)
+      UNION ALL SELECT 1 FROM mock_confirmations WHERE live NOT IN (0,1)
+      UNION ALL SELECT 1 FROM draft_targets t JOIN bindings b ON b.id=t.binding
+        WHERE t.live=b.demo
+      LIMIT 1
+    ''').isNotEmpty) {
+      throw const ImportFailure('历史数据的发布环境冲突，已停止升级');
+    }
+    final obsolete = _references(0).difference(_references(1));
+    for (final hash in obsolete) {
+      copy(hash); // Validate cache names before committing the migration.
+      _db.execute(
+        'INSERT OR IGNORE INTO cache_cleanup SELECT hash FROM packages WHERE hash=?',
+        [hash],
+      );
+    }
+    _db.execute('''
+      CREATE TEMP TABLE obsolete_jobs AS SELECT id FROM release_jobs
+        WHERE batch IN (SELECT id FROM mock_confirmations WHERE live=0);
+      DROP TABLE IF EXISTS simulated_calls;
+      DELETE FROM reviews WHERE job IN obsolete_jobs;
+      DELETE FROM remote_steps WHERE job IN obsolete_jobs;
+      DELETE FROM release_events WHERE job IN obsolete_jobs;
+      DELETE FROM release_files WHERE job IN obsolete_jobs;
+      DELETE FROM release_jobs WHERE id IN obsolete_jobs;
+      DROP TABLE obsolete_jobs;
+      DELETE FROM release_batches WHERE id IN (SELECT id FROM mock_confirmations WHERE live=0);
+      DELETE FROM mock_confirmations WHERE live=0;
+      DELETE FROM draft_targets WHERE live=0;
+      DELETE FROM drafts WHERE live=0;
+      DELETE FROM bindings WHERE demo=1;
+      DELETE FROM accounts WHERE demo=1;
+    ''');
+  }
+
+  void _finishCleanup() {
+    final pending = _db.select('SELECT hash FROM cache_cleanup');
+    if (pending.isEmpty) return;
+    final keep = _references(1);
+    for (final row in pending) {
+      final hash = row['hash'] as String;
+      try {
+        if (!keep.contains(hash)) _removeCopy(hash);
+        _db.execute('DELETE FROM cache_cleanup WHERE hash=?', [hash]);
+      } on FileSystemException {
+        // A locked file stays queued until the next open or reimport.
+      }
     }
   }
 
@@ -233,6 +331,7 @@ class PackageStore {
   ) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final id = info.identity;
+    _db.execute('DELETE FROM cache_cleanup WHERE hash=?', [hash]);
     _db.execute(
       '''
       INSERT INTO packages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -341,8 +440,10 @@ class PackageStore {
     [DateTime.now().millisecondsSinceEpoch, hash],
   );
 
-  int remove(LocalPackage item) {
-    final file = copy(item.hash);
+  int remove(LocalPackage item) => _removeCopy(item.hash);
+
+  int _removeCopy(String hash) {
+    final file = copy(hash);
     var freed = 0;
     if (FileSystemEntity.typeSync(file.path, followLinks: false) ==
         FileSystemEntityType.file) {
@@ -350,7 +451,7 @@ class PackageStore {
       file.deleteSync();
       freed = size;
     }
-    _mark(item.hash, false);
+    _mark(hash, false);
     return freed;
   }
 }

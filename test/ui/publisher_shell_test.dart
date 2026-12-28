@@ -1,21 +1,27 @@
+import 'dart:io';
+
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/app/router.dart';
 import 'package:app_publisher/data/accounts.dart';
+import 'package:app_publisher/data/services/update_service.dart';
+import 'package:app_publisher/ui/features/updates/update_controller.dart';
 import 'package:app_publisher/ui/local_repositories.dart';
 import 'package:app_publisher/ui/publisher_shell.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 
 import '../data/fixtures.dart';
-import '../data/publish_fixture.dart';
+import '../data/live_fixture.dart';
 
 void main() {
-  late PublishFixture f;
+  late LiveFixture f;
   late String hash;
 
   setUp(() async {
-    f = PublishFixture()..open();
+    f = LiveFixture()..open();
     final file = await f.add('pine.apk', apk());
     hash = file.hash;
     final draft = f.repo.read(1);
@@ -61,6 +67,15 @@ void main() {
         expect(tester.getSize(logo), const Size.square(32));
       }
       final router = container.read(routerProvider);
+      final dir = Directory.systemTemp.createTempSync();
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final api = UpdateService(
+        dir,
+        '0.1.0-beta.1+1',
+        MockClient((_) async => throw StateError('unexpected network request')),
+      );
+      api.save(false, null);
+      container.read(updatesProvider).start(api);
       for (final path in [
         '/',
         '/apps',
@@ -74,8 +89,7 @@ void main() {
         '/accounts/1/edit',
         '/accounts/1/remove',
         '/guide',
-        '/samples',
-        '/releases/pine',
+        '/updates',
         '/releases',
         '/releases/settings',
         '/releases/batch/1',
@@ -107,6 +121,16 @@ void main() {
           expect(find.text('所属应用'), findsOneWidget);
         }
         if (path == '/releases/batch/1') expect(title, contains('#1'));
+        if (path == '/updates') {
+          expect(find.text('检查更新'), findsOneWidget);
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pumpAndSettle();
+          expect(FocusManager.instance.primaryFocus, isNotNull);
+          final label = find.text('自动检查更新');
+          await tester.ensureVisible(label);
+          await tester.pumpAndSettle();
+          expect(label.hitTestable(), findsOneWidget);
+        }
       }
     });
   }

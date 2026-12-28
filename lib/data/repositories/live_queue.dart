@@ -116,8 +116,7 @@ extension LiveQueue on ReleaseQueue {
   }
 
   TransferFile? unverified(ReleaseTask j) {
-    if (!j.live ||
-        j.market == Market.apple ||
+    if (j.market == Market.apple ||
         (j.market == Market.huawei && tasks.steps(j.id).containsKey('bound'))) {
       return null;
     }
@@ -152,8 +151,7 @@ extension LiveQueue on ReleaseQueue {
     required bool submitted,
   }) {
     final j = tasks.job(id);
-    if (!j.live ||
-        j.phase != TaskPhase.unknown ||
+    if (j.phase != TaskPhase.unknown ||
         _working.contains(id) ||
         identifier != j.identifier ||
         version != j.files.first.build) {

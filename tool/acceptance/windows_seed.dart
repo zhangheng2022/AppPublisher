@@ -1,9 +1,8 @@
 import 'dart:io';
 
-import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/data/packages.dart';
 import 'package:app_publisher/data/services/package_reader.dart';
-import 'package:app_publisher/data/publishing.dart';
+
 import 'package:app_publisher/data/services/credential_vault.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -43,28 +42,21 @@ void main() {
     addTearDown(() => f.root.deleteSync(recursive: true));
     try {
       final file = await f.add('回归样本.apk', apk());
-      final draft = f.repo.read(1)..notes = '修复离线同步问题';
-      draft.rows.addAll([
-        await f.bind(Market.huawei, file),
-        (await f.bind(Market.tencent, file))..action = PublishAction.automatic,
-      ]);
-      f.repo.save(draft);
-      await f.repo.confirm(
-        await f.repo.check(1),
-        acceptSignature: true,
-        acceptPartial: true,
-        acceptVersion: true,
-      );
-      f.packages.queue.pause(1, true, target: 1);
-      final pending = f.repo.read(1)..notes = '保留通用说明';
-      final target = await f.bind(Market.honor, file);
-      pending.rows.add(
-        target
-          ..action = PublishAction.manual
-          ..actionOverride = true
-          ..notes = '仅荣耀',
-      );
-      f.repo.save(pending);
+      f.store.tasks.db.execute('''
+        INSERT INTO accounts(market,alias,demo,personal) VALUES('honor','test',1,0);
+        INSERT INTO bindings(account,market,demo,app,platform,identifier,remote,title,matched)
+          SELECT 1,'honor',1,app,platform,identifier,'1','test',1 FROM identities;
+        INSERT INTO drafts VALUES(1,1,'test',0);
+        INSERT INTO draft_targets VALUES(1,1,'honor','cn.example.pine',1,1,'1',0,'${file.hash}',NULL,'upload',NULL,0,'{}',NULL,0,0);
+        INSERT INTO mock_confirmations VALUES(1,1,1,0,'{"environment":"simulation","targets":[]}',0);
+        INSERT INTO release_batches VALUES(1,0);
+        INSERT INTO release_jobs(id,batch,slot,market,identifier,remote,phase,action,notes)
+          VALUES(1,1,0,'honor','cn.example.pine','1','queued','upload','');
+        INSERT INTO release_files(job,position,hash,size) VALUES(1,0,'${file.hash}',1);
+        CREATE TABLE simulated_calls(job INTEGER);
+        INSERT INTO simulated_calls VALUES(1);
+        PRAGMA user_version=8;
+      ''');
     } finally {
       f.packages.close();
     }

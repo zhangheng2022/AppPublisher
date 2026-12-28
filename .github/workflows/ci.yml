@@ -22,14 +22,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Set the requested Beta version for this build
+      - name: Set the requested Windows version for this build
         if: inputs.version != ''
         env:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          if ($env:VERSION -cnotmatch '\A(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}-beta\.[1-9][0-9]*\+[1-9][0-9]{0,4}\z') {
+          if ($env:VERSION -cnotmatch '\A(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}(?:-beta\.[1-9][0-9]{0,8})?\+[1-9][0-9]{0,4}\z') {
             throw 'Use a version such as 0.1.0-beta.2+2'
           }
           $name, $number = $env:VERSION.Split('+')
@@ -57,6 +57,13 @@ jobs:
       - name: Test Windows startup, upgrades and recovery in isolation
         if: inputs.version != ''
         run: python -X utf8 tool/acceptance/windows.py
+      - name: Test setup, signatures, rollback and upgrade with a temporary certificate
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          $compiler = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
+          pwsh -NoProfile -File tool/acceptance/installer.ps1 -Package "build/m9-candidate/AppPublisher-$env:VERSION-Windows-x64.zip" -Compiler $compiler
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.version != ''
         with:

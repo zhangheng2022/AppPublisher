@@ -5,11 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../test/data/fixtures.dart';
 import '../../test/data/history_fixture.dart';
-import '../../test/data/publish_fixture.dart';
+import '../../test/data/live_fixture.dart';
 
 void main() {
   test('历史读取及按应用筛选，100 和 1000 个已提交批次', () async {
-    final f = PublishFixture()..open();
+    final f = LiveFixture()..open();
     addTearDown(f.dispose);
     final file = await f.add('history.apk', apk());
     final d = f.repo.read(1)..notes = '合成批次';

@@ -23,11 +23,9 @@ class PublishPage extends ConsumerWidget {
   const PublishPage(
     this.appId, {
     this.repair = false,
-    this.live = false,
     this.packageHash,
     super.key,
   });
-  final bool live;
   final String? packageHash;
   final bool repair;
   final int appId;
@@ -43,7 +41,6 @@ class PublishPage extends ConsumerWidget {
     return _Editor(
       ref.watch(publishProvider(appId)),
       repair,
-      live,
       packageHash,
       key: ValueKey(appId),
     );
@@ -51,8 +48,7 @@ class PublishPage extends ConsumerWidget {
 }
 
 class _Editor extends StatefulWidget {
-  const _Editor(this.vm, this.repair, this.live, this.packageHash, {super.key});
-  final bool live;
+  const _Editor(this.vm, this.repair, this.packageHash, {super.key});
   final String? packageHash;
   final bool repair;
   final PublishViewModel vm;
@@ -103,8 +99,7 @@ class _EditorState extends State<_Editor> {
   @override
   void initState() {
     super.initState();
-    if (!vm.unsaved && !widget.repair) vm.switchMode(widget.live);
-    if (vm.draft.live == widget.live) incoming = widget.packageHash;
+    incoming = widget.packageHash;
     vm.prepare();
     expanded =
         (widget.repair ? vm.draft.rows.lastOrNull : vm.draft.rows.firstOrNull)
@@ -164,7 +159,7 @@ class _EditorState extends State<_Editor> {
       final name = vm.library.apps[id];
       final review = vm.report != null;
       final links = vm.accounts.links
-          .where((l) => l.target.appId == id && l.live == draft.live)
+          .where((l) => l.target.appId == id)
           .toList();
       final selected = draft.rows;
       final groups = Market.values.where(
@@ -173,8 +168,8 @@ class _EditorState extends State<_Editor> {
             links.any((l) => vm.accounts.find(l.accountId)?.market == m),
       );
       return PublisherPage(
-        key: ValueKey((review, draft.live)),
-        live: draft.live,
+        key: ValueKey(review),
+        publishing: true,
         title: review ? '发布预检' : '准备发布',
         backLabel: review ? '返回修改' : '返回',
         onBack: vm.busy
@@ -220,40 +215,8 @@ class _EditorState extends State<_Editor> {
               ],
             ),
             const SizedBox(height: 6),
-            if (!review && !vm.busy)
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final live in [false, true])
-                    OptionButton(
-                      live ? '真实环境' : '模拟环境',
-                      draft.live == live,
-                      () {
-                        if (live == draft.live) return;
-                        vm.switchMode(live);
-                        if (vm.draft.live != live) return;
-                        incoming = null;
-                        repairIssue = null;
-                        setState(() {
-                          generation++;
-                          batchKey = GlobalKey<_BatchPanelState>();
-                          clearing = false;
-                          expanded = vm.draft.rows.firstOrNull?.linkId;
-                        });
-                      },
-                    ),
-                ],
-              ),
-            const SizedBox(height: 8),
             Text(
-              draft.live
-                  ? review
-                        ? '确认后将上传到商店。选择提审的版本会同时送审。'
-                        : '预检将查询商店，确认后才上传。尚未用真实账号验证。'
-                  : vm.repo.has(vm.appId, live: true)
-                  ? '另有真实草稿，切换到真实环境可继续编辑。'
-                  : '仅在本机模拟，不会连接商店。',
+              review ? '确认后将上传到商店。选择提审的版本会同时送审。' : '预检将查询商店，确认后才上传。尚未用真实账号验证。',
               style: theme.typography.body.sm,
             ),
             const SizedBox(height: 18),
@@ -371,11 +334,11 @@ class _EditorState extends State<_Editor> {
                                         r.market == market &&
                                         r.identifier ==
                                             link.target.identity.identifier &&
-                                        (a.demo || r.linkId == link.id),
+                                        r.linkId == link.id,
                                   ))
                             FItem(
                               prefix: Icon(
-                                a.demo || a.online && link.matched
+                                a.online && link.matched
                                     ? FLucideIcons.square
                                     : FLucideIcons.lock,
                               ),
@@ -384,13 +347,13 @@ class _EditorState extends State<_Editor> {
                                 maxLines: 6,
                               ),
                               subtitle: Text(
-                                '${a.display} · ${!a.demo && !a.online
+                                '${a.display} · ${!a.online
                                     ? "请开启真实连接并重新核验"
                                     : !a.usable
                                     ? a.status
                                     : link.status}',
                               ),
-                              onPress: !a.demo && (!a.online || !link.matched)
+                              onPress: (!a.online || !link.matched || !a.usable)
                                   ? null
                                   : () {
                                       repairIssue = null;
@@ -573,8 +536,7 @@ class _Options extends StatelessWidget {
     final market = row.market;
     final options = row.candidates(vm.library, vm.appId);
     final theme = context.theme;
-    final live = vm.draft.live;
-    final manual = live ? market.liveManual : market.manual;
+    final manual = market.liveManual;
     final upload = row.action == PublishAction.upload;
     void mode(bool dual) => vm.edit(() {
       row.packageOverride = true;
@@ -595,7 +557,7 @@ class _Options extends StatelessWidget {
             '独立设置 · ${[if (row.packageOverride) "安装包", if (row.actionOverride) "发布方式"].join("、")}。批量修改时默认保留。',
             style: theme.typography.body.sm,
           ),
-        if (live ? market.liveDual : market.dual)
+        if (market.liveDual)
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -708,7 +670,7 @@ class _Options extends StatelessWidget {
             maxLines: 5,
             hint: '填写此目标的更新说明',
           ),
-        if (live && market.fieldsForUpdate.isNotEmpty) ...[
+        if (market.fieldsForUpdate.isNotEmpty) ...[
           const Text('留空时沿用商店资料。请补齐必填项，勿填写密钥或密码。'),
           for (final field in market.fieldsForUpdate.entries)
             if (field.key == 'icon')
@@ -738,7 +700,7 @@ class _Options extends StatelessWidget {
         ],
         if (!upload)
           Text(
-            '${live ? "真实提审" : "模拟提审"} · ${(row.notes ?? vm.draft.notes).runes.length} / ${market.noteLimit} 字符',
+            '真实提审 · ${(row.notes ?? vm.draft.notes).runes.length} / ${market.noteLimit} 字符',
           ),
       ],
     );

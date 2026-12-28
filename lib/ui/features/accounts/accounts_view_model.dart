@@ -15,6 +15,17 @@ final accountsProvider = AsyncNotifierProvider<AccountsViewModel, AccountState>(
 
 class AccountsViewModel extends AsyncNotifier<AccountState> {
   late AccountRepository _repo;
+  int _lookups = 0;
+  bool get lookingUp => _lookups > 0;
+  Future<T> _track<T>(Future<T> Function() action) async {
+    _lookups++;
+    try {
+      return await action();
+    } finally {
+      _lookups--;
+    }
+  }
+
   @override
   Future<AccountState> build() async {
     _repo = (await ref.watch(localRepositories.future)).accounts;
@@ -38,7 +49,7 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
     return error == null;
   }
 
-  Future<String?> selectKey() async {
+  Future<String?> selectKey() => _track(() async {
     final file = await openFile(
       acceptedTypeGroups: [
         const XTypeGroup(label: 'Apple API 私钥', extensions: ['p8']),
@@ -47,13 +58,12 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
     if (file == null) return null;
     if (await file.length() > 65536) throw const AccountError('密钥文件过大');
     return (await file.readAsString()).trim();
-  }
+  });
 
   Future<bool> save({
     Account? old,
     required Market market,
     required String alias,
-    required bool demo,
     required bool personal,
     Map<String, String>? fields,
   }) => _change(() async {
@@ -61,7 +71,6 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
       old: old,
       market: market,
       alias: alias,
-      demo: demo,
       personal: personal,
       fields: fields,
     );
@@ -70,12 +79,8 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
   Future<bool> connect(Account a) => _change(() => _repo.connect(a, !a.online));
   Future<bool> toggle(Account a) => _change(() => _repo.toggle(a));
   Future<bool> unlink(AppLink link) => _change(() => _repo.unlink(link));
-  Future<Lookup> query(
-    Account a,
-    AppTarget target,
-    Scenario scenario, {
-    String? remote,
-  }) => _repo.query(a, target, scenario, remote: remote);
+  Future<Lookup> query(Account a, AppTarget target, {String? remote}) =>
+      _track(() => _repo.query(a, target, remote: remote));
   Future<bool> confirm(
     Account a,
     AppTarget target,
@@ -86,7 +91,7 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
     () => _repo.confirm(a, target, remote, evidence: result, replace: replace),
   );
   Future<List<Migration>> preview(Account a, List<Migration> items) =>
-      _repo.preview(a, items);
+      _track(() => _repo.preview(a, items));
   Future<bool> remove(Account a, List<Migration> items) =>
       _change(() => _repo.remove(a, items));
 }

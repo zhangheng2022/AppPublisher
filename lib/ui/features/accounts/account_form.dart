@@ -37,7 +37,6 @@ class _FieldsState extends State<_Fields> {
   late final fields = {
     for (final f in widget.market.fields) f: TextEditingController(),
   };
-  late bool demo = widget.old?.demo ?? true;
   late bool personal = widget.old?.personal ?? false;
   bool replace = false;
   String? fileError;
@@ -60,7 +59,7 @@ class _FieldsState extends State<_Fields> {
   Future<void> selectKey(TextEditingController controller) async {
     try {
       final key = await widget.vm.selectKey();
-      if (mounted && key != null && !demo) {
+      if (mounted && key != null) {
         setState(() {
           controller.text = key;
           fileError = null;
@@ -81,7 +80,7 @@ class _FieldsState extends State<_Fields> {
     final market = widget.market;
     final names = market.inputs(personal);
     final editing = widget.old != null;
-    final needsFields = !demo && (!editing || replace);
+    final needsFields = !editing || replace;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Column(
@@ -89,37 +88,14 @@ class _FieldsState extends State<_Fields> {
         spacing: 14,
         children: [
           Text(market.label, style: context.theme.typography.display.xl),
-          if (!editing)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OptionButton(
-                  '模拟账号',
-                  demo,
-                  () => setState(() {
-                    demo = true;
-                    personal = false;
-                    clear();
-                  }),
-                ),
-                OptionButton('本地凭证', !demo, () => setState(() => demo = false)),
-              ],
-            ),
-          Text(
-            demo
-                ? '无需密钥，不会连接商店。'
-                : editing
-                ? '凭证只保存在本机。'
-                : '凭证只保存在本机。保存后可在账号详情开启真实连接。',
-          ),
+          Text(editing ? '凭证只保存在本机。' : '凭证只保存在本机。保存后可在账号详情开启真实连接。'),
           FTextField(
             label: const Text('账号名称'),
             control: .managed(controller: alias),
             hint: '例如公司 A',
             maxLength: 60,
           ),
-          if (!demo && editing)
+          if (editing)
             FButton(
               mainAxisSize: .min,
               variant: .outline,
@@ -189,7 +165,6 @@ class _FieldsState extends State<_Fields> {
                       old: widget.old,
                       alias: alias.text,
                       market: market,
-                      demo: demo,
                       personal: personal,
                       fields: needsFields
                           ? {

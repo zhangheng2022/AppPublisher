@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/data/packages.dart';
 import 'package:app_publisher/data/repositories/account_repository.dart';
-import 'package:app_publisher/data/services/offline_catalog.dart';
 import 'package:app_publisher/data/services/package_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -30,12 +29,11 @@ void main() {
     store.close();
     root.deleteSync(recursive: true);
   });
-  Future<Account> create(Market market, {bool demo = true}) async {
+  Future<Account> create(Market market) async {
     final id = await repo.save(
       alias: '同名账号',
       market: market,
-      demo: demo,
-      fields: demo ? null : credentials(market),
+      fields: credentials(market),
     );
     return repo.state.find(id)!;
   }
@@ -48,39 +46,12 @@ void main() {
   final rejected = throwsA(isA<AccountError>());
 
   for (final market in Market.values) {
-    test('${market.label} 六种离线查询与本地凭证隔离', () async {
+    test('${market.label} 本地凭证不能联网，手动绑定仍须验证', () async {
       final target = addApp(store, 1, platform: market.platform);
-      final mock = await create(market);
-      final real = await create(market, demo: false);
-      expect(mock.display, isNot(real.display));
-      await expectLater(repo.query(real, target, Scenario.unique), rejected);
-      for (final scenario in Scenario.values) {
-        final result = await repo.query(mock, target, scenario);
-        expect(result.candidates.length, switch (scenario) {
-          Scenario.unique || Scenario.conflict => 1,
-          Scenario.multiple => 2,
-          _ => 0,
-        });
-        if (result.blocked) {
-          expect(
-            () => repo.confirm(mock, target, remote(target), evidence: result),
-            rejected,
-          );
-        } else {
-          final selected = result.candidates.lastOrNull ?? remote(target);
-          repo.confirm(mock, target, selected, evidence: result);
-          final link = repo.state.forAccount(mock.id).single;
-          expect(link.matched, scenario != Scenario.empty);
-          expect(
-            () => repo.confirm(mock, target, selected, evidence: result),
-            rejected,
-          );
-          repo.unlink(link);
-        }
-      }
+      final real = await create(market);
+      await expectLater(repo.query(real, target), rejected);
       repo.confirm(real, target, remote(target));
-      repo.confirm(mock, target, remote(target));
-      expect(repo.state.links, hasLength(2));
+      expect(repo.state.links, hasLength(1));
       expect(repo.state.forAccount(real.id).single.matched, isFalse);
       expect(vault.values.length, 1);
     });
@@ -117,16 +88,11 @@ void main() {
   });
 
   test('账号密钥轮换、拒绝访问、丢失及重启恢复', () async {
-    final a = await create(Market.huawei, demo: false);
+    final a = await create(Market.huawei);
     final key = vault.values.keys.single;
     final fields = credentials(a.market, secret: 'synthetic-NEW-secret');
-    Future<int> rotate() => repo.save(
-      old: a,
-      alias: '新账号',
-      market: a.market,
-      demo: false,
-      fields: fields,
-    );
+    Future<int> rotate() =>
+        repo.save(old: a, alias: '新账号', market: a.market, fields: fields);
     vault.failWrite = true;
     await expectLater(rotate(), rejected);
     expect(vault.values.keys.single, key);
@@ -161,12 +127,12 @@ void main() {
     repo.confirm(a, first, remote(first));
     repo.confirm(a, second, remote(second));
     repo.confirm(x, first, remote(first));
-    final old = repo.state.current(first, a.market, true)!;
+    final old = repo.state.current(first, a.market)!;
     repo.confirm(b, first, remote(first), replace: old.id);
     expect(repo.state.forAccount(a.id).single.target, second);
     expect(repo.state.forAccount(x.id).single.target, first);
     expect(() => repo.unlink(old), rejected);
-    final pending = repo.query(b, first, Scenario.unique);
+    final pending = repo.query(b, first);
     repo.toggle(b);
     await expectLater(pending, rejected);
     expect(repo.state.find(b.id)!.usable, isFalse);
@@ -177,7 +143,6 @@ void main() {
     final a = await create(Market.huawei);
     final b = await create(Market.huawei);
     final other = await create(Market.honor);
-    final real = await create(Market.huawei, demo: false);
     for (var i = 1; i <= 5; i++) {
       final target = addApp(store, i);
       repo.confirm(a, target, remote(target));
@@ -188,18 +153,7 @@ void main() {
         Migration(link, i < 3 ? dest : null),
     ];
     await expectLater(repo.preview(a, plan(other)), rejected);
-    await expectLater(repo.preview(a, plan(real)), rejected);
     await expectLater(repo.preview(a, plan(b).sublist(1)), rejected);
-    final conflict = AccountRepository(
-      store.accounts,
-      vault,
-      lookup: (acct, target, s) => offlineLookup(
-        acct,
-        target,
-        target.appId == 2 ? Scenario.conflict : s,
-      ),
-    );
-    await expectLater(conflict.preview(a, plan(b)), rejected);
     final reviewed = await repo.preview(a, plan(b));
     expect(repo.state.forAccount(a.id), hasLength(5));
     repo.toggle(b);
@@ -213,8 +167,8 @@ void main() {
   });
 
   test('凭证清理失败后重启只清理旧凭证，不重复迁移', () async {
-    final from = await create(Market.vivo, demo: false);
-    final to = await create(Market.vivo, demo: false);
+    final from = await create(Market.vivo);
+    final to = await create(Market.vivo);
     final target = addApp(store, 1);
     repo.confirm(from, target, remote(target));
     final old = repo.state.links.single;
@@ -234,7 +188,7 @@ void main() {
     expect(vault.values.keys.single, store.accounts.credentials[to.id]);
   });
   test('应用宝按应用授权；个人 Apple 密钥无需 Issuer ID', () async {
-    final t = await create(Market.tencent, demo: false);
+    final t = await create(Market.tencent);
     final target = addApp(store, 1);
     expect(
       () => repo.confirm(t, target, (
@@ -248,7 +202,7 @@ void main() {
     await repo.save(
       alias: '个人',
       market: Market.apple,
-      demo: false,
+
       personal: true,
       fields: credentials(Market.apple, personal: true),
     );
@@ -289,8 +243,8 @@ void main() {
     }
   });
   test('同渠道账号凭证错放不影响其他账号，不把错放凭证当作可用', () async {
-    final a = await create(Market.huawei, demo: false);
-    final b = await create(Market.huawei, demo: false);
+    final a = await create(Market.huawei);
+    final b = await create(Market.huawei);
     final keys = store.accounts.credentials;
     vault.values[keys[a.id]!] = vault.values[keys[b.id]]!;
     await repo.initialize();

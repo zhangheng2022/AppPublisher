@@ -13,6 +13,8 @@ import '../../../data/repositories/publish_repository.dart';
 import '../../../data/services/stores/validation.dart';
 import '../../local_repositories.dart';
 
+final openDrafts = Provider((_) => <PublishViewModel>{});
+
 // Keep unsaved input available after a route change, including a failed write.
 final publishProvider = Provider.family<PublishViewModel, int>((ref, id) {
   final packages = ref.watch(localRepositories).requireValue.packages;
@@ -21,7 +23,11 @@ final publishProvider = Provider.family<PublishViewModel, int>((ref, id) {
     id,
     () => packages.changed?.call(),
   );
-  ref.onDispose(model.dispose);
+  final drafts = ref.watch(openDrafts)..add(model);
+  ref.onDispose(() {
+    drafts.remove(model);
+    model.dispose();
+  });
   return model;
 });
 
@@ -66,22 +72,6 @@ class PublishViewModel extends ChangeNotifier {
     report = null;
     refresh();
     _changed();
-    notifyListeners();
-  }
-
-  void switchMode(bool live) {
-    if (busy || draft.live == live) return;
-    save();
-    if (unsaved) return;
-    _visit++;
-    draft = repo.read(appId, live: live);
-    report = null;
-    error = null;
-    message = null;
-    lastBatch = null;
-    signature = false;
-    versions = false;
-    refresh();
     notifyListeners();
   }
 
@@ -227,14 +217,12 @@ class PublishViewModel extends ChangeNotifier {
       final link = accounts.links.where((l) => l.id == id).firstOrNull;
       final account = link == null ? null : accounts.find(link.accountId);
       if (link == null ||
-          link.live != draft.live ||
           link.target.appId != appId ||
           link.target.identity != identity ||
           account == null ||
           !account.usable ||
-          account.demo == draft.live ||
           !link.matched ||
-          draft.live && !account.online) {
+          !account.online) {
         messages.add('目标 #$id 已跳过，请重新核对账号与绑定');
         continue;
       }
@@ -265,14 +253,13 @@ class PublishViewModel extends ChangeNotifier {
         messages.add('${market.label} · 已保留双包，请补选另一架构或选择通用包');
         continue;
       }
-      if (setPackage && pair && !(draft.live ? market.liveDual : market.dual)) {
+      if (setPackage && pair && !market.liveDual) {
         messages.add('${market.label} · 不支持双包，已跳过此目标');
         continue;
       }
       if (setAction &&
           (action == PublishAction.review ||
-              action == PublishAction.manual &&
-                  !(draft.live ? market.liveManual : market.manual))) {
+              action == PublishAction.manual && !market.liveManual)) {
         messages.add('${market.label} · 不支持该上架方式，已跳过此目标');
         continue;
       }
@@ -352,7 +339,7 @@ class PublishViewModel extends ChangeNotifier {
       signature = false;
       versions = false;
       partial = false;
-      final checked = await repo.check(appId, live: draft.live);
+      final checked = await repo.check(appId);
       if (visit == _visit) report = checked;
     });
   }
@@ -378,11 +365,11 @@ class PublishViewModel extends ChangeNotifier {
         acceptPartial: partial,
       );
       report = null;
-      draft = repo.read(appId, live: r.live);
+      draft = repo.read(appId);
       lastBatch = id;
       refresh();
       message =
-          '${r.live ? "真实发布" : "模拟确认"} #$id · ${r.included.length} 个目标已加入队列，草稿剩余 ${draft.rows.length} 个。';
+          '真实发布 #$id · ${r.included.length} 个目标已加入队列，草稿剩余 ${draft.rows.length} 个。';
       _changed();
     });
   }

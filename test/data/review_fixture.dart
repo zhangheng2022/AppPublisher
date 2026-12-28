@@ -21,7 +21,7 @@ class ReviewFixture extends LiveFixture {
       action: manual ? PublishAction.manual : PublishAction.automatic,
     );
     await repo.confirm(
-      await repo.check(1, live: true),
+      await repo.check(1),
       acceptSignature: true,
       acceptPartial: true,
       acceptVersion: true,

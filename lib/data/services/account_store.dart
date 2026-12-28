@@ -43,12 +43,13 @@ class AccountStore {
 
   Accounts snapshot(Set<int> unavailable) => Accounts(
     [
-      for (final row in _db.select('SELECT * FROM accounts ORDER BY market,id'))
+      for (final row in _db.select(
+        'SELECT * FROM accounts WHERE demo=0 ORDER BY market,id',
+      ))
         Account(
           id: row['id'] as int,
           market: Market.values.byName(row['market'] as String),
           alias: row['alias'] as String,
-          demo: row['demo'] == 1,
           personal: row['personal'] == 1,
           scope: row['scope'] as String?,
           enabled: row['enabled'] == 1,
@@ -59,7 +60,9 @@ class AccountStore {
         ),
     ],
     [
-      for (final row in _db.select('SELECT * FROM bindings ORDER BY id'))
+      for (final row in _db.select(
+        'SELECT * FROM bindings WHERE demo=0 ORDER BY id',
+      ))
         AppLink(
           row['id'] as int,
           row['account'] as int,
@@ -76,7 +79,6 @@ class AccountStore {
             name: row['title'] as String,
           ),
           row['matched'] == 1,
-          live: row['demo'] == 0,
         ),
     ],
     pending: cleanup.length,
@@ -107,7 +109,6 @@ class AccountStore {
     required Account? old,
     required Market market,
     required String alias,
-    required bool demo,
     required bool personal,
     required String? scope,
     required String? key,
@@ -116,16 +117,14 @@ class AccountStore {
     if (old == null) {
       _db.execute(
         'INSERT INTO accounts(market,alias,demo,personal,scope,credential) VALUES(?,?,?,?,?,?)',
-        [market.name, alias, demo ? 1 : 0, personal ? 1 : 0, scope, key],
+        [market.name, alias, 0, personal ? 1 : 0, scope, key],
       );
       return _db.lastInsertRowId;
     }
     if (key != null) {
       schedule(credentials[old.id]!);
     }
-    if (!old.demo) {
-      _db.execute('UPDATE bindings SET matched=0 WHERE account=?', [old.id]);
-    }
+    _db.execute('UPDATE bindings SET matched=0 WHERE account=?', [old.id]);
     _db.execute(
       'UPDATE accounts SET online=0,alias=?,credential=coalesce(?,credential),revision=revision+1 WHERE id=?',
       [alias, key, old.id],
@@ -172,7 +171,7 @@ class AccountStore {
       [
         account.id,
         account.market.name,
-        account.demo ? 1 : 0,
+        0,
         target.appId,
         target.identity.platform,
         target.identity.identifier,
@@ -184,14 +183,10 @@ class AccountStore {
   }
 
   void retire(Account account) {
-    if (account.demo) {
-      _db.execute('DELETE FROM accounts WHERE id=?', [account.id]);
-    } else {
-      schedule(credentials[account.id]!);
-      _db.execute(
-        'UPDATE accounts SET deleting=1,enabled=0,revision=revision+1 WHERE id=?',
-        [account.id],
-      );
-    }
+    schedule(credentials[account.id]!);
+    _db.execute(
+      'UPDATE accounts SET deleting=1,enabled=0,revision=revision+1 WHERE id=?',
+      [account.id],
+    );
   }
 }

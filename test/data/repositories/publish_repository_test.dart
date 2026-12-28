@@ -10,15 +10,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../fixtures.dart';
-import '../publish_fixture.dart';
+import '../live_fixture.dart';
 
 void main() {
-  late PublishFixture f;
+  late LiveFixture f;
   late LocalPackage apkFile;
   late PublishDraft d;
   Database db() => sqlite3.open('${f.root.path}/library.sqlite');
   setUp(() async {
-    f = PublishFixture()..open();
+    f = LiveFixture()..open();
     apkFile = await f.add('pine.apk', apk());
     d = f.repo.read(1);
   });
@@ -36,7 +36,7 @@ void main() {
     acceptPartial: partial,
   );
 
-  test('v5 直接升级保留模拟草稿、独立设置和缓存引用', () async {
+  test('v5 直接升级清除模拟草稿和独用副本', () async {
     final row = await f.bind(Market.huawei, apkFile);
     row.action = PublishAction.manual;
     d.rows.add(row);
@@ -45,6 +45,8 @@ void main() {
     final sql = db();
     sql.execute("""
       PRAGMA foreign_keys=OFF;
+      UPDATE accounts SET demo=1,credential=NULL,online=0;
+      UPDATE bindings SET demo=1;
       CREATE TABLE v5_draft AS SELECT app,revision,notes FROM drafts;
       CREATE TABLE v5_targets AS SELECT app,binding,market,identifier,account,account_revision,remote,dual,first_hash,second_hash,action,notes FROM draft_targets;
       CREATE TABLE v5_confirmations AS SELECT id,app,revision,created,payload FROM mock_confirmations;
@@ -56,12 +58,9 @@ void main() {
     """);
     sql.close();
     f.open();
-    final migrated = f.repo.read(1).rows.single;
-    expect(migrated.action, PublishAction.manual);
-    expect(migrated.actionOverride && migrated.packageOverride, isTrue);
-    expect(f.repo.has(1, live: true), isFalse);
-    expect(f.packages.protected, contains(apkFile.hash));
-    expect(f.store.tasks.db.userVersion, 8);
+    expect(f.repo.read(1).rows, isEmpty);
+    expect(f.store.copy(apkFile.hash).existsSync(), isFalse);
+    expect(f.store.tasks.db.userVersion, 9);
   });
 
   test('七渠道仅确认四个，跳过小米，阻断停用和验签失败，保留其余草稿', () async {
@@ -78,7 +77,7 @@ void main() {
       );
       d.rows.add(t);
       if (m == Market.honor) {
-        t.action = PublishAction.manual;
+        t.action = PublishAction.automatic;
         t.notes = '荣耀专用说明';
       }
       if (m == Market.vivo) {
@@ -120,11 +119,12 @@ void main() {
   });
 
   test('双包在两个目标间复用，重启并清理时保护全部引用，最后解除才可删除', () async {
+    f.packages.clean({apkFile.hash});
     final files = <LocalPackage>[];
     for (final abi in ['armeabi-v7a', 'arm64-v8a']) {
       files.add(
         await f.add('$abi.apk', {
-          ...apk(id: 'cn.example.dual'),
+          ...apk(),
           'lib/$abi/libapp.so': [1],
         }, appId: 1),
       );
@@ -185,7 +185,7 @@ void main() {
     f.repo.save(d);
     expect(
       (await f.repo.check(1)).results.single.errors,
-      contains('请选择支持的上线方式'),
+      contains('请明确选择可用的上线方式'),
     );
     row.action = PublishAction.automatic;
     f.repo.save(d);
@@ -249,8 +249,8 @@ void main() {
 
   test('同店不同标识隔离，独立说明、清空、继承与长度校验', () async {
     final pro = await f.add('pro.apk', apk(id: 'cn.example.pro'), appId: 1);
-    final a = await f.bind(Market.vivo, apkFile);
-    final b = await f.bind(Market.vivo, pro);
+    final a = await f.bind(Market.huawei, apkFile);
+    final b = await f.bind(Market.huawei, pro);
     d.rows.addAll([a, b]);
     for (final t in d.rows) {
       t.action = PublishAction.automatic;
@@ -265,7 +265,7 @@ void main() {
       '通用说明二',
       '专业版说明',
     ]);
-    for (final text in ['', '字' * 201, null]) {
+    for (final text in ['', '字' * 501, null]) {
       d.rows.last.notes = text;
       f.repo.save(d);
       expect((await f.repo.check(1)).included.length, text == null ? 2 : 1);

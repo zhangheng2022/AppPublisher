@@ -34,7 +34,6 @@ class QueueList extends ConsumerStatefulWidget {
 }
 
 class _QueueListState extends ConsumerState<QueueList> {
-  bool? live;
   int? app;
   Market? market;
   String? status;
@@ -54,23 +53,11 @@ class _QueueListState extends ConsumerState<QueueList> {
         if ((home || appId != null) && all.isEmpty) {
           return const SizedBox.shrink();
         }
-        final legacy = home || appId != null ? null : q.tasks.legacy;
         final states = <String, int>{};
         final apps = {for (final batch in all) batch.app: batch.name};
         final channels = all.expand((b) => b.jobs).map((j) => j.market).toSet();
-        final pending = [
-          for (final v in [false, true])
-            if (all.where((b) => b.live == v && b.attention).length case final n
-                when n > 0)
-              '${v ? "真实" : "模拟"}待办 $n 批',
-        ];
-        final mixed = all.any((b) => b.live) && all.any((b) => !b.live);
-        final environment = mixed ? live ?? false : null;
-        final scoped = all.where(
-          (b) =>
-              (environment == null || b.live == environment) &&
-              (app == null || b.app == app),
-        );
+        final pending = all.where((b) => b.attention).length;
+        final scoped = all.where((b) => app == null || b.app == app);
         final filtered = <ReleaseBatch>[];
         for (final b in scoped) {
           final jobs = b.jobs.where(
@@ -124,9 +111,9 @@ class _QueueListState extends ConsumerState<QueueList> {
                 ],
               ),
               if (all.isNotEmpty) ...[
-                if (pending.isNotEmpty)
+                if (pending > 0)
                   Text(
-                    pending.join('  ·  '),
+                    '待办 $pending 批',
                     style: context.theme.typography.body.sm,
                   ),
                 const SizedBox(height: 8),
@@ -146,19 +133,6 @@ class _QueueListState extends ConsumerState<QueueList> {
                           status = null;
                         }),
                       ),
-                    if (mixed)
-                      for (final v in [false, true])
-                        OptionButton(
-                          '${v ? "真实批次" : "模拟批次"} · ${all.where((b) => b.live == v).length}',
-                          environment == v,
-                          () => setState(() {
-                            live = v;
-                            page = 0;
-                            status = null;
-                            app = null;
-                            market = null;
-                          }),
-                        ),
                     for (final e in states.entries)
                       OptionButton(
                         '${e.key} · ${e.value}',
@@ -225,9 +199,11 @@ class _QueueListState extends ConsumerState<QueueList> {
                   onPress: q.restart,
                 ),
               if (all.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18),
-                  child: Text('还没有发布记录。请先在工作台确认发布。'),
+                FItem(
+                  title: const Text('还没有发布记录'),
+                  subtitle: const Text('前往工作台导入安装包'),
+                  suffix: const Icon(FLucideIcons.chevronRight),
+                  onPress: () => context.go('/'),
                 ),
               if (!compact && pages > 1)
                 Wrap(
@@ -260,7 +236,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                         : FLucideIcons.package,
                   ),
                   title: Text(
-                    '${b.live ? '真实' : '模拟'} · ${b.name} · ${_builds(b)}  #${b.id}',
+                    '${b.name} · ${_builds(b)}  #${b.id}',
                     maxLines: 5,
                   ),
                   subtitle: Text(
@@ -279,15 +255,6 @@ class _QueueListState extends ConsumerState<QueueList> {
                     () => context.go('/releases'),
                   ),
                 ),
-              if (legacy != null && legacy.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text('历史模拟确认 · 未执行', style: context.theme.typography.body.md),
-                for (final item in legacy)
-                  FItem(
-                    title: Text('${item.name} · #${item.id}'),
-                    subtitle: Text(_date(item.at)),
-                  ),
-              ],
             ],
           ),
         );
@@ -434,7 +401,7 @@ class BatchPage extends ConsumerWidget {
         }
         final settings = queue.tasks.settings;
         return PublisherPage(
-          live: b.live,
+          publishing: true,
           title: '任务详情 · #$id',
           backTo: '/releases',
           children: [
@@ -617,7 +584,7 @@ class _JobState extends State<_JobPanel> {
     if (delay > 0) {
       wake = Timer(Duration(milliseconds: delay), () => setState(() {}));
     }
-    final manual = j.live ? j.market.liveManual : j.market.manual;
+    final manual = j.market.liveManual;
     final review =
         choice ?? (manual ? PublishAction.manual : PublishAction.review);
     return DecoratedBox(
@@ -662,19 +629,11 @@ class _JobState extends State<_JobPanel> {
               ),
               FDeterminateProgress(value: f.offset / f.size),
               Text(
-                '${fileSize(f.offset)} / ${fileSize(f.size)} · ${(100 * f.offset / f.size).floor()}%${f.receipt == null
-                    ? ""
-                    : j.live
-                    ? " · 商店已接收"
-                    : " · ${f.receipt}"}${f.expires == null ? "" : " · ${f.expired(q.now) ? "已过期" : "有效至 ${_date(f.expires!)}"}"}',
+                '${fileSize(f.offset)} / ${fileSize(f.size)} · ${(100 * f.offset / f.size).floor()}%${f.receipt == null ? "" : " · 商店已接收"}${f.expires == null ? "" : " · ${f.expired(q.now) ? "已过期" : "有效至 ${_date(f.expires!)}"}"}',
                 style: quiet,
               ),
             ],
-            if (j.receipt != null)
-              Text(
-                '${j.live ? "商店申请编号" : "模拟提审编号"} · ${j.receipt}',
-                style: quiet,
-              ),
+            if (j.receipt != null) Text('商店申请编号 · ${j.receipt}', style: quiet),
             if (j.review == null && j.message.isNotEmpty)
               Text(
                 j.message,
@@ -713,26 +672,22 @@ class _JobState extends State<_JobPanel> {
             ] else if (!j.held &&
                 j.phase == TaskPhase.staged &&
                 prompt == _Prompt.review) ...[
-              if (j.live) ...[
-                const Text('确认后将用暂存文件更新商店资料并提交真实审核。请勿填写密钥或密码。'),
-                for (final field in j.market.fieldsForUpdate.entries)
-                  FTextField(
-                    key: ValueKey(field.key),
-                    label: Text(field.value),
-                    control: .managed(
-                      initial: TextEditingValue(
-                        text:
-                            changes[field.key] ??
-                            (j.input['extras']
-                                    as Map<String, dynamic>)[field.key]
-                                as String? ??
-                            '',
-                      ),
-                      onChange: (value) =>
-                          changes[field.key] = value.text.trim(),
+              const Text('确认后将用暂存文件更新商店资料并提交真实审核。请勿填写密钥或密码。'),
+              for (final field in j.market.fieldsForUpdate.entries)
+                FTextField(
+                  key: ValueKey(field.key),
+                  label: Text(field.value),
+                  control: .managed(
+                    initial: TextEditingValue(
+                      text:
+                          changes[field.key] ??
+                          (j.input['extras'] as Map<String, dynamic>)[field.key]
+                              as String? ??
+                          '',
                     ),
+                    onChange: (value) => changes[field.key] = value.text.trim(),
                   ),
-              ],
+                ),
               FTextField(
                 label: const Text('核对更新说明'),
                 control: .managed(controller: notes),
@@ -763,7 +718,7 @@ class _JobState extends State<_JobPanel> {
                 runSpacing: 6,
                 children: [
                   OptionButton(
-                    j.live ? '确认真实提审' : '确认模拟提审',
+                    '确认真实提审',
                     true,
                     () => run(
                       () =>
@@ -844,7 +799,7 @@ class _JobState extends State<_JobPanel> {
                   ),
                 ],
               ),
-            if (j.live && j.phase == TaskPhase.unknown) ...[
+            if (j.phase == TaskPhase.unknown) ...[
               const Text('请登录商店后台核对该版本的文件和提审记录。确认结果将结束本地任务，不会撤回商店操作。'),
               FTextField(
                 label: const Text('完整包标识'),

@@ -79,11 +79,11 @@ void main() {
     final dir = Directory('${temp.path}/future')..createSync();
     final path = '${dir.path}/library.sqlite';
     sqlite3.open(path)
-      ..userVersion = 9
+      ..userVersion = 10
       ..close();
     expect(() => PackageStore.open(dir), throwsA(isA<ImportFailure>()));
     final db = sqlite3.open(path);
-    expect(db.userVersion, 9);
+    expect(db.userVersion, 10);
     expect(db.select('SELECT name FROM sqlite_master'), isEmpty);
     db.userVersion = 0;
     db.close();
@@ -251,6 +251,28 @@ void main() {
       File(file).readAsBytesSync(),
     );
     expect(library().packages.length, 1);
+  });
+
+  test('升级中断后重试被占用的缓存，重新导入则撤销清理', () async {
+    final source = create('busy.apk', apk());
+    final item = await add(source);
+    final file = store.copy(item.hash);
+    store.tasks.db.execute('INSERT INTO cache_cleanup VALUES(?)', [item.hash]);
+    repo.close();
+    IOOverrides.runZoned(
+      open,
+      createFile: (path) =>
+          path == file.path ? _BusyFile(file) : Zone.root.run(() => File(path)),
+    );
+    expect(store.tasks.db.select('SELECT * FROM cache_cleanup'), hasLength(1));
+    await repo.importFiles([source]);
+    expect(store.tasks.db.select('SELECT * FROM cache_cleanup'), isEmpty);
+    expect(file.existsSync(), isTrue);
+    store.tasks.db.execute('INSERT INTO cache_cleanup VALUES(?)', [item.hash]);
+    repo.close();
+    open();
+    expect(file.existsSync(), isFalse);
+    expect(File(source).existsSync(), isTrue);
   });
 
   test('文件被占用，保留索引并允许重试', () async {

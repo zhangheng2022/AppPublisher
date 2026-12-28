@@ -100,7 +100,6 @@ class StoreAccess {
     if (_closed) return false;
     final current = db.snapshot({}).find(a.id);
     return current != null &&
-        !current.demo &&
         current.online &&
         current.usable &&
         current.revision == a.revision &&

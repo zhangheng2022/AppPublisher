@@ -1,6 +1,6 @@
 # AppPublisher 架构规范
 
-AppPublisher 面向 Windows 和 macOS。M7 继续隔离模拟和真实发布，跟踪提审后的审核与上架。七渠道使用合成数据完成离线测试，真实账号待联调。内置示例任务与本地库隔离。构建和签名由发布方完成。
+AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包准备真实发布并跟踪审核与上架。七渠道使用合成数据和 HTTP 替身测试，真实账号待联调。构建和签名由发布方完成。
 
 ## 当前实现
 
@@ -10,12 +10,12 @@ AppPublisher 面向 Windows 和 macOS。M7 继续隔离模拟和真实发布，�
 | [app/app.dart](../lib/app/app.dart) | 组装 `MaterialApp.router`、简体中文本地化与 `FTheme` | 观察系统亮度和 `routerProvider` |
 | [app/router.dart](../lib/app/router.dart) | 用 `ShellRoute` 组织工作台和详情路由 | 每个根作用域持有自己的 `GoRouter`，由 `ref.onDispose` 释放 |
 | [app/theme.dart](../lib/app/theme.dart) | 统一明暗配色、桌面排版与中文字体回退 | 使用 Microsoft YaHei 和 PingFang SC |
-| [ui/publisher_shell.dart](../lib/ui/publisher_shell.dart) | 五个导航入口、页面标题和本地、模拟或真实标识 | 根据窗口可用空间切换侧栏和顶部导航 |
-| [工作台](../lib/ui/features/home/home_page.dart) | `/` 工作台和 `/samples` 示例包选择 | 真实导入与模拟发布分区显示 |
-| [准备发布](../lib/ui/features/publish/publish_page.dart) | `/publish/:id` 编辑单应用草稿，预检并确认选定范围 | 路由用应用 ID 定位，快捷入口可携带副本摘要或显式指定真实草稿，仅加载当前环境绑定 |
+| [ui/publisher_shell.dart](../lib/ui/publisher_shell.dart) | 五个导航入口、页面标题和真实发布提示 | 根据窗口可用空间切换侧栏和顶部导航 |
+| [工作台](../lib/ui/features/home/home_page.dart) | `/` 导入安装包、继续草稿、查看发布进度 | 无数据时可打开准备指南 |
+| [准备发布](../lib/ui/features/publish/publish_page.dart) | `/publish/:id` 编辑单应用草稿，预检并确认选定范围 | 路由用应用 ID 定位，快捷入口可携带副本摘要 |
 | [本地应用](../lib/ui/features/packages/apps_page.dart) | `/apps`、`/apps/:id`、`/apps/package/:hash` 和 `/apps/:id/cache` | 按应用、平台和标识管理副本，路由只传 ID 或摘要 |
-| [发布记录](../lib/ui/features/releases/releases_page.dart) | `/releases`、`/releases/batch/:id` 和 `/releases/settings` | 按批次 ID 查看进度和控制队列。`/releases/:id` 独立展示[示例任务](../lib/ui/features/releases/demo_releases.dart) |
-| [渠道账号](../lib/ui/features/accounts/accounts_page.dart) | `/accounts` 管理七个商店的多个账号，支持编辑、停用、迁移和删除 | 模拟与本地凭证分开，路由仅传渠道或账号 ID |
+| [发布记录](../lib/ui/features/releases/releases_page.dart) | `/releases`、`/releases/batch/:id` 和 `/releases/settings` | 按批次 ID 查看进度和控制队列 |
+| [渠道账号](../lib/ui/features/accounts/accounts_page.dart) | `/accounts` 管理七个商店的多个账号，支持编辑、停用、迁移和删除 | 凭证保存在本机，路由仅传渠道或账号 ID |
 | [渠道绑定](../lib/ui/features/accounts/bindings_page.dart) | `/apps/:id/channels` 按包标识查询、确认、更换或解绑 | 校验平台与归属，保留首次人工确认 |
 | [准备指南](../lib/ui/features/guide/guide_page.dart) | `/guide` 展示 IPA、APK、AAB、鸿蒙 APP 说明 | 折叠状态只属于指南组件 |
 
@@ -48,43 +48,43 @@ AppPublisher 面向 Windows 和 macOS。M7 继续隔离模拟和真实发布，�
 ## M3 渠道账号与应用绑定
 
 - [localRepositories](../lib/ui/local_repositories.dart) 让两个仓库共用本地库的独占锁与 SQLite 连接。[AccountStore](../lib/data/services/account_store.dart) 在事务中将库升级至版本 3，新增 `accounts`、`bindings` 和 `credential_cleanup`，保留原有应用、安装包和规则。
-- [AccountRepository](../lib/data/repositories/account_repository.dart) 按商店、环境、平台和完整包标识限制唯一绑定。每次写入前复核账号版本和标识归属。账号停用或替换凭证会清除匹配状态。应用宝的凭证限定一个应用 ID。
-- [离线查询](../lib/data/services/offline_catalog.dart) 只接收模拟账号和已确认的应用标识。唯一结果仍须确认，多个候选须手选，无结果可手填。冲突、超时或权限不足时保留原绑定。手填信息保持待核验。真实环境独立验证授权与应用归属，不能沿用模拟结果。
+- [AccountRepository](../lib/data/repositories/account_repository.dart) 按商店、平台和完整包标识限制唯一绑定。每次写入前复核账号版本和标识归属。账号停用或替换凭证会清除匹配状态。应用宝的凭证限定一个应用 ID。
+- 账号默认不联网。开启连接后查询商店并核对目标，手填和迁移的绑定仍需验证。查询失败时保留原绑定。
 - [DeviceVault](../lib/data/services/credential_vault.dart) 在 Windows 上用当前用户的 DPAPI 分文件保护凭证，在 macOS 上通过 flutter_secure_storage 访问钥匙串。SQLite 保存随机引用和可见元数据。更新凭证先登记清理项，写入新凭证并读回核对，再在事务内切换引用并登记旧凭证清理项。
-- 删除账号前逐条或批量选择迁移或解绑。仅允许同商店、同环境且可用的目标账号。预览后再次核对并在同一事务中写入，任一失败则全部回滚。提交后才清理凭证，失败时保留待清理状态，启动时只重试清理。迁移仅修改本地绑定。
+- 删除账号前逐条或批量选择迁移或解绑。仅允许同商店且可用的目标账号。预览后再次核对并在同一事务中写入，任一失败则全部回滚。提交后才清理凭证，失败时保留待清理状态，启动时只重试清理。迁移仅修改本地绑定。
 
-## M4 发布草稿与离线确认
+## M4 发布草稿与确认
 
 - [PublishViewModel](../lib/ui/features/publish/publish_view_model.dart) 按应用 ID 注入。选包和策略修改立即写入，文案合并 300 毫秒内的输入。保存失败保留内容供重试，离开页面废弃迟到的预检结果。继承的文案存为 `null`，显式清空保留空字符串。
-- [DraftStore](../lib/data/services/draft_store.dart) 使用已有连接。数据库版本 4 在同一事务安装账号表、草稿表、模拟确认表和 APK 架构字段。升级须在运行启动清理前完成。v6 草稿按应用 ID 与环境唯一，写入时检查修订号。绑定和账号保留原 ID 及账号修订号，删除或改绑不能自动修改草稿目标。
+- [DraftStore](../lib/data/services/draft_store.dart) 为每个应用保存一份草稿，写入时检查修订号。保留账号和绑定 ID，删除或改绑不能自动修改草稿目标。
 - v8 记录安装包组合与发布方式的独立设置。旧草稿和驳回修复目标默认保留两个字段。批量配置按平台及包标识分组，临时勾选与预选文件只留在页面内。应用时重新读取绑定和副本，按字段保留独立选择，一次保存。恢复跟随须核对新值。
 - [发布模型](../lib/data/publishing.dart) 按商店和完整标识区分目标。导入时从 APK 原生库路径识别 ARM 架构，旧缓存打开草稿时补读。双包分别存储 32 位和 64 位文件摘要。缓存预览和实际清理均排除所有草稿引用及进程内引用。
-- [PublishRepository](../lib/data/repositories/publish_repository.dart) 在模拟环境只使用账号与绑定元数据。预检按摘要去重，重读文件，复核摘要、标识、版本和签名。随后按目标检查环境、绑定、选包组合、动作及最终说明。真实凭证配置不能进入模拟确认。仅上传遇到强制提审的目标时跳过。
-- [确认页](../lib/ui/features/publish/preflight_panel.dart) 分开展示纳入和排除项。部分发布、版本差异和验签风险分别确认。提交时重新预检，核对结果和草稿修订号。按应用、环境及修订号唯一写入 `mock_confirmations`，同时移除本次确认的目标。异常项继续受草稿保护，写入失败则全部回滚。
-- 当前模拟能力由 `Simulation` 定义。小米和 OPPO 可演练双包，Apple、荣耀和华为可演练手动上架。架构识别依据目录名称，不能证明设备兼容性。版本码、真实上架资格、文案限制与上线方式按商店独立检查，具体权限待联调。
+- [PublishRepository](../lib/data/repositories/publish_repository.dart) 预检按摘要去重，重读文件，复核摘要、标识、版本和签名。检查授权、绑定、选包组合、动作及最终说明。仅上传遇到强制提审的目标时跳过。
+- [确认页](../lib/ui/features/publish/preflight_panel.dart) 分开展示纳入和排除项。部分发布、版本差异和验签风险分别确认。提交时重新预检，核对结果和草稿修订号。按应用和修订号唯一写入 `mock_confirmations`，同时移除本次确认的目标。异常项继续受草稿保护，写入失败则全部回滚。
+- [渠道规则](../lib/data/services/stores/validation.dart) 定义文案限制与上线方式，只有 Apple 支持手动放行。架构识别依据目录名称，不能证明设备兼容性。
 
 ## M5 发布任务
 
 - [TaskStore](../lib/data/services/task_store.dart) 在启动清理前将库升级到 v5。确认快照、批次、目标、文件和草稿更新同事务提交。旧确认未关联批次，永不执行。草稿、运行中引用和未结束任务共同保护缓存，取消后仍待核实的文件继续保留。
 - [ReleaseQueue](../lib/data/repositories/release_queue.dart) 跨批次按入队顺序调度。默认并发 3 个目标，同账号串行，双包顺序传输。调整上限只影响补位。批次和目标分别保存暂停状态，异步核验完成时按修订号丢弃过期结果。
-- [OfflineDelivery](../lib/data/services/offline_delivery.dart) 只模拟本地响应。先提交发送意图，再独立写入受理记录。按目标、尝试序号和步骤核实回执。明确未受理的临时故障才允许自动重试，限流保留最早可用时间。结果未知时仅查询，取消也不能绕过核实。已受理的同一构建不能重复提交。
-- 重启时复核缓存摘要、版本、账号修订号、绑定和已有文件回执。暂存不自动追加提审，过期须明确确认重传。进度来自本地模拟分块，不能作为 M6 真实断点的依据。真实接口必须独立核验远端状态。
+- 重启时复核缓存摘要、版本、账号修订号、绑定和已有文件回执。暂存不自动追加提审，过期须明确确认重传。结果不明时只查询。
 - [任务页](../lib/ui/features/releases/queue_pages.dart) 从共享队列读取状态。工作台优先列出待处理批次，应用详情按本地应用 ID 过滤。设置与任务共用数据库。日志只写操作摘要，不存凭证、文件路径和原始响应。
 
 ## M6 真实渠道与恢复
 
-- [PackageStore](../lib/data/services/package_store.dart) 独占打开本地库。v6 在一个事务内升级账号、绑定、草稿和确认表，执行外键检查。保留旧确认 ID 和历史内容，原账号真实连接默认关闭。沿用 `mock_confirmations` 表名，读取时复核环境与应用 ID。旧版回退须恢复整库，见 [README](../README.md)。
+- [PackageStore](../lib/data/services/package_store.dart) 独占打开本地库。v9 在任务调度前清除旧模拟账号、绑定、草稿、确认及关联任务和审核记录。沿用既有表名 `mock_confirmations`，真实确认和关联批次必须保留。加载任务时复核环境与应用 ID。
+- 按摘要汇总草稿、历史快照及全部任务引用，只清理有模拟引用且无真实引用的缓存副本。待清理摘要与数据库迁移同事务提交，校验失败回滚。提交后才删文件，遇到占用则下次启动复核后重试，重新导入会撤销清理。升级当次跳过普通自动清理。回退须恢复整库，见 [README](../README.md)。
 - [StoreAccess](../lib/data/services/stores/store_client.dart) 只为主动开启连接的账号从凭证库读取配置。同一账号和修订号共用内存令牌。只读查询返回的匹配证据限当前会话使用，手填信息不能直接转成真实授权。禁用或改绑会阻止后续写入。
-- [真实预检](../lib/data/repositories/publish_repository.dart) 固定商店版本与资料指纹、账号修订号、文件摘要、动作和风险选择。确认时重查，入队时按环境、商店、完整标识或远端 ID 查重。仅上传后追加提审须在同一事务写入独立确认和新动作。
+- [真实预检](../lib/data/repositories/publish_repository.dart) 固定商店版本与资料指纹、账号修订号、文件摘要、动作和风险选择。确认时重查，入队时按商店、完整标识或远端 ID 查重。仅上传后追加提审须在同一事务写入独立确认和新动作。
 - [真实队列](../lib/data/repositories/live_queue.dart) 复用调度器与副本保护。文件按流读取，进度表示本机传输量。网络请求不跨 SQLite 事务。每次操作先记意图和尝试号，保存可核查的构建、版本和申请标识。华为关联后等候两分钟，Apple 构建处理和 OPPO 异步任务让出并发名额。
 - 进程中断后，写入结果不明的任务只查询。暂停和取消均无法撤回远端写入。无可验证范围时不自动续传，人工核对须匹配包标识与构建号。对无法自动核实的临时回执，重启后逐个核对，明确过期并再次确认后才重传相应文件。
 - 新增渠道先在[合成传输](../test/data/live_fixture.dart)补充样例，再扩展[离线用例](../test/data/repositories/live_store_test.dart)。禁止把调试令牌、预签名地址和商店原始响应写入 SQLite 或日志。生产环境尚待逐账号联调。
 
 ## M7 审核与上架
 
-- [TaskStore](../lib/data/services/task_store.dart) 在 v7 升级事务中创建 `reviews`，每个已提审任务一行，并给草稿目标增加 `origin`。历史真实受理记录不主动查询，首次核实后按新规则调度。旧模拟记录只运行本地演练。新受理与建跟踪记录同事务完成，上传队列终态仍为 `submitted`。
+- [TaskStore](../lib/data/services/task_store.dart) 在 v7 升级事务中创建 `reviews`，每个已提审任务一行，并给草稿目标增加 `origin`。历史真实受理记录不主动查询，首次核实后按新规则调度。新受理与建跟踪记录同事务完成，上传队列终态仍为 `submitted`。
 - [ReviewQueue](../lib/data/repositories/review_queue.dart) 复用桌面会话时钟和账号互斥。首次查询约 15 秒后进行，审核中约 15 分钟，等待分发或放行结果约 5 分钟，待开发者放行约 1 小时，按任务错峰。失败从 1 分钟起退避，遵守更长的 Retry-After。重复刷新共用同一请求。小米、已结束、人工记录及冲突不主动轮询。
-- [状态查询](../lib/data/services/stores/review_status.dart) 只用确认快照及已保存的远端标识，不依赖本机安装包。账号或绑定发生变化时丢弃迟到结果。查询错误与业务状态分开保存。操作记录只追加，人工记录须匹配版本和全部构建号。接口、模拟、人工在架分别计数。
+- [状态查询](../lib/data/services/stores/review_status.dart) 只用确认快照及已保存的远端标识，不依赖本机安装包。账号或绑定发生变化时丢弃迟到结果。查询错误与业务状态分开保存。操作记录只追加，人工记录须匹配版本和全部构建号。接口与人工在架分别计数。
 - [审核面板](../lib/ui/features/releases/review_panel.dart) 按单目标重新查询并显示确认信息。真实放行仅限手动模式 Apple，确认后复核修订号、申请、版本、构建及商店状态。发送前先用修订号及空意图条件抢占唯一一次写入。请求超时或进程中断只查不发，超过一天提示后台核对。放行回执与在架证据独立保存。
 - [驳回修复](../lib/data/repositories/publish_repository.dart) 按草稿与审核修订号合并目标，保护未保存编辑。预检和入队均检查未决审核，入队复查历史摘要与构建号。Android 比较版本码，iOS 比较版本名称与构建号。新任务以 `repairOf` 关联旧任务。
 
@@ -92,7 +92,7 @@ AppPublisher 面向 Windows 和 macOS。M7 继续隔离模拟和真实发布，�
 
 - 使用[手写 Provider](https://riverpod.dev/docs/concepts/about_code_generation)组装依赖。共享同步状态使用 `Notifier`，异步加载使用 `AsyncNotifier`。焦点、滚动和展开项由组件管理。
 - 构建界面时用 `ref.watch` 观察状态，事件回调用 `ref.read(...notifier)` 调用命令。异步操作分别展示等待、成功、空结果和失败。操作完成时核对当前账号和任务，丢弃过期结果。
-- 页面级订阅随页面释放，使用 `ref.onDispose` 关闭拥有的连接或订阅。跨页面上传由应用级仓库持有，页面通过任务 ID 订阅进度。离开页面不取消上传。进程退出后的恢复需要另行实现持久化和回执核对。
+- 页面级订阅随页面释放，使用 `ref.onDispose` 关闭拥有的连接或订阅。跨页面上传由应用级仓库持有，页面通过任务 ID 订阅进度。离开页面不取消上传。重启时按持久化记录核对回执。
 - 新路由集中注册在 `app/router.dart`。传递稳定 ID，目标页面重新查询并校验归属。不要把凭证、文件路径或完整业务对象写入 URL。
 
 ## 发布与错误恢复
@@ -119,8 +119,12 @@ flutter test --no-pub
 [分析配置](../analysis_options.yaml)启用 `flutter_lints`、严格转换、严格类型推断和严格泛型检查。先补全类型或校验外部输入。确需忽略误报时限制到具体位置并说明原因。格式修复用 `dart format lib test tool`。原生构建按 [README](../README.md) 在对应宿主执行。
 
 - [应用测试](../test/app/app_test.dart)通过独立的 `ProviderScope` 覆盖路由，检查替换结果、主题切换和展开状态。新增业务测试可用独立容器注入假仓库，验证失败、重复操作和账号切换。
-- [工作台测试](../test/ui/features/home/home_page_test.dart)覆盖示例与空列表、导航、窄窗文字和返回时的滚动位置。[指南测试](../test/ui/features/guide/guide_page_test.dart)覆盖鼠标、Tab、回车和深色窄窗口。复用 Forui 与 `context.theme`，保留可见焦点、文字换行和滚动能力。
+- [工作台测试](../test/ui/features/home/home_page_test.dart)覆盖空列表、指南入口、键盘导航和窄窗布局。[指南测试](../test/ui/features/guide/guide_page_test.dart)覆盖鼠标、Tab、回车和深色窄窗口。复用 Forui 与 `context.theme`，保留可见焦点、文字换行和滚动能力。
 - [脚本测试](../test/tool/check_test.dart)在临时目录制造格式问题，验证提前退出和源文件不变。
+
+## 历史验收记录
+
+以下为旧版本实测记录，不代表当前版本提供相同功能。
 
 ### M2 验收记录
 

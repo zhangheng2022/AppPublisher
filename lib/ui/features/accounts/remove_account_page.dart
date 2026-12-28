@@ -99,11 +99,7 @@ class _RemoveState extends ConsumerState<RemoveAccountPage> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text(
-                '${label(plan.link)}\n${a.display} → ${plan.destination?.display ?? '解除绑定'}${plan.destination == null
-                    ? ''
-                    : a.demo
-                    ? ' · 模拟匹配'
-                    : ' · 待核验'}',
+                '${label(plan.link)}\n${a.display} → ${plan.destination?.display ?? '解除绑定'}${plan.destination == null ? '' : ' · 待核验'}',
               ),
             ),
           const SizedBox(height: 12),

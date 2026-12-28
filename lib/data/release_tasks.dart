@@ -68,7 +68,6 @@ class ReleaseTask {
     required this.batch,
     required this.app,
     required this.input,
-    this.live = false,
     this.review,
     required this.files,
     required this.phase,
@@ -86,7 +85,6 @@ class ReleaseTask {
     required this.receipt,
   });
   final Review? review;
-  final bool live;
   final int id, batch, app, revision;
   final Map<String, dynamic> input;
   final List<TransferFile> files;
@@ -113,10 +111,10 @@ class ReleaseTask {
 
   String get status {
     if (review case final r?) return r.label;
-    if (live && phase == TaskPhase.processing && market == Market.huawei) {
+    if (phase == TaskPhase.processing && market == Market.huawei) {
       return '华为正在解析软件包';
     }
-    if (live && phase == TaskPhase.processing && market == Market.oppo) {
+    if (phase == TaskPhase.processing && market == Market.oppo) {
       return '商店任务处理中';
     }
     if (phase.terminal || phase.uncertain) return phase.label;
@@ -145,7 +143,6 @@ class ReleaseBatch {
   final String name;
   final bool paused;
   final List<ReleaseTask> jobs;
-  bool get live => jobs.first.live;
   bool get attention => jobs.any(
     (j) =>
         j.review?.attention == true ||

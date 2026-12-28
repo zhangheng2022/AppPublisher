@@ -4,27 +4,22 @@ import 'dart:math';
 import '../accounts.dart';
 import '../services/account_store.dart';
 import '../services/credential_vault.dart';
-import '../services/offline_catalog.dart';
+
 import '../services/stores/store_client.dart';
 
 class AccountRepository {
-  AccountRepository(
-    this.store,
-    this.vault, {
-    this.lookup = offlineLookup,
-    this.live,
-  });
+  AccountRepository(this.store, this.vault, {this.live});
   final StoreAccess? live;
   final _proof = Expando<bool>();
   final AccountStore store;
   void connect(Account a, bool allow) {
     _latest(a, usable: true);
-    if (a.demo || live == null) throw const AccountError('当前不可连接商店');
+    if (live == null) throw const AccountError('当前不可连接商店');
     store.connect(a, allow);
   }
 
   final CredentialVault vault;
-  final Future<Lookup> Function(Account, AppTarget, Scenario) lookup;
+
   final _unavailable = <int>{};
   Accounts get state => store.snapshot(_unavailable);
 
@@ -85,7 +80,7 @@ class AccountRepository {
     Account? old,
     required String alias,
     required Market market,
-    required bool demo,
+
     bool personal = false,
     Map<String, String>? fields,
   }) async {
@@ -98,14 +93,11 @@ class AccountRepository {
     if (personal && market != Market.apple) throw const AccountError('账号类型不匹配');
     if (old != null) {
       _latest(old);
-      if (old.market != market ||
-          old.demo != demo ||
-          old.personal != personal) {
-        throw const AccountError('请新建另一个渠道或环境的账号');
+      if (old.market != market || old.personal != personal) {
+        throw const AccountError('请新建相应渠道和类型的账号');
       }
     }
-    if (demo && fields != null) throw const AccountError('模拟账号不接收凭证');
-    if (!demo && fields == null && old == null) {
+    if (fields == null && old == null) {
       throw const AccountError('缺少账号凭证');
     }
     String? key;
@@ -142,7 +134,7 @@ class AccountRepository {
       old: old,
       market: market,
       alias: alias,
-      demo: demo,
+
       personal: personal,
       scope: scope,
       key: key,
@@ -161,13 +153,11 @@ class AccountRepository {
 
   Future<Lookup> query(
     Account account,
-    AppTarget target,
-    Scenario scenario, {
+    AppTarget target, {
     String? remote,
   }) async {
     final current = _latest(account, usable: true);
     if (current.online &&
-        !current.demo &&
         live != null &&
         store.owns(target) &&
         current.market.platform == target.identity.platform) {
@@ -178,26 +168,14 @@ class AccountRepository {
           remote: remote,
         );
         _latest(current, usable: true);
-        final result = Lookup(
-          current,
-          target,
-          Scenario.unique,
-          List.unmodifiable([info.app]),
-        );
+        final result = Lookup(current, target, List.unmodifiable([info.app]));
         _proof[result] = true;
         return result;
       } on StoreFailure catch (e) {
         throw AccountError(e.message);
       }
     }
-    if (!account.demo ||
-        !store.owns(target) ||
-        account.market.platform != target.identity.platform) {
-      throw const AccountError('仅允许为已确认的标识运行离线模拟');
-    }
-    final result = await lookup(account, target, scenario);
-    _latest(account, usable: true);
-    return result;
+    throw const AccountError('请确认应用归属并开启账号连接');
   }
 
   void _validate(Account account, AppTarget target, StoreApp app) {
@@ -227,19 +205,15 @@ class AccountRepository {
   }) {
     _validate(account, target, app);
     if (evidence != null &&
-        (!account.demo &&
-                (!account.online ||
-                    _proof[evidence] != true ||
-                    !evidence.candidates.contains(app)) ||
-            evidence.blocked ||
+        (!account.online ||
+            _proof[evidence] != true ||
+            !evidence.candidates.contains(app) ||
             evidence.account.id != account.id ||
             evidence.account.revision != account.revision ||
-            evidence.target != target ||
-            evidence.candidates.isNotEmpty &&
-                !evidence.candidates.contains(app))) {
+            evidence.target != target)) {
       throw const AccountError('查询结果无效，请重新匹配');
     }
-    final current = state.current(target, account.market, account.demo);
+    final current = state.current(target, account.market);
     if (current?.id != replace) throw const AccountError('已有绑定发生变化，请重新核对');
     store.transaction(
       () => store.bind(
@@ -277,7 +251,7 @@ class AccountRepository {
     for (final change in changes) {
       final dest = change.destination;
       if (dest == null) continue;
-      if (!source.accepts(dest)) throw const AccountError('只能迁移到同一渠道和环境的可用账号');
+      if (!source.accepts(dest)) throw const AccountError('只能迁移到同一渠道的可用账号');
       _validate(dest, change.link.target, change.link.remote);
     }
   }
@@ -287,36 +261,7 @@ class AccountRepository {
     List<Migration> changes,
   ) async {
     _checkPlan(source, changes);
-    final result = <Migration>[];
-    for (final change in changes) {
-      final dest = change.destination;
-      final link = change.link;
-      if (dest == null || !dest.demo) {
-        result.add(change);
-        continue;
-      }
-      final response = await query(dest, link.target, Scenario.unique);
-      if (response.blocked ||
-          response.candidates.length != 1 ||
-          response.candidates.single.identifier !=
-              link.target.identity.identifier) {
-        throw AccountError('${link.target.identity.identifier} 无法匹配，请重试或更换目标');
-      }
-      result.add(
-        Migration(
-          AppLink(
-            link.id,
-            link.accountId,
-            link.target,
-            response.candidates.single,
-            true,
-          ),
-          dest,
-        ),
-      );
-    }
-    _checkPlan(source, result);
-    return result;
+    return changes;
   }
 
   Future<void> remove(Account source, List<Migration> reviewed) async {
@@ -328,13 +273,7 @@ class AccountRepository {
         if (dest == null) {
           store.removeLink(link.id);
         } else {
-          store.bind(
-            dest,
-            link.target,
-            link.remote,
-            dest.demo && link.matched,
-            replace: link.id,
-          );
+          store.bind(dest, link.target, link.remote, false, replace: link.id);
         }
       }
       store.retire(source);

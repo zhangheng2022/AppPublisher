@@ -360,12 +360,12 @@ void main() {
     expect(review().detail, '补充说明');
     final p = await f.add('fixed.apk', apk(version: '2.6', code: 26));
     await f.bindOnline(Market.honor, p);
-    final d = f.repo.read(1, live: true)..notes = '新通用说明';
+    final d = f.repo.read(1)..notes = '新通用说明';
     f.repo.save(d);
     final before = f.requests.length;
     PublishDraft repair(bool replace) => f.repo.repair(
       1,
-      revision: f.repo.read(1, live: true).revision,
+      revision: f.repo.read(1).revision,
       reviewRevision: review().revision,
       replace: replace,
     );
@@ -375,12 +375,12 @@ void main() {
     expect(copy.rows.last.notes, job().notes);
     expect(f.requests, hasLength(before));
     expect(() => repair(false), throwsA(isA<DraftError>()));
-    expect((await f.repo.check(1, live: true)).results.last.eligible, isFalse);
+    expect((await f.repo.check(1)).results.last.eligible, isFalse);
     final reused = await f.add('changed.apk', apk(version: '2.6', code: 25));
     copy.rows.last.first = reused.hash;
     f.repo.save(copy);
     expect(
-      (await f.repo.check(1, live: true)).results.last.errors,
+      (await f.repo.check(1)).results.last.errors,
       contains('原构建已提审，请选择修复后的新构建'),
     );
     final fixed = repair(true);
@@ -401,7 +401,7 @@ void main() {
           })
         : null;
     await f.repo.confirm(
-      await f.repo.check(1, live: true),
+      await f.repo.check(1),
       acceptSignature: true,
       acceptPartial: true,
       acceptVersion: true,
@@ -413,7 +413,7 @@ void main() {
     await f.submit(Market.xiaomi);
     record(ReviewStage.rejected);
     f.store.copy(job().files.single.hash).deleteSync();
-    final draft = f.repo.read(1, live: true)..notes = '保留这条编辑';
+    final draft = f.repo.read(1)..notes = '保留这条编辑';
     final old = draft.revision;
     f.repo.save(draft);
     PublishDraft copy(int rev) => f.repo.repair(
@@ -431,7 +431,7 @@ void main() {
   test('仍在审核时换包也不能绕过预检', () async {
     await f.submit(Market.huawei);
     final p = await f.add('new.apk', apk(version: '2.6', code: 26));
-    final d = f.repo.read(1, live: true);
+    final d = f.repo.read(1);
     d.rows.add(
       DraftTarget.select(
         f.accounts.state.links.single,
@@ -440,7 +440,7 @@ void main() {
       )..first = p.hash,
     );
     f.repo.save(d);
-    expect((await f.repo.check(1, live: true)).included, isEmpty);
+    expect((await f.repo.check(1)).included, isEmpty);
     expect(f.requests, isEmpty);
   });
   test('v6 历史迁移保留人工受理，重启不重复生成、不会自动外联', () async {
@@ -450,7 +450,7 @@ void main() {
       "UPDATE release_jobs SET stopped=1;DROP TABLE reviews;ALTER TABLE draft_targets DROP COLUMN origin;PRAGMA user_version=6;",
     );
     restart();
-    expect(queue().tasks.db.userVersion, 8);
+    expect(queue().tasks.db.userVersion, 9);
     expect(review().source, Evidence.manual);
     expect(review().stage, ReviewStage.unknown);
     restart();

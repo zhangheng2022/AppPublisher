@@ -1,22 +1,26 @@
-name: Publish Windows Beta
+name: Publish Windows
 run-name: Windows ${{ inputs.version }} · ${{ inputs.dry_run && '演练' || '发布' }}
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Beta 版本及构建号，例如 0.1.0-beta.2+2'
+        description: '版本及构建号，例如 0.1.0-beta.2+2 或 0.1.0+3'
+        type: string
+        required: true
+      notes:
+        description: 显示给应用用户的更新说明
         type: string
         required: true
       dry_run:
         description: 仅演练，完成签名和打包后停止，不创建标签或 Release
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
 
-concurrency: windows-beta-release
+concurrency: windows-release
 
 jobs:
   build:
@@ -33,10 +37,13 @@ jobs:
     outputs:
       sha256: ${{ steps.sign.outputs.sha256 }}
       certificate: ${{ steps.sign.outputs.certificate }}
+      installer: ${{ steps.setup.outputs.installer }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          sparse-checkout: tool/release
+          sparse-checkout: |
+            tool/release
+            windows/runner/resources
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -49,10 +56,24 @@ jobs:
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: ./tool/release/sign_windows.ps1 -Package "package/AppPublisher-$env:VERSION-Windows-x64.zip" -Version $env:VERSION
+      - name: Compile current-user installer
+        env:
+          VERSION: ${{ inputs.version }}
+        run: ./tool/release/installer.ps1 -Package "package/AppPublisher-$env:VERSION-Windows-x64.zip" -Version $env:VERSION
+      - name: Sign setup and update manifest
+        id: setup
+        env:
+          VERSION: ${{ inputs.version }}
+          RELEASE_NOTES: ${{ inputs.notes }}
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: ./tool/release/sign_windows.ps1 -Package "package/AppPublisher-$env:VERSION-Windows-x64-Setup.exe" -Version $env:VERSION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-windows-x64
           path: |
+            package/AppPublisher-Setup.exe
+            package/windows-x64.p7m
             package/AppPublisher-${{ inputs.version }}-Windows-x64.zip
             package/AppPublisher-${{ inputs.version }}-Windows-x64.zip.sha256
           if-no-files-found: error
@@ -71,17 +92,22 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: signed-windows-x64
-      - name: Create draft, verify GitHub assets and publish Beta
+      - name: Create draft, verify GitHub assets and publish
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           SHA256: ${{ needs.sign.outputs.sha256 }}
           CERTIFICATE: ${{ needs.sign.outputs.certificate }}
+          INSTALLER: ${{ needs.sign.outputs.installer }}
+          RELEASE_NOTES: ${{ inputs.notes }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $repo = $env:GITHUB_REPOSITORY
           $tag = 'v' + $env:VERSION.Split('+')[0]
+          $beta = $tag.Contains('-beta.')
+          $flags = if ($beta) { @('--prerelease','--latest=false') } else { @('--latest=false') }
+          if ((Get-FileHash AppPublisher-Setup.exe).Hash -ne $env:INSTALLER) { throw 'Invalid installer' }
           $zip = "AppPublisher-$env:VERSION-Windows-x64.zip"
           if ((Get-FileHash -LiteralPath $zip).Hash -ne $env:SHA256 -or
               (Get-Content -LiteralPath "$zip.sha256" -Raw).TrimEnd() -cne "$env:SHA256  $zip" -or
@@ -92,26 +118,32 @@ jobs:
           $versions = gh api --paginate "repos/$repo/releases" --jq '.[].tag_name'
           if ($refs.ref -contains "refs/tags/$tag" -or $versions -contains $tag) { throw 'Tag or release already exists' }
           $notes = @"
-          Windows x64 · $env:VERSION · 仅供离线试用。请使用独立测试用户和模拟账号。真实商店尚未联调。
+          Windows x64 · $env:VERSION
 
-          升级前退出应用，备份整个 %LOCALAPPDATA%\AppPublisher\packages 目录。核对 ZIP 摘要后完整解压，运行 app_publisher.exe。自签名证书默认不受 Windows 信任。
+          $env:RELEASE_NOTES
+
+          首次安装请使用 AppPublisher-Setup.exe。默认每天启动时检查一次，可在应用更新中关闭。自签名证书默认不受 Windows 信任。Beta 试用时请勿开启商店连接。
+          升级前退出应用，备份整个 %LOCALAPPDATA%\AppPublisher\packages 目录。旧库首次迁移到 v9 将清除旧模拟记录及其独用缓存。
+
+          Setup SHA-256 ``$env:INSTALLER``
 
           ZIP SHA-256 ``$env:SHA256``
 
           证书 SHA-256 ``$env:CERTIFICATE``
           "@
-          gh release create $tag $zip "$zip.sha256" -R $repo --target $env:GITHUB_SHA --draft --prerelease --latest=false --title "AppPublisher $tag · Windows x64" --notes $notes --generate-notes
+          $files = @($zip, "$zip.sha256", 'AppPublisher-Setup.exe', 'windows-x64.p7m')
+          gh release create $tag @files -R $repo --target $env:GITHUB_SHA --draft @flags --title "AppPublisher $tag · Windows x64" --notes $notes --generate-notes
           $id = gh release view $tag -R $repo --json databaseId --jq .databaseId
           $path = "repos/$repo/releases/$id"
           $draft = gh api $path | ConvertFrom-Json
-          if (!$draft.draft -or !$draft.prerelease -or $draft.target_commitish -ne $env:GITHUB_SHA -or
-              $draft.tag_name -cne $tag -or $draft.assets.Count -ne 2) { throw 'Unexpected release draft' }
-          foreach ($name in @($zip, "$zip.sha256")) {
+          if (!$draft.draft -or $draft.prerelease -ne $beta -or $draft.target_commitish -ne $env:GITHUB_SHA -or
+              $draft.tag_name -cne $tag -or $draft.assets.Count -ne $files.Count) { throw 'Unexpected release draft' }
+          foreach ($name in $files) {
             $asset = @($draft.assets | Where-Object name -CEQ $name)
             if ($asset.Count -ne 1 -or $asset[0].state -ne 'uploaded' -or
                 $asset[0].digest -ne "sha256:$((Get-FileHash -LiteralPath $name).Hash)") { throw "Bad asset: $name" }
           }
-          $result = gh api $path --method PATCH -F draft=false -F prerelease=true -f make_latest=false | ConvertFrom-Json
+          $result = gh api $path --method PATCH -F draft=false -F "prerelease=$($beta.ToString().ToLowerInvariant())" -f make_latest=false | ConvertFrom-Json
           $ref = gh api "repos/$repo/git/ref/tags/$tag" | ConvertFrom-Json
-          if ($result.draft -or !$result.prerelease -or $ref.object.sha -ne $env:GITHUB_SHA) { throw 'Check release state' }
+          if ($result.draft -or $result.prerelease -ne $beta -or $ref.object.sha -ne $env:GITHUB_SHA) { throw 'Check release state' }
           $result.html_url

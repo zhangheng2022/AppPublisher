@@ -111,7 +111,7 @@ class AccountsPage extends StatelessWidget {
                 onPress: () => context.push('/accounts/${a.id}'),
               ),
           ],
-          if (data.accounts.any((a) => !a.demo)) ...[
+          if (data.accounts.isNotEmpty) ...[
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerLeft,
@@ -149,10 +149,9 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
           style: context.theme.typography.display.xl,
         ),
         Text(a.usable ? a.status : '${a.environment} · ${a.status}'),
-        if (!a.demo && a.market == Market.apple)
-          Text(a.personal ? '个人密钥' : '团队密钥'),
+        if (a.market == Market.apple) Text(a.personal ? '个人密钥' : '团队密钥'),
         if (a.scope != null) Text('授权应用 ID · ${a.scope}'),
-        if (!a.demo && a.usable) ...[
+        if (a.usable) ...[
           const SizedBox(height: 12),
           Text(
             a.online

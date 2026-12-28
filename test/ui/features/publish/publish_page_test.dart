@@ -1,8 +1,6 @@
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/data/publishing.dart';
-import 'package:app_publisher/data/services/credential_vault.dart';
-import 'package:app_publisher/data/repositories/account_repository.dart';
 import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
 import 'package:app_publisher/ui/local_repositories.dart';
 import 'package:flutter/services.dart';
@@ -14,46 +12,24 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../../data/account_fixtures.dart';
 import '../../../data/fixtures.dart';
-import '../../../data/publish_fixture.dart';
 import '../../../data/live_fixture.dart';
-
-class _NoSecrets implements CredentialVault {
-  int accesses = 0;
-  @override
-  Future<String?> read(String key) async {
-    accesses++;
-    throw StateError('secret read');
-  }
-
-  @override
-  Future<void> write(String key, String value) async {
-    accesses++;
-  }
-
-  @override
-  Future<void> delete(String key) async {
-    accesses++;
-  }
-}
 
 void main() {
   group('真实发布', onlineTests);
-  group('模拟发布', simulationTests);
+  group('草稿与批量配置', draftTests);
 }
 
-void simulationTests() {
-  late PublishFixture f;
-  late _NoSecrets vault;
+void draftTests() {
+  late LiveFixture f;
   setUp(() async {
-    f = PublishFixture()..open();
-    vault = _NoSecrets();
+    f = LiveFixture()..open();
     final p = await f.add('pine-universal.apk', apk());
     await f.bind(Market.huawei, p);
     await f.bind(Market.xiaomi, p);
     await f.accounts.save(
       alias: '独立本地账号',
       market: Market.honor,
-      demo: false,
+
       fields: credentials(Market.honor),
     );
   });
@@ -78,8 +54,6 @@ void simulationTests() {
       "CREATE TRIGGER failure BEFORE UPDATE ON drafts BEGIN SELECT RAISE(ABORT,'disk full'); END",
     );
     one.edit(() => one.draft.notes = '待恢复的输入');
-    one.switchMode(true);
-    expect(one.draft.live, isFalse);
     expect(one.unsaved, isTrue);
     expect(one.error, isNotNull);
     expect(f.repo.read(1).notes, '第一款应用');
@@ -112,7 +86,7 @@ void simulationTests() {
     );
     f.packages.close();
     f.open();
-    expect(f.store.tasks.db.userVersion, 8);
+    expect(f.store.tasks.db.userVersion, 9);
     expect(
       f.repo.read(1).rows.every((r) => r.packageOverride && r.actionOverride),
       isTrue,
@@ -159,7 +133,7 @@ void simulationTests() {
     );
     expect(rows.first.hashes, [left.hash, right.hash]);
     expect(rows.first.action, PublishAction.upload);
-    expect(rows.last.action, PublishAction.manual);
+    expect(rows.last.action, PublishAction.automatic);
     expect(rows.last.hashes, [old.hash]);
     final incomplete = vm.applyGroup(
       identity: a.identity,
@@ -186,14 +160,6 @@ void simulationTests() {
     );
     expect(f.repo.read(1).rows.first.hashes, [left.hash, right.hash]);
     expect(f.packages.protected, containsAll([left.hash, right.hash]));
-    vm.switchMode(true);
-    vm.applyGroup(
-      identity: a.identity,
-      selected: ids,
-      hashes: [old.hash],
-      action: null,
-    );
-    expect(vm.draft.rows, isEmpty);
   });
 
   testWidgets('带包进入仅预选，批量应用与清除勾选互不影响，单独设置可恢复跟随', (tester) async {
@@ -257,7 +223,7 @@ void simulationTests() {
     await tap('用此包准备发布');
     expect(find.textContaining('已选 · pine-universal.apk'), findsOneWidget);
     await tap('返回');
-    expect(find.text('继续模拟草稿'), findsOneWidget);
+    expect(find.text('继续草稿'), findsOneWidget);
     expect(f.repo.read(1).rows, hasLength(2));
     expect(f.packages.queue.tasks.batches(), isEmpty);
     expect(tester.takeException(), isNull);
@@ -375,119 +341,11 @@ void simulationTests() {
     await vm.check();
     vm.acknowledge(signatureRisk: true);
     await Future.wait([vm.confirm(), vm.confirm()]);
-    expect(vm.message, contains('模拟确认 #1'));
+    expect(vm.message, contains('真实发布 #1'));
     expect(vm.draft.rows, isEmpty);
     final sql = sqlite3.open('${f.root.path}/library.sqlite');
     expect(sql.select('SELECT * FROM mock_confirmations'), hasLength(1));
     sql.close();
-  });
-
-  testWidgets('从工作台恢复草稿，窄窗独立文案、部分确认、取消与重入，模拟流程不访问密钥', (tester) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    final container = ProviderContainer(
-      overrides: [
-        localRepositories.overrideWith(
-          (_) => (
-            packages: f.packages,
-            accounts: AccountRepository(f.store.accounts, vault),
-          ),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const AppPublisher(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    Future<void> tap(String text, {int index = 0, bool io = false}) async {
-      final target = find.text(text).at(index);
-      await tester.ensureVisible(target);
-      await tester.pumpAndSettle();
-      if (io) {
-        await tester.runAsync(() async {
-          await tester.tap(target);
-          final vm = container.read(publishProvider(1));
-          for (var i = 0; i < 200 && vm.busy; i++) {
-            await Future<void>.delayed(const Duration(milliseconds: 5));
-          }
-        });
-      } else {
-        await tester.tap(target);
-      }
-      await tester.pumpAndSettle();
-    }
-
-    await tap('选择渠道与安装包');
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pumpAndSettle();
-    expect(FocusManager.instance.primaryFocus, isNotNull);
-    await tester.enterText(find.byType(EditableText).first, '优化离线加载速度');
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(f.repo.read(1).notes, '优化离线加载速度');
-    await tap('真实环境');
-    expect(find.textContaining('预检将查询商店'), findsOneWidget);
-    expect(find.text('优化离线加载速度'), findsNothing);
-    await tester.enterText(find.byType(EditableText).first, '线上独立文案');
-    await tap('模拟环境');
-    expect(f.repo.read(1, live: true).notes, '线上独立文案');
-    expect(find.text('优化离线加载速度'), findsOneWidget);
-    await tap('cn.example.pine');
-    expect(f.repo.read(1).rows, hasLength(1));
-    await tap('上传并提审');
-    await tap('单独编辑');
-    await tester.enterText(find.byType(EditableText).last, '华为版本独立说明');
-    await tester.pump(const Duration(milliseconds: 400));
-    await tap('返回');
-    await tap('继续模拟草稿');
-    expect(find.text('华为版本独立说明'), findsOneWidget);
-    await tap('改用通用说明');
-    await tap('cn.example.pine', index: 1);
-    await tap('开始预检（2）', io: true);
-    expect(find.text('发布预检'), findsOneWidget);
-    expect(find.text('本次跳过 · 1'), findsOneWidget);
-    await tap('去修复');
-    expect(find.text('请核对发布方式'), findsOneWidget);
-    expect(find.text('小米上传后会自动提审。选“仅上传”将跳过小米。'), findsOneWidget);
-    expect(f.repo.read(1).notes, '优化离线加载速度');
-    await tap('开始预检（2）', io: true);
-    await tap('返回修复');
-    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
-    await tester.binding.setSurfaceSize(const Size(320, 240));
-    await tester.pumpAndSettle();
-    await tap('开始预检（2）', io: true);
-    final button = find.widgetWithText(FButton, '仅模拟通过的 1 个目标');
-    expect(tester.widget<FButton>(button).onPress, isNull);
-    await tap('我已了解签名未验证的风险');
-    expect(tester.widget<FButton>(button).onPress, isNull);
-    await tap('我同意只发布通过预检的 1 个目标，跳过 1 个');
-    await tap('仅模拟通过的 1 个目标', io: true);
-    expect(find.textContaining('模拟确认 #1'), findsOneWidget);
-    expect(f.repo.read(1).rows.single.market, Market.xiaomi);
-    await tap('查看任务进度');
-    await tap('暂停目标');
-    await tap('暂停批次');
-    await tap('恢复批次');
-    expect(f.packages.queue.tasks.job(1).paused, isTrue);
-    await tap('恢复目标');
-    await tap('操作记录');
-    expect(find.textContaining('目标恢复'), findsOneWidget);
-    await tap('队列设置');
-    await tester.enterText(find.byType(EditableText).first, '2');
-    await tester.pumpAndSettle();
-    await tap('保存设置');
-    expect(f.packages.queue.tasks.settings.parallel, 2);
-    await tap('返回');
-    await tap('清空草稿');
-    await tap('确定清空');
-    expect(f.repo.has(1), isFalse);
-    expect(f.repo.has(1, live: true), isTrue);
-    expect(f.repo.read(1, live: true).notes, '线上独立文案');
-    expect(vault.accesses, 0);
-    await tester.pumpWidget(const SizedBox());
   });
 }
 
@@ -502,7 +360,7 @@ void onlineTests() {
     fixture.requests.clear();
   });
   tearDown(() => fixture.dispose());
-  testWidgets('真实环境单独确认风险，深色窄窗显示目标与动作，返回默认模拟', (tester) async {
+  testWidgets('真实发布需单独确认风险，深色窄窗显示目标与动作，返回后保留草稿', (tester) async {
     final container = ProviderContainer(
       overrides: [
         localRepositories.overrideWith(
@@ -542,8 +400,8 @@ void onlineTests() {
       await tester.pumpAndSettle();
     }
 
-    expect(find.text('新建模拟草稿'), findsOneWidget);
-    await tap('继续真实草稿');
+    expect(find.textContaining('模拟'), findsNothing);
+    await tap('继续草稿');
     expect(find.text('真实发布'), findsOneWidget);
     expect(fixture.requests, isEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -562,8 +420,8 @@ void onlineTests() {
     expect(fixture.packages.queue.tasks.batches(), isEmpty);
     await tap('取消确认');
     await tap('返回');
-    await tap('新建模拟草稿');
-    expect(find.textContaining('另有真实草稿'), findsOneWidget);
+    await tap('继续草稿');
+    expect(find.text('真实发布'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

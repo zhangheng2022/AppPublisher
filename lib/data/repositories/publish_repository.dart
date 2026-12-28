@@ -72,11 +72,10 @@ class TargetCheck {
 }
 
 class Preflight {
-  Preflight._(this.appId, this.revision, this.results, this.live)
+  Preflight._(this.appId, this.revision, this.results)
     : _fingerprint = jsonEncode([
         for (final r in results) [r.toJson(), r.errors, r.skip],
       ]);
-  final bool live;
   final int appId, revision;
   final List<TargetCheck> results;
   Iterable<TargetCheck> get included => results.where((r) => r.eligible);
@@ -98,9 +97,8 @@ class PublishRepository {
   final Future<PackageInfo> Function(String, String) _reader;
   Accounts get accounts => _store.accounts.snapshot({});
   Library get library => _store.snapshot();
-  bool has(int id, {bool live = false}) => _store.drafts.has(id, live: live);
-  PublishDraft read(int id, {bool live = false}) =>
-      _store.drafts.read(id, live: live);
+  bool has(int id) => _store.drafts.has(id);
+  PublishDraft read(int id) => _store.drafts.read(id);
 
   void save(PublishDraft draft) {
     _store.accounts.transaction(() => _store.drafts.write(draft));
@@ -114,27 +112,23 @@ class PublishRepository {
     required bool replace,
   }) {
     final j = _store.tasks.job(id);
-    final draft = read(j.app, live: j.live);
+    final draft = read(j.app);
     if (j.review?.stage != ReviewStage.rejected ||
         j.review?.revision != reviewRevision ||
         draft.revision != revision) {
       throw const DraftError('审核状态或草稿已更新，请重新查看');
     }
     final data = accounts;
-    final link = data.current(
-      (
-        appId: j.app,
-        identity: (platform: j.market.platform, identifier: j.identifier),
-      ),
-      j.market,
-      !j.live,
-    );
+    final link = data.current((
+      appId: j.app,
+      identity: (platform: j.market.platform, identifier: j.identifier),
+    ), j.market);
     final account = link == null ? null : data.find(link.accountId);
     if (link == null ||
         account == null ||
         !account.usable ||
         !link.matched ||
-        j.live && !account.online ||
+        !account.online ||
         link.remote.remoteId != j.remote ||
         account.id != j.account ||
         account.revision != j.input['revision']) {
@@ -174,11 +168,9 @@ class PublishRepository {
         second: j.files.length == 2 ? hash(1) : null,
         notes: j.notes == draft.notes ? null : j.notes,
         action: j.action,
-        extras: j.live
-            ? Map<String, String>.from(
-                j.input['extras'] as Map<String, dynamic>,
-              )
-            : null,
+        extras: Map<String, String>.from(
+          j.input['extras'] as Map<String, dynamic>,
+        ),
       ),
     );
     _store.accounts.transaction(() {
@@ -255,8 +247,8 @@ class PublishRepository {
     }
   }
 
-  Future<Preflight> check(int appId, {bool live = false}) async {
-    final draft = read(appId, live: live);
+  Future<Preflight> check(int appId) async {
+    final draft = read(appId);
     final before = library;
     if (!before.apps.containsKey(appId) || draft.rows.isEmpty) {
       throw const DraftError('请先选择发布目标');
@@ -267,7 +259,7 @@ class PublishRepository {
       final p = before.find(hash);
       if (p != null && p.appId == appId) checks[hash] = await _inspect(p);
     }
-    if (read(appId, live: live).revision != draft.revision) {
+    if (read(appId).revision != draft.revision) {
       throw const DraftError('预检期间草稿已变化，请重新检查');
     }
     final metadata = accounts;
@@ -276,57 +268,55 @@ class PublishRepository {
       for (final row in draft.rows)
         _validate(draft, row, metadata, current, checks),
     ];
-    if (live) {
-      for (final r in results.where((r) => r.eligible)) {
-        final t = r.target;
-        try {
-          final listing = await _store.live!.lookup(
-            r.account!,
-            t.identifier,
-            remote: t.remoteId,
+    for (final r in results.where((r) => r.eligible)) {
+      final t = r.target;
+      try {
+        final listing = await _store.live!.lookup(
+          r.account!,
+          t.identifier,
+          remote: t.remoteId,
+        );
+        require(listing.block.isEmpty, listing.block);
+        final first = r.files.first.info;
+        if (t.market == Market.apple) {
+          final local = iosVersion(first.version),
+              published = iosVersion(listing.version);
+          require(
+            local != null &&
+                published != null &&
+                compareParts(local, published) > 0,
+            'iOS 版本须高于已上架版本 ${listing.version}',
           );
-          require(listing.block.isEmpty, listing.block);
-          final first = r.files.first.info;
-          if (t.market == Market.apple) {
-            final local = iosVersion(first.version),
-                published = iosVersion(listing.version);
+        } else {
+          for (final file in r.files) {
             require(
-              local != null &&
-                  published != null &&
-                  compareParts(local, published) > 0,
-              'iOS 版本须高于已上架版本 ${listing.version}',
+              (int.tryParse(file.info.build) ?? 0) > int.parse(listing.build),
+              '版本码须大于已上架版本 ${listing.build}',
             );
-          } else {
-            for (final file in r.files) {
-              require(
-                (int.tryParse(file.info.build) ?? 0) > int.parse(listing.build),
-                '版本码须大于已上架版本 ${listing.build}',
-              );
-            }
           }
-          r.listing = listing;
-          r.extras = {...listing.defaults, ...t.extras};
-          if (t.action != PublishAction.upload) checkExtra(t.market, r.extras);
-        } on StoreFailure catch (e) {
-          r.errors.add(e.message);
-        } catch (_) {
-          r.errors.add('无法核对线上版本或资料');
         }
-      }
-      if (read(appId, live: true).revision != draft.revision) {
-        throw const DraftError('预检期间草稿已变化');
-      }
-      final latest = accounts;
-      for (final r in results.where((r) => r.eligible)) {
-        final account = latest.find(r.target.accountId);
-        if (account?.revision != r.target.accountRevision ||
-            account?.online != true ||
-            !latest.links.any((l) => l.id == r.target.linkId && l.matched)) {
-          throw const DraftError('真实账号或绑定已变化');
-        }
+        r.listing = listing;
+        r.extras = {...listing.defaults, ...t.extras};
+        if (t.action != PublishAction.upload) checkExtra(t.market, r.extras);
+      } on StoreFailure catch (e) {
+        r.errors.add(e.message);
+      } catch (_) {
+        r.errors.add('无法核对线上版本或资料');
       }
     }
-    return Preflight._(appId, draft.revision, results, live);
+    if (read(appId).revision != draft.revision) {
+      throw const DraftError('预检期间草稿已变化');
+    }
+    final latest = accounts;
+    for (final r in results.where((r) => r.eligible)) {
+      final account = latest.find(r.target.accountId);
+      if (account?.revision != r.target.accountRevision ||
+          account?.online != true ||
+          !latest.links.any((l) => l.id == r.target.linkId && l.matched)) {
+        throw const DraftError('真实账号或绑定已变化');
+      }
+    }
+    return Preflight._(appId, draft.revision, results);
   }
 
   TargetCheck _validate(
@@ -337,18 +327,12 @@ class PublishRepository {
     Map<String, _Inspection> checks,
   ) {
     final errors = <String>[];
-    if (_store.tasks.reviewing(
-      draft.live,
-      row.market.name,
-      row.identifier,
-      row.remoteId,
-    )) {
+    if (_store.tasks.reviewing(row.market.name, row.identifier, row.remoteId)) {
       errors.add('此目标有未结束的审核或上架记录，请先核实');
     }
     if (row.origin case final int origin) {
       final prior = _store.tasks.job(origin);
       if (prior.app != draft.appId ||
-          prior.live != draft.live ||
           prior.market != row.market ||
           prior.identifier != row.identifier ||
           prior.review?.stage != ReviewStage.rejected) {
@@ -364,10 +348,8 @@ class PublishRepository {
     final link = metadata.links.where((l) => l.id == row.linkId).firstOrNull;
     if (a == null || !a.usable) {
       errors.add('账号已停用或删除，请检查渠道账号');
-    } else if (draft.live && (a.demo || !a.online || _store.live == null)) {
-      errors.add('真实连接未启用或环境不匹配');
-    } else if (!draft.live && !a.demo) {
-      errors.add('本地凭证待真实核验，不能用于模拟发布');
+    } else if (!a.online || _store.live == null) {
+      errors.add('请先开启账号连接');
     } else if (a.market != row.market || a.revision != row.accountRevision) {
       errors.add('账号已变更，请重新选择目标');
     }
@@ -408,7 +390,7 @@ class PublishRepository {
       }
     }
     if (row.dual) {
-      if (!(draft.live ? row.market.liveDual : row.market.dual)) {
+      if (!row.market.liveDual) {
         errors.add('该渠道未启用双包');
       }
       if (files.length == 2) {
@@ -424,9 +406,7 @@ class PublishRepository {
     }
     final notes = row.notes ?? draft.notes;
     final upload = row.action == PublishAction.upload;
-    final problem = draft.live
-        ? row.market.liveProblem(row.action, notes)
-        : row.market.reviewProblem(row.action, notes);
+    final problem = row.market.liveProblem(row.action, notes);
     if (problem != null) errors.add(problem);
     return TargetCheck(
       row,
@@ -450,7 +430,7 @@ class PublishRepository {
     required bool acceptVersion,
     required bool acceptPartial,
   }) async {
-    final fresh = await check(reviewed.appId, live: reviewed.live);
+    final fresh = await check(reviewed.appId);
     if (fresh.revision != reviewed.revision ||
         fresh._fingerprint != reviewed._fingerprint) {
       throw const DraftError('预检结果已变化，请重新预检并核对');
@@ -462,10 +442,10 @@ class PublishRepository {
         included.length != fresh.results.length && !acceptPartial) {
       throw const DraftError('确认条件未满足，请核对风险与发布范围');
     }
-    final draft = read(fresh.appId, live: fresh.live);
+    final draft = read(fresh.appId);
     final targets = included.map((r) => r.toJson()).toList();
     final payload = jsonEncode({
-      'environment': fresh.live ? 'live' : 'simulation',
+      'environment': 'live',
       'app': fresh.appId,
       'revision': fresh.revision,
       'acceptedVersionDifference': fresh.versionRisk,
