@@ -32,7 +32,11 @@ Use local Graphify on `lib/` for structural changes, Ponytail for simplicity and
 
 ## Commits and Pull Requests
 
-Use short imperatives like `Add package selection`. Describe behavior, link issues, list checks and platforms, and attach UI screenshots.
+每次开发完成并通过相关检查后，自动创建本地 Git 提交，无需再次询问。提交前核对暂存区，只提交本次任务的改动，保留其他未提交内容。仅在用户明确要求时推送到远端。
+
+Git 提交标题和正文使用简体中文。标题用简短的动宾短语，例如 `统一桌面应用图标`。
+
+In pull requests, describe behavior, link issues, list checks and platforms, and attach UI screenshots.
 
 ## Publishing Safety
 

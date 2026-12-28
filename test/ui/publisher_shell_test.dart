@@ -55,6 +55,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final logo = find.image(const AssetImage('assets/logo.png'));
+      expect(logo, narrow ? findsNothing : findsOneWidget);
+      if (!narrow) {
+        expect(tester.getSize(logo), const Size.square(32));
+      }
       final router = container.read(routerProvider);
       for (final path in [
         '/',

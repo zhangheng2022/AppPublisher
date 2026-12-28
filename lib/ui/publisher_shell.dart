@@ -38,19 +38,11 @@ class PublisherShell extends StatelessWidget {
     final brand = Row(
       spacing: 10,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colors.primary,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(7),
-            child: Icon(
-              FLucideIcons.cloudUpload,
-              size: 18,
-              color: theme.colors.primaryForeground,
-            ),
-          ),
+        Image.asset(
+          'assets/logo.png',
+          width: 32,
+          height: 32,
+          excludeFromSemantics: true,
         ),
         Flexible(
           child: Text(
