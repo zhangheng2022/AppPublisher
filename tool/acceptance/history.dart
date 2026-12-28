@@ -26,6 +26,7 @@ void main() {
       fillHistory(f, count);
       for (final app in [null, 1]) {
         final samples = <int>[];
+        final summaries = <int>[];
         for (int i = 0; i < 6; i++) {
           final sw = Stopwatch()..start();
           final rows = tasks.batches(app: app);
@@ -39,10 +40,25 @@ void main() {
           if (i > 0) samples.add(sw.elapsedMicroseconds);
           expect(matching, count);
           expect(rows.first.id, count);
+          sw.reset();
+          final page = f.packages.queue.historyPage(
+            appId: app,
+            market: Market.huawei,
+            status: '提审已受理',
+          );
+          if (i > 0) summaries.add(sw.elapsedMicroseconds);
+          expect(page.matched, count);
+          expect(page.visible.map((b) => b.id), rows.take(20).map((b) => b.id));
+          for (final b in page.visible) {
+            final original = rows[count - b.id];
+            expect(b.summary, original.summary);
+            expect(page.versions[b.id], original.jobs.first.version);
+          }
         }
         samples.sort();
+        summaries.sort();
         stdout.writeln(
-          'history count=$count app=$app medianUs=${samples[2]} maxUs=${samples.last}',
+          'history count=$count app=$app medianUs=${samples[2]} maxUs=${samples.last} summaryMedianUs=${summaries[2]}',
         );
       }
     }

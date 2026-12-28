@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../publisher_shell.dart';
 import '../packages/import_panel.dart';
 import '../packages/library_view_model.dart';
-import '../releases/queue_pages.dart';
+import '../releases/queue_list.dart';
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});

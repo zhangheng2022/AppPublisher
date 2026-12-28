@@ -13,7 +13,8 @@ import '../ui/features/packages/apps_page.dart';
 import '../ui/features/packages/cache_page.dart';
 import '../ui/features/publish/publish_page.dart';
 import '../ui/features/releases/releases_page.dart';
-import '../ui/features/releases/queue_pages.dart';
+import '../ui/features/releases/batch_page.dart';
+import '../ui/features/releases/queue_settings_page.dart';
 import '../ui/publisher_shell.dart';
 import '../ui/features/updates/update_page.dart';
 

@@ -11,6 +11,8 @@ enum ReviewStage {
 
   const ReviewStage(this.label);
   final String label;
+  String labelFor(Evidence source) =>
+      this == listed ? '${source.label}在架' : label;
   bool get finished => this == listed || this == rejected;
   bool get attention =>
       this == ready ||
@@ -49,8 +51,7 @@ class Review {
   final String detail, error;
   final int? intent;
   final String? receipt;
-  String get label =>
-      stage == ReviewStage.listed ? '${source.label}在架' : stage.label;
+  String get label => stage.labelFor(source);
   bool get attention => stage.attention || error.isNotEmpty;
   bool get canRelease =>
       stage == ReviewStage.ready &&

@@ -7,7 +7,7 @@ import '../../../data/packages.dart';
 import '../../publisher_shell.dart';
 import '../../shared/file_size.dart';
 import '../accounts/accounts_view_model.dart';
-import '../releases/queue_pages.dart';
+import '../releases/queue_list.dart';
 import 'import_panel.dart';
 import 'library_view_model.dart';
 

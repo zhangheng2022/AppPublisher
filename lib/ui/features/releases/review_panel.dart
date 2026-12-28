@@ -1,16 +1,29 @@
-part of 'queue_pages.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
+import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../data/accounts.dart';
+import '../../../data/publishing.dart';
+import '../../../data/release_tasks.dart';
+import '../../../data/repositories/release_queue.dart';
+import '../../../data/review.dart';
+import '../../shared/option_button.dart';
+import '../publish/publish_view_model.dart';
+import 'release_date.dart';
 
 enum _ReviewAction { manual, release, repair }
 
-class _ReviewPanel extends ConsumerStatefulWidget {
-  const _ReviewPanel(this.queue, this.job, {super.key});
+class ReviewPanel extends ConsumerStatefulWidget {
+  const ReviewPanel(this.queue, this.job, {super.key});
   final ReleaseQueue queue;
   final ReleaseTask job;
   @override
-  ConsumerState<_ReviewPanel> createState() => _ReviewPanelState();
+  ConsumerState<ReviewPanel> createState() => _ReviewPanelState();
 }
 
-class _ReviewPanelState extends ConsumerState<_ReviewPanel> {
+class _ReviewPanelState extends ConsumerState<ReviewPanel> {
   final identifier = TextEditingController(),
       version = TextEditingController(),
       builds = TextEditingController(),
@@ -107,14 +120,15 @@ class _ReviewPanelState extends ConsumerState<_ReviewPanel> {
         if (r.detail.isNotEmpty) Text(r.detail),
         if (r.intent case final at?)
           Text(
-            '上架请求 · ${_date(at)}${r.receipt == null ? "" : " · ${r.receipt}"}',
+            '上架请求 · ${releaseDate(at)}${r.receipt == null ? "" : " · ${r.receipt}"}',
             style: quiet,
           ),
-        if (r.checked > 0) Text('最近核实 · ${_date(r.checked)}', style: quiet),
-        if (r.due > 0) Text('下次查询 · ${_date(r.due)}', style: quiet),
+        if (r.checked > 0)
+          Text('最近核实 · ${releaseDate(r.checked)}', style: quiet),
+        if (r.due > 0) Text('下次查询 · ${releaseDate(r.due)}', style: quiet),
         if (r.error.isNotEmpty)
           Text(r.error, style: TextStyle(color: theme.colors.error)),
-        if (limited) Text('商店限流至 ${_date(r.limited)}'),
+        if (limited) Text('商店限流至 ${releaseDate(r.limited)}'),
         if (action == null)
           Wrap(
             spacing: 6,
@@ -140,7 +154,7 @@ class _ReviewPanelState extends ConsumerState<_ReviewPanel> {
                           if (entry.key == _ReviewAction.release) {
                             await q.refreshReview(j.id);
                             if (!mounted) return;
-                            final latest = q.tasks.job(j.id).review!;
+                            final latest = q.review(j.id)!;
                             if (!latest.canRelease) {
                               throw const DraftError('商店状态已变化，请重新核对');
                             }

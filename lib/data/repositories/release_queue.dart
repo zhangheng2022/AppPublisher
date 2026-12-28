@@ -88,6 +88,81 @@ class ReleaseQueue {
     unawaited(_run());
   }
 
+  QueueSettings get settings => tasks.settings;
+  ReleaseBatch? batch(int id) => tasks.batches(id: id).firstOrNull;
+  Review? review(int id) => tasks.job(id).review;
+  bool canConfirmSubmission(int id) => tasks.steps(id)['intent'] == 'review';
+  List<({int at, String text})> events(int id) => tasks.history(id);
+
+  ({
+    int total,
+    int pending,
+    int matched,
+    int pages,
+    int current,
+    Map<String, int> states,
+    Map<int, String> apps,
+    Set<Market> channels,
+    List<BatchSummary> visible,
+    Map<int, String> versions,
+  })
+  historyPage({
+    int? appId,
+    int? app,
+    Market? market,
+    String? status,
+    bool filters = false,
+    bool home = false,
+    int page = 0,
+  }) {
+    const pageSize = 20;
+    final all = tasks.summaries(app: appId);
+    final states = <String, int>{};
+    final apps = {for (final batch in all) batch.app: batch.name};
+    final channels = all.expand((b) => b.jobs).map((j) => j.market).toSet();
+    final pending = all.where((b) => b.attention).length;
+    final scoped = all.where((b) => app == null || b.app == app);
+    final filtered = <BatchSummary>[];
+    for (final b in scoped) {
+      final jobs = b.jobs.where((j) => market == null || j.market == market);
+      for (final j in jobs) {
+        if (j.stage != null || filters) {
+          states.update(j.status, (n) => n + 1, ifAbsent: () => 1);
+        }
+      }
+      if (jobs.any((j) => status == null || j.status == status)) {
+        filtered.add(b);
+      }
+    }
+    final compact = home && status == null;
+    final pages = (filtered.length + pageSize - 1) ~/ pageSize;
+    final current = page >= 0 && page < pages ? page : 0;
+    final visible = compact
+        ? [
+            ...filtered.where((b) => b.attention),
+            ...filtered.where(
+              (b) => !b.attention && b.jobs.any((j) => !j.phase.terminal),
+            ),
+            ...filtered.where(
+              (b) => !b.attention && b.jobs.every((j) => j.phase.terminal),
+            ),
+          ].take(4)
+        : filtered.skip(current * pageSize).take(pageSize);
+    final rows = visible.toList();
+    return (
+      total: all.length,
+      pending: pending,
+      matched: filtered.length,
+      pages: pages,
+      current: current,
+      states: states,
+      apps: apps,
+      channels: channels,
+      visible: rows,
+      versions: tasks.versions(rows.map((b) => b.id).toList()),
+    );
+  }
+
   void configure(QueueSettings settings) {
     tasks.configure(settings);
     _notify();
@@ -310,9 +385,9 @@ class ReleaseQueue {
     _busy = true;
     try {
       if (_recovered && !tasks.hasWork(now)) return;
-      final pending = tasks.pending;
+      var jobs = tasks.pending;
       if (!_recovered) {
-        for (final job in pending) {
+        for (final job in jobs) {
           if (job.phase.uncertain) {
             job.due = 0;
             _move(job, TaskPhase.unknown, '重启后只读核对商店结果');
@@ -324,9 +399,9 @@ class ReleaseQueue {
           }
         }
         _recovered = true;
+        if (jobs.isNotEmpty) jobs = tasks.pending;
       }
-      if (pending.isEmpty) return;
-      final jobs = tasks.pending;
+      if (jobs.isEmpty) return;
       final running = jobs.where((j) => _working.contains(j.id));
       final occupied = {..._reviewAccounts, ...running.map((j) => j.account)};
       final limit = tasks.settings.parallel;

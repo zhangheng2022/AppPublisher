@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../fixtures.dart';
+import '../history_fixture.dart';
 import '../live_fixture.dart';
 
 void main() {
@@ -34,6 +35,51 @@ void main() {
   tearDown(() {
     q.close();
     f.dispose();
+  });
+
+  test('渠道与状态同时匹配同一目标，摘要保留整批且与详情一致', () async {
+    await enqueue([
+      await f.bind(Market.huawei, file),
+      await f.bind(Market.oppo, file),
+    ]);
+    final batch = q.batch(1)!;
+    final first = batch.jobs.first;
+    q.pause(1, true, target: first.id);
+    final latest = q.batch(1)!;
+    final label = latest.jobs.first.status;
+    final page = q.historyPage(
+      market: first.market,
+      status: label,
+      filters: true,
+    );
+    expect(page.states, {label: 1});
+    expect(page.visible.single.jobs, hasLength(2));
+    expect(page.visible.single.summary, latest.summary);
+    expect(page.versions[1], first.version);
+    expect(
+      q.historyPage(market: latest.jobs.last.market, status: label).visible,
+      isEmpty,
+    );
+    expect(q.historyPage(appId: 2).total, 0);
+  });
+
+  test('首页待办优先，筛选后页码回退，只加载本页的版本', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    fillHistory(f, 21);
+    q.tasks.db.execute("UPDATE reviews SET stage='rejected' WHERE job=1");
+    final page = q.historyPage(home: true);
+    expect(page.visible.map((b) => b.id), [1, 21, 20, 19]);
+    expect(page.pending, 1);
+    expect(page.versions, hasLength(4));
+    final last = q.historyPage(page: 1);
+    expect(last.versions.keys, [1]);
+    final filtered = q.historyPage(
+      page: 1,
+      status: last.visible.single.jobs.single.status,
+    );
+    expect(filtered.current, 0);
+    expect(filtered.matched, 1);
+    expect(filtered.visible.single.id, 1);
   });
 
   test('准备升级时暂停调度，取消后可继续处理已确认任务', () async {

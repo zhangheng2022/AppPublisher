@@ -109,22 +109,16 @@ class ReleaseTask {
     (f) => f.build == build && (market != Market.apple || f.version == version),
   );
 
-  String get status {
-    if (review case final r?) return r.label;
-    if (phase == TaskPhase.processing && market == Market.huawei) {
-      return '华为正在解析软件包';
-    }
-    if (phase == TaskPhase.processing && market == Market.oppo) {
-      return '商店任务处理中';
-    }
-    if (phase.terminal || phase.uncertain) return phase.label;
-    if (paused) return '已单独暂停';
-    if (batchPaused) return '批次暂停中';
-    if (phase == TaskPhase.staged && market == Market.apple) {
-      return '构建处理完成，未提审';
-    }
-    return phase.label;
-  }
+  TaskSummary get overview => TaskSummary(
+    market,
+    phase,
+    paused,
+    batchPaused,
+    review?.stage,
+    review?.source,
+    review?.error.isNotEmpty ?? false,
+  );
+  String get status => overview.status;
 
   int get size => files.fold(0, (v, f) => v + f.size);
   int get sent => files.fold(0, (v, f) => v + f.offset);
@@ -143,17 +137,61 @@ class ReleaseBatch {
   final String name;
   final bool paused;
   final List<ReleaseTask> jobs;
-  bool get attention => jobs.any(
-    (j) =>
-        j.review?.attention == true ||
-        j.phase.needsAttention ||
-        j.held && !j.phase.terminal,
+  bool get attention => jobs.any((j) => j.overview.attention);
+  String get summary => batchStatus(jobs.map((j) => j.status));
+}
+
+class TaskSummary {
+  const TaskSummary(
+    this.market,
+    this.phase,
+    this.paused,
+    this.batchPaused,
+    this.stage,
+    this.source,
+    this.reviewError,
   );
-  String get summary {
-    final counts = <String, int>{};
-    for (final j in jobs) {
-      counts.update(j.status, (n) => n + 1, ifAbsent: () => 1);
+  final Market market;
+  final TaskPhase phase;
+  final bool paused, batchPaused, reviewError;
+  final ReviewStage? stage;
+  final Evidence? source;
+  bool get attention =>
+      stage?.attention == true ||
+      reviewError ||
+      phase.needsAttention ||
+      (paused || batchPaused) && !phase.terminal;
+  String get status {
+    if (stage case final r?) return r.labelFor(source!);
+    if (phase == TaskPhase.processing && market == Market.huawei) {
+      return '华为正在解析软件包';
     }
-    return counts.entries.map((e) => '${e.key} ${e.value}').join(' · ');
+    if (phase == TaskPhase.processing && market == Market.oppo) {
+      return '商店任务处理中';
+    }
+    if (phase.terminal || phase.uncertain) return phase.label;
+    if (paused) return '已单独暂停';
+    if (batchPaused) return '批次暂停中';
+    if (phase == TaskPhase.staged && market == Market.apple) {
+      return '构建处理完成，未提审';
+    }
+    return phase.label;
   }
+}
+
+String batchStatus(Iterable<String> labels) {
+  final counts = <String, int>{};
+  for (final label in labels) {
+    counts.update(label, (n) => n + 1, ifAbsent: () => 1);
+  }
+  return counts.entries.map((e) => '${e.key} ${e.value}').join(' · ');
+}
+
+class BatchSummary {
+  BatchSummary(this.id, this.app, this.name, this.created);
+  final int id, app, created;
+  final String name;
+  final jobs = <TaskSummary>[];
+  bool get attention => jobs.any((j) => j.attention);
+  String get summary => batchStatus(jobs.map((j) => j.status));
 }

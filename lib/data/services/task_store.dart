@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import '../accounts.dart';
 import '../publishing.dart';
 import '../review.dart';
 import '../release_tasks.dart';
@@ -357,18 +358,7 @@ class TaskStore {
       )
       .isNotEmpty;
 
-  List<ReleaseTask> get pending => db
-      .select(
-        "$_join WHERE j.phase NOT IN ('cancelled','submitted') ORDER BY j.id",
-      )
-      .map(_read)
-      .toList();
-  ReleaseTask job(int id) =>
-      _read(db.select('$_join WHERE j.id=?', [id]).single);
-  List<ReleaseBatch> batches({int? id, int? app}) {
-    final where = [if (id != null) 'j.batch=?', if (app != null) 'c.app=?'];
-    final filter = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
-    final args = [?id, ?app];
+  Map<int, List<Row>> _files(String filter, List<Object?> args) {
     final files = <int, List<Row>>{};
     for (final row in db.select('''
       SELECT f.* FROM release_files f JOIN release_jobs j ON j.id=f.job
@@ -376,6 +366,84 @@ class TaskStore {
     ''', args)) {
       (files[row['job'] as int] ??= []).add(row);
     }
+    return files;
+  }
+
+  List<ReleaseTask> get pending {
+    const filter = "WHERE j.phase NOT IN ('cancelled','submitted')";
+    final records = db.select('$_join $filter ORDER BY j.id');
+    if (records.isEmpty) return [];
+    final files = _files(filter, const []);
+    return [
+      for (final row in records)
+        _read(row, fileRows: files[row['id']] ?? const []),
+    ];
+  }
+
+  ReleaseTask job(int id) =>
+      _read(db.select('$_join WHERE j.id=?', [id]).single);
+  List<BatchSummary> summaries({int? app}) {
+    final result = <BatchSummary>[];
+    for (final r in db.select(
+      '''
+      SELECT j.batch,c.app,a.name,c.created,j.market,j.phase,j.paused,b.paused AS batch_pause,
+             v.stage,v.source,v.error
+      FROM release_jobs j JOIN release_batches b ON b.id=j.batch
+      JOIN mock_confirmations c ON c.id=b.id JOIN apps a ON a.id=c.app
+      LEFT JOIN reviews v ON v.job=j.id
+      WHERE c.live=1 ${app == null ? '' : 'AND c.app=?'}
+      ORDER BY j.batch DESC,j.slot''',
+      [?app],
+    )) {
+      final id = r['batch'] as int;
+      if (result.isEmpty || result.last.id != id) {
+        result.add(
+          BatchSummary(
+            id,
+            r['app'] as int,
+            r['name'] as String,
+            r['created'] as int,
+          ),
+        );
+      }
+      result.last.jobs.add(
+        TaskSummary(
+          Market.values.byName(r['market'] as String),
+          TaskPhase.values.byName(r['phase'] as String),
+          r['paused'] == 1,
+          r['batch_pause'] == 1,
+          r['stage'] == null
+              ? null
+              : ReviewStage.values.byName(r['stage'] as String),
+          r['source'] == null
+              ? null
+              : Evidence.values.byName(r['source'] as String),
+          (r['error'] as String?)?.isNotEmpty ?? false,
+        ),
+      );
+    }
+    return result;
+  }
+
+  // Only visible batches need versions from the potentially large confirmation.
+  Map<int, String> versions(List<int> ids) {
+    if (ids.isEmpty) return {};
+    final versions = <int, Set<String>>{};
+    for (final r in db.select('''
+      SELECT j.batch,json_extract(c.payload,'\$.targets[' || j.slot || '].files[0].version') AS version
+      FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch
+      WHERE j.batch IN (${List.filled(ids.length, '?').join(',')})
+      ORDER BY j.batch,j.slot''', ids)) {
+      (versions[r['batch'] as int] ??= {}).add(r['version'] as String);
+    }
+    return versions.map((id, values) => MapEntry(id, values.join(' / ')));
+  }
+
+  List<ReleaseBatch> batches({int? id, int? app}) {
+    final where = [if (id != null) 'j.batch=?', if (app != null) 'c.app=?'];
+    final filter = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    final args = [?id, ?app];
+    final files = _files(filter, args);
     final result = <ReleaseBatch>[];
     final names = {
       for (final row in db.select('SELECT id,name FROM apps'))
