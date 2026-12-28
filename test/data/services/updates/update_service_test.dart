@@ -114,6 +114,75 @@ void main() {
     expect(controller.progress, 1);
   });
 
+  test('GitHub 配额耗尽时改查公开订阅，过滤渠道和缺失附件，仍校验清单', () async {
+    const releases = 'https://github.com/zhangheng2022/AppPublisher/releases';
+    var checks = 0;
+    final limited = UpdateService(
+      dir,
+      api.current,
+      MockClient((request) async {
+        final url = request.url;
+        if (url.host == 'api.github.com') {
+          checks++;
+          return http.Response(
+            '',
+            403,
+            headers: {'x-ratelimit-remaining': '0'},
+          );
+        }
+        if (url.toString() == '$releases.atom') {
+          return http.Response('''
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry><link href="https://example.org/releases/tag/v9.0.0"/></entry>
+              <entry><link href="$releases/tag/v0.4.0-beta.1"/></entry>
+              <entry><link href="$releases/tag/v0.3.0"/></entry>
+              <entry><link href="$releases/tag/v0.2.0"/></entry>
+            </feed>''', 200);
+        }
+        expect(url.host, 'github.com');
+        if (request.method == 'HEAD') {
+          expect(url.path, anyOf(contains('/v0.3.0/'), contains('/v0.2.0/')));
+          return http.Response(
+            '',
+            url.path.endsWith('/v0.3.0/AppPublisher-Setup.exe') ? 404 : 200,
+          );
+        }
+        expect(url.toString(), '$releases/download/v0.2.0/windows-x64.p7m');
+        return http.Response('signed', 200);
+      }),
+      verify: api.verify,
+    );
+    addTearDown(limited.client.close);
+    expect((await limited.check())?.version, manifest['version']);
+    manifest['channel'] = 'beta';
+    await expectLater(limited.check(), throwsFormatException);
+    expect(checks, 1);
+    expect(limited.setup.existsSync(), isFalse);
+  });
+
+  test('429 时只报告近期发布，订阅异常不能误报最新', () async {
+    var feed =
+        '<feed><entry><link href="https://github.com/zhangheng2022/AppPublisher/releases/tag/v0.1.0"/></entry></feed>';
+    final limited = UpdateService(
+      dir,
+      api.current,
+      MockClient(
+        (r) async => r.url.host == 'api.github.com'
+            ? http.Response('', 429)
+            : http.Response(feed, 200),
+      ),
+    )..save(false, null);
+    final controller = ProviderContainer.test().read(updatesProvider)
+      ..start(limited);
+    await controller.check();
+    expect(controller.phase, UpdatePhase.idle);
+    expect(controller.message, contains('近期发布'));
+    feed = '<html/>';
+    await controller.check();
+    expect(controller.phase, UpdatePhase.failed);
+    expect(controller.message, contains('限流'));
+  });
+
   test('安装包被替换或截断时不进入安装', () async {
     final offer = (await api.check())!;
     for (final data in [

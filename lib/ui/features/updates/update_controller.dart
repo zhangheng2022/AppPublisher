@@ -92,14 +92,24 @@ class UpdateController extends ChangeNotifier {
       api.save(api.enabled, DateTime.now());
       offer = await api.check();
       if (offer == null) {
-        _show(UpdatePhase.idle, '已是当前渠道的最新版本。');
+        _show(
+          UpdatePhase.idle,
+          api.checkedFeed ? 'GitHub 接口限流，已检查近期发布，未发现适用的新版本。' : '已是当前渠道的最新版本。',
+        );
       } else {
         _show(UpdatePhase.available, '下载并校验后，应用将在空闲时自动安装并重启。');
       }
+    } on FileSystemException {
+      _show(UpdatePhase.failed, '无法写入更新文件，请检查更新目录的权限和可用空间。');
     } on FormatException {
       _show(UpdatePhase.failed, '更新清单校验失败，已停止更新。');
     } catch (_) {
-      _show(UpdatePhase.failed, '检查失败，请检查网络和存储权限后重试。');
+      _show(
+        UpdatePhase.failed,
+        api.checkedFeed
+            ? 'GitHub 接口限流，近期发布也无法读取，请稍后重试。'
+            : '无法读取 GitHub 发布信息，请检查网络后重试。',
+      );
     }
   }
 

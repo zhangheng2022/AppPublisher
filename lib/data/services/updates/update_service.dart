@@ -5,12 +5,17 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
+import 'package:xml/xml.dart';
 
 import 'windows_update.dart';
 
 const _repo = 'zhangheng2022/AppPublisher';
 const _setup = 'AppPublisher-Setup.exe';
 const _manifest = 'windows-x64.p7m';
+const _headers = {'User-Agent': 'AppPublisher-Windows'};
+
+class _RateLimited implements Exception {}
+
 final _version = RegExp(
   r'^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})(?:-beta\.([1-9]\d{0,8}))?(?:\+([1-9]\d{0,4}))?$',
 );
@@ -96,6 +101,8 @@ class UpdateService {
   File get setup => File(p.join(root.path, _setup));
   bool enabled = true;
   DateTime? checked;
+  DateTime? _retryAt;
+  bool checkedFeed = false;
 
   void load() {
     root.createSync(recursive: true);
@@ -137,13 +144,28 @@ class UpdateService {
       Uri.https('github.com', '/$_repo/releases/download/v$tag/$file');
 
   Stream<List<int>> _get(Uri uri, int limit) async* {
-    final request = http.Request('GET', uri)
-      ..headers['User-Agent'] = 'AppPublisher-Windows';
+    final request = http.Request('GET', uri)..headers.addAll(_headers);
     final response = await client
         .send(request)
         .timeout(const Duration(seconds: 20));
     if (response.statusCode != 200 || (response.contentLength ?? 0) > limit) {
       await response.stream.listen(null).cancel();
+      final headers = response.headers;
+      if (uri.host == 'api.github.com' &&
+          (response.statusCode == 429 ||
+              response.statusCode == 403 &&
+                  (headers['x-ratelimit-remaining'] == '0' ||
+                      headers.containsKey('retry-after')))) {
+        final reset = int.tryParse(headers['x-ratelimit-reset'] ?? '') ?? 0;
+        final delay = int.tryParse(headers['retry-after'] ?? '') ?? 60;
+        final now = DateTime.now();
+        final seconds = (reset - now.millisecondsSinceEpoch ~/ 1000).clamp(
+          delay.clamp(1, 86400),
+          86400,
+        );
+        _retryAt = now.add(Duration(seconds: seconds));
+        throw _RateLimited();
+      }
       throw const HttpException('更新源不可用');
     }
     var received = 0;
@@ -156,7 +178,7 @@ class UpdateService {
     }
   }
 
-  Future<UpdateOffer?> check() async {
+  Future<String> _apiVersion() async {
     var best = current;
     for (var page = 1; ; page++) {
       final uri = Uri.https('api.github.com', '/repos/$_repo/releases', {
@@ -188,6 +210,56 @@ class UpdateService {
         }
       }
       if (entries.length < 100) break;
+    }
+    return best;
+  }
+
+  // The public feed lists recent tags only. Never use feed URLs as download targets.
+  Future<String> _feedVersion() async {
+    final uri = Uri.https('github.com', '/$_repo/releases.atom');
+    final xml = await utf8.decoder.bind(_get(uri, 2 << 20)).join();
+    final feed = XmlDocument.parse(xml).rootElement;
+    const prefix = 'https://github.com/$_repo/releases/tag/v';
+    final versions = <String>{};
+    for (final entry in feed.findElements('entry').take(10)) {
+      final link = entry.getElement('link')?.getAttribute('href');
+      if (link == null || !link.startsWith(prefix)) continue;
+      final version = link.substring(prefix.length);
+      if (_version.hasMatch(version) && !version.contains('+')) {
+        versions.add(version);
+      }
+    }
+    if (feed.name.local != 'feed' || versions.isEmpty) {
+      throw const HttpException('无法读取发布订阅');
+    }
+    var best = current;
+    for (final v in versions) {
+      if (!newerVersion(current, v) ||
+          !newerVersion(best, v, followChannel: false)) {
+        continue;
+      }
+      if (await _exists(v, _manifest) && await _exists(v, _setup)) best = v;
+    }
+    return best;
+  }
+
+  Future<bool> _exists(String tag, String name) async {
+    final response = await client
+        .head(_asset(tag, name), headers: _headers)
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode == 404) return false;
+    if (response.statusCode != 200) throw const HttpException('无法检查更新附件');
+    return true;
+  }
+
+  Future<UpdateOffer?> check() async {
+    checkedFeed = _retryAt?.isAfter(DateTime.now()) ?? false;
+    String best;
+    try {
+      best = checkedFeed ? await _feedVersion() : await _apiVersion();
+    } on _RateLimited {
+      checkedFeed = true;
+      best = await _feedVersion();
     }
     if (best == current) return null;
     final file = File(p.join(root.path, _manifest));

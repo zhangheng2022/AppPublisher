@@ -28,6 +28,7 @@ dependencies:
   sqlite3: ^3.9.4
   url_launcher: ^6.3.3
   win32: ^6.4.0
+  xml: ^7.4.0
 
 dev_dependencies:
   flutter_test:
