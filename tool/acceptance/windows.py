@@ -168,6 +168,7 @@ def boot(root, label, version=None, *, crash=False):
             assert current in (version, SCHEMA)
             check_offline(db, current)
     actual = None
+    jobs = None
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = subprocess.SW_HIDE
@@ -186,6 +187,11 @@ def boot(root, label, version=None, *, crash=False):
                 if actual != SCHEMA:
                     continue
                 jobs = db.execute("SELECT market,phase,paused FROM release_jobs ORDER BY id").fetchall()
+                # Minimize read locks on the running queue until the expected transition.
+                if not fresh:
+                    phase = "unknown" if crash else "submitted"
+                    if jobs != [("huawei", "queued", 1), ("tencent", phase, 0)]:
+                        continue
                 calls = db.execute("SELECT job,step FROM simulated_calls ORDER BY job,attempt").fetchall()
                 reviews = db.execute("SELECT job,source FROM reviews").fetchall()
                 check_offline(db, actual)
@@ -193,9 +199,6 @@ def boot(root, label, version=None, *, crash=False):
                     assert not jobs and not calls and not reviews
                 else:
                     check_draft(db, version)
-                    phase = "unknown" if crash else "submitted"
-                    if jobs != [("huawei", "queued", 1), ("tencent", phase, 0)]:
-                        continue
                     assert calls == [(2, "single"), (2, "review")], calls
                     assert reviews == ([] if crash else [(2, "simulation")])
                     assert not (folder / "incoming.part").exists()
@@ -211,7 +214,7 @@ def boot(root, label, version=None, *, crash=False):
                 close_window(process)
             print(label, jobs, calls, reviews, "exit", process.returncode, flush=True)
             return
-        raise TimeoutError(f"{label}: expected schema {SCHEMA}, got {actual}, tick {tick}")
+        raise TimeoutError(f"{label}: schema={actual}, jobs={jobs}, tick={tick}")
     finally:
         if process.poll() is None:
             process.kill()
