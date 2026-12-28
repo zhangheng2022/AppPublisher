@@ -4,7 +4,8 @@ import '../accounts.dart';
 import '../packages.dart';
 
 class AccountStore {
-  AccountStore(this._db);
+  AccountStore(this._db, this.transaction);
+  final T Function<T>(T Function() action) transaction;
   final Database _db;
 
   void install() {
@@ -34,18 +35,6 @@ class AccountStore {
         );
         CREATE TABLE IF NOT EXISTS credential_cleanup(key TEXT PRIMARY KEY);
       ''');
-  }
-
-  T transaction<T>(T Function() action) {
-    _db.execute('BEGIN IMMEDIATE');
-    try {
-      final result = action();
-      _db.execute('COMMIT');
-      return result;
-    } catch (_) {
-      _db.execute('ROLLBACK');
-      rethrow;
-    }
   }
 
   Accounts snapshot(Set<int> unavailable) => Accounts(

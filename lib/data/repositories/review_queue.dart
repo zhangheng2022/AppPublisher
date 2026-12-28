@@ -90,7 +90,7 @@ extension ReviewQueue on ReleaseQueue {
     String? event,
   }) {
     final manual = source == Evidence.manual;
-    _store.accounts.transaction(
+    _store.transaction(
       () => tasks.updateReview(
         j,
         now,
@@ -209,7 +209,7 @@ extension ReviewQueue on ReleaseQueue {
               : e is StoreFailure
               ? e.message
               : '商店数据不完整，未改变审核结论');
-      _store.accounts.transaction(
+      _store.transaction(
         () => tasks.updateReview(
           j,
           now,

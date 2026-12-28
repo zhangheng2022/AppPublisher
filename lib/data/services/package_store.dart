@@ -26,11 +26,23 @@ class PackageStore {
   final Directory root;
   final RandomAccessFile _lock;
   final Database _db;
-  late final accounts = AccountStore(_db);
+  late final accounts = AccountStore(_db, transaction);
   late final drafts = DraftStore(_db);
   StoreAccess? live;
   late final bool upgraded;
   late final tasks = TaskStore(_db);
+
+  T transaction<T>(T Function() action) {
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      final result = action();
+      _db.execute('COMMIT');
+      return result;
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
 
   static PackageStore open(Directory root) {
     root.createSync(recursive: true);
@@ -63,7 +75,7 @@ class PackageStore {
       final removeSimulation = database.userVersion < 9;
       store.upgraded = database.userVersion < 10;
       if (upgrading) database.execute('PRAGMA foreign_keys=OFF');
-      store.accounts.transaction(() {
+      store.transaction(() {
         // Rebuild parents without rewriting references in the v5 task ledger.
         bool old(String table, String field) {
           final columns = database.select('PRAGMA table_info($table)');
@@ -383,8 +395,7 @@ class PackageStore {
       throw const ImportFailure('请输入 1 至 80 个字符的应用名称');
     }
     final now = DateTime.now().millisecondsSinceEpoch;
-    _db.execute('BEGIN IMMEDIATE');
-    try {
+    transaction(() {
       if (appId == null) {
         _db.execute('INSERT INTO apps(name,created) VALUES(?,?)', [
           name!.trim(),
@@ -399,8 +410,6 @@ class PackageStore {
           appId,
           now,
         ]);
-      }
-      if (known == null) {
         _db.execute(
           '''UPDATE packages SET app=?,used=?
           WHERE platform=? AND identifier=? AND app IS NULL AND cached=1
@@ -419,11 +428,7 @@ class PackageStore {
         'UPDATE packages SET app=?,conflict=NULL,used=? WHERE hash=?',
         [appId, now, item.hash],
       );
-      _db.execute('COMMIT');
-    } catch (_) {
-      _db.execute('ROLLBACK');
-      rethrow;
-    }
+    });
   }
 
   void savePolicy(Policy policy) => _db.execute(

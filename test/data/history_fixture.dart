@@ -8,7 +8,7 @@ void fillHistory(PublishFixture f, int count) {
       db.select('SELECT MAX(id) AS id FROM release_batches').single['id']
           as int;
   db.execute("UPDATE release_jobs SET phase='submitted'");
-  f.store.accounts.transaction(() {
+  f.store.transaction(() {
     for (var i = previous + 1; i <= count; i++) {
       db.execute(
         'INSERT INTO mock_confirmations SELECT ?,app,revision+?,created,payload,live FROM mock_confirmations WHERE id=1',

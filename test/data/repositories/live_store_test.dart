@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:app_publisher/data/accounts.dart';
+import 'package:app_publisher/data/packages.dart';
 import 'package:app_publisher/data/publishing.dart';
 import 'package:app_publisher/data/release_tasks.dart';
 import 'package:app_publisher/data/repositories/release_queue.dart';
@@ -442,7 +443,25 @@ void main() {
   });
 
   test('应用宝更新响应不明，重启只查，不能取消解锁', () async {
-    await prepare(Market.tencent);
+    final file = await f.add('pine.apk', apk());
+    f.store.tasks.db.execute('UPDATE packages SET used=0');
+    await f.local.close();
+    f.open();
+    final approved = f.packages
+        .preview((mode: CleanupMode.days, limit: 1))
+        .map((p) => p.hash)
+        .toSet();
+    expect(approved, {file.hash});
+    void checkProtected() {
+      f.packages.clean(approved);
+      expect(f.store.copy(file.hash).existsSync(), isTrue);
+      expect(f.packages.protected, contains(file.hash));
+    }
+
+    await f.bindOnline(Market.tencent, file, action: PublishAction.automatic);
+    checkProtected();
+    await confirm();
+    checkProtected();
     f.intercept = (r) async => r.url.path.endsWith('/update_app')
         ? http.Response('not json', 200)
         : null;
@@ -450,12 +469,23 @@ void main() {
     await queue().tick();
     expect(job().phase, TaskPhase.unknown);
     queue().cancel(1);
+    checkProtected();
     await f.local.close();
     f.open();
     await queue().tick();
     expect(job().phase, TaskPhase.unknown);
+    checkProtected();
     expect(f.calls('update_app'), hasLength(1));
     expect(f.calls('file'), hasLength(1));
+    final target = job();
+    queue().resolveManually(
+      target.id,
+      target.identifier,
+      target.files.first.build,
+      submitted: false,
+    );
+    f.packages.clean(approved);
+    expect(f.store.copy(file.hash).existsSync(), isFalse);
   });
 
   test('大文件按需分块，提前停止读取不汇报整包完成', () async {

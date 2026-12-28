@@ -101,7 +101,7 @@ class PublishRepository {
   PublishDraft read(int id) => _store.drafts.read(id);
 
   void save(PublishDraft draft) {
-    _store.accounts.transaction(() => _store.drafts.write(draft));
+    _store.transaction(() => _store.drafts.write(draft));
     draft.revision++;
   }
 
@@ -173,7 +173,7 @@ class PublishRepository {
         ),
       ),
     );
-    _store.accounts.transaction(() {
+    _store.transaction(() {
       _store.drafts.write(draft);
       _store.tasks.log(
         id,
@@ -455,7 +455,7 @@ class PublishRepository {
     });
     final ids = included.map((r) => r.target.linkId).toSet();
     draft.rows.removeWhere((r) => ids.contains(r.linkId));
-    final batch = _store.accounts.transaction(() {
+    final batch = _store.transaction(() {
       final id = _store.drafts.record(draft, payload);
       _store.tasks.enqueue(id, targets);
       _store.drafts.write(draft);

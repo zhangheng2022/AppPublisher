@@ -170,7 +170,7 @@ class ReleaseQueue {
   }
 
   void _save(ReleaseTask job, [String? event]) {
-    _store.accounts.transaction(() => tasks.save(job, now, event));
+    _store.transaction(() => tasks.save(job, now, event));
     _notify();
   }
 
@@ -186,7 +186,7 @@ class ReleaseQueue {
     void Function(ReleaseTask) action, {
     bool? pause,
   }) {
-    _store.accounts.transaction(() {
+    _store.transaction(() {
       final b = tasks.batches(id: batch).single;
       if (target == null && pause != null) tasks.pauseBatch(batch, pause);
       for (final j in b.jobs) {
@@ -274,7 +274,7 @@ class ReleaseQueue {
     j.notes = notes;
     j.phase = TaskPhase.queued;
     j.message = '已确认继续提审 · ${action.label}';
-    _store.accounts.transaction(() {
+    _store.transaction(() {
       tasks.checkpoint(
         j.id,
         'consent',
