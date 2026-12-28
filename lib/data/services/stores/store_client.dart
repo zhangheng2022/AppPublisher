@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart' as pc;
 
 import '../../models/accounts.dart';
+import '../../models/packages.dart' show compareParts, iosVersion;
 import '../../models/publishing.dart';
 import '../../models/release_tasks.dart';
 import '../../models/review.dart';

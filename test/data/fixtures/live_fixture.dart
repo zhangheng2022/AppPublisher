@@ -147,7 +147,11 @@ class LiveFixture extends PublishFixture {
         if (r.method == 'POST') return data(item('version'));
         return data(switch (q['filter[appVersionState]']) {
           'READY_FOR_DISTRIBUTION' => [
-            item('prior', {'versionString': '1.0'}),
+            item('prior', {
+              'platform': 'IOS',
+              'appVersionState': 'READY_FOR_DISTRIBUTION',
+              'versionString': '1.0',
+            }),
           ],
           'PENDING_DEVELOPER_RELEASE' => [
             {

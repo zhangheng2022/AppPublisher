@@ -233,7 +233,92 @@ void main() {
     expect(f.requests.every((r) => r.method == 'GET'), isTrue);
   });
 
-  test('Apple 跨页返回多个应用时不使用第一页的匹配结果', () async {
+  Json published(
+    String version, {
+    String platform = 'IOS',
+    String state = 'READY_FOR_DISTRIBUTION',
+  }) => {
+    'id': 'v${version.replaceAll('.', '_')}',
+    'attributes': {
+      'platform': platform,
+      'appVersionState': state,
+      'versionString': version,
+    },
+  };
+
+  test('Apple 按数字选出跨页最高可分发版本，版本 ID 与版本号来自同一条记录', () async {
+    final a = await f.account(Market.apple);
+    f.intercept = (r) async {
+      final query = r.url.queryParameters;
+      if (query['filter[appVersionState]'] != 'READY_FOR_DISTRIBUTION') {
+        return null;
+      }
+      if (query.containsKey('cursor')) {
+        return reply({
+          'data': [published('2.10'), published('2.3.9')],
+        });
+      }
+      return reply({
+        'data': [published('2.9.9'), published('1.5')],
+        'links': {'next': '?cursor=page2'},
+      });
+    };
+    final result = await f.live.lookup(a, pkg);
+    expect(result.version, '2.10');
+    expect(result.data['versionId'], 'v2_10');
+    expect(result.block, isEmpty);
+    expect(f.requests.every((r) => r.method == 'GET'), isTrue);
+  });
+
+  test('Apple 无上架版本、最高版本冲突、格式或状态不符时不继续查询', () async {
+    final a = await f.account(Market.apple);
+    for (final (versions, reason) in <(List<Json>, String)>[
+      ([], '未找到'),
+      ([published('2.0'), published('2.0.0')], '最高版本'),
+      ([published('1.0'), published('invalid')], '无法比较'),
+      ([published('2.0', platform: 'MAC_OS')], '平台'),
+      ([published('2.0', state: 'IN_REVIEW')], '状态'),
+    ]) {
+      f.intercept = (r) async => r.url.path.endsWith('/appStoreVersions')
+          ? reply({'data': versions})
+          : null;
+      await expectLater(
+        f.live.lookup(a, pkg),
+        throwsA(
+          isA<StoreFailure>().having((e) => e.message, '原因', contains(reason)),
+        ),
+      );
+    }
+    expect(f.calls('reviewSubmissions'), isEmpty);
+  });
+
+  test('Apple 按完整 Bundle ID 选出唯一匹配项，忽略相似应用', () async {
+    final a = await f.account(Market.apple);
+    f.intercept = (r) async {
+      if (r.url.path != '/v1/apps') return null;
+      return reply({
+        'data': [
+          {
+            'id': '456',
+            'attributes': {'bundleId': '$pkg.extra'},
+          },
+          ...rows(object(f.respond(r))['data']),
+        ],
+      });
+    };
+    expect((await f.live.lookup(a, pkg)).app.remoteId, '123');
+    expect(
+      f.calls('appStoreVersions').first.url.path,
+      '/v1/apps/123/appStoreVersions',
+    );
+    await expectLater(
+      f.live.lookup(a, 'cn.example.different'),
+      throwsA(isA<StoreFailure>()),
+    );
+    expect(f.requests.last.url.path, '/v1/apps');
+  });
+
+  test('Apple 跨页返回多个完全匹配的应用时不使用第一页的结果', () async {
     final a = await f.account(Market.apple);
     f.intercept = (r) async => reply({
       ...object(f.respond(r)),
@@ -279,7 +364,16 @@ void main() {
     final target = (appId: file.appId!, identity: file.info.identity);
     for (final (data, reason) in <(List<Json>?, String)>[
       ([], 'Bundle ID'),
-      ([{}, {}], '多个应用'),
+      (
+        [
+          for (final id in ['123', '456'])
+            {
+              'id': id,
+              'attributes': {'bundleId': pkg},
+            },
+        ],
+        '多个应用',
+      ),
       (null, '响应'),
     ]) {
       f.intercept = (_) async => reply({'data': data});
@@ -733,12 +827,7 @@ void main() {
         r.url.queryParameters['filter[appVersionState]'] ==
             'READY_FOR_DISTRIBUTION'
         ? reply({
-            'data': [
-              {
-                'id': 'old',
-                'attributes': {'versionString': '2.10'},
-              },
-            ],
+            'data': [published('1.0'), published('2.10')],
           })
         : null;
     expect((await f.repo.check(1)).included, isEmpty);

@@ -14,6 +14,36 @@ Json _relation(String type, String id) => {
   'data': {'type': type, 'id': id},
 };
 
+Json _latestPublishedIos(List<Json> versions) {
+  require(versions.isNotEmpty, 'Apple 未找到已上架的 iOS 版本');
+  // Apple can keep older versions in READY_FOR_DISTRIBUTION.
+  var latest = versions.first;
+  List<int>? highest;
+  var tied = false;
+  for (final version in versions) {
+    final attrs = _attrs(version);
+    require(
+      attrs['platform'] == 'IOS' &&
+          attrs['appVersionState'] == 'READY_FOR_DISTRIBUTION',
+      'Apple 返回的平台或版本状态不一致，请在 App Store Connect 核对',
+    );
+    final parts = iosVersion(requiredValue(attrs['versionString']));
+    if (parts == null) {
+      throw const StoreFailure('Apple 返回的 iOS 版本号无法比较，请核对版本记录');
+    }
+    final order = highest == null ? 1 : compareParts(parts, highest);
+    if (order > 0) {
+      highest = parts;
+      latest = version;
+      tied = false;
+    } else if (order == 0) {
+      tied = true;
+    }
+  }
+  require(!tied, 'Apple 返回了多条相同的最高版本，请在 App Store Connect 核对');
+  return latest;
+}
+
 extension AppleStore on StoreClient {
   static const _api = 'https://api.appstoreconnect.apple.com/v1';
 
@@ -91,15 +121,21 @@ extension AppleStore on StoreClient {
     }
   }
 
+  Future<List<Json>> _appsForBundle(String package) async {
+    final apps = await _list('apps', {'filter[bundleId]': package});
+    // The server can also return apps with similar bundle identifiers.
+    return apps.where((app) => _attrs(app)['bundleId'] == package).toList();
+  }
+
   Future<Listing> appleListing(String package, {String? remote}) async {
     final numericId = RegExp(r'^[0-9]+$');
     require(
       remote == null || numericId.hasMatch(remote),
       '请填写 App Store Connect 中的数字 Apple ID，或留空按 Bundle ID 查询',
     );
-    final apps = await _list('apps', {
-      if (remote == null) 'filter[bundleId]': package else 'filter[id]': remote,
-    });
+    final apps = remote == null
+        ? await _appsForBundle(package)
+        : await _list('apps', {'filter[id]': remote});
     require(
       apps.isNotEmpty,
       remote == null
@@ -112,11 +148,14 @@ extension AppleStore on StoreClient {
     require(numericId.hasMatch(id), 'Apple 应用 ID 无效');
     require(remote == null || remote == id, '商店返回的 Apple ID 与指定的应用不一致');
     require(info['bundleId'] == package, '商店应用的 Bundle ID 与所选安装包不一致');
-    final published = await _list('apps/$id/appStoreVersions', {
-      'filter[platform]': 'IOS',
-      'filter[appVersionState]': 'READY_FOR_DISTRIBUTION',
-    });
-    require(published.length == 1, 'Apple 未找到已上架的 iOS 版本');
+    final published = _latestPublishedIos(
+      await _list('apps/$id/appStoreVersions', {
+        'filter[platform]': 'IOS',
+        'filter[appVersionState]': 'READY_FOR_DISTRIBUTION',
+        'fields[appStoreVersions]': 'platform,versionString,appVersionState',
+        'limit': '200',
+      }),
+    );
     final active = await _list('reviewSubmissions', {
       'filter[app]': id,
       'filter[platform]': 'IOS',
@@ -131,11 +170,11 @@ extension AppleStore on StoreClient {
         : '';
     return Listing(
       (identifier: package, remoteId: id, name: requiredValue(info['name'])),
-      requiredValue(_attrs(published.single)['versionString']),
+      requiredValue(_attrs(published)['versionString']),
       '',
       {
         'language': requiredValue(info['primaryLocale']),
-        'versionId': _id(published.single),
+        'versionId': _id(published),
       },
       block: block,
     );

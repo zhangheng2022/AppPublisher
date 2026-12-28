@@ -120,10 +120,8 @@ extension StoreReview on StoreClient {
         build = checkpoints['build'],
         review = checkpoints['review'];
     if (version == null || build == null || review == null) return _unclear;
-    final apps = await _list('apps', {'filter[bundleId]': j.identifier});
-    if (apps.length != 1 ||
-        _id(apps.single) != j.remote ||
-        _attrs(apps.single)['bundleId'] != j.identifier) {
+    final apps = await _appsForBundle(j.identifier);
+    if (apps.length != 1 || _id(apps.single) != j.remote) {
       return _unclear;
     }
     final versions = await _list('apps/${j.remote}/appStoreVersions', {

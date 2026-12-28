@@ -1,19 +1,5 @@
 import '../../models/packages.dart';
 
-List<int>? iosVersion(String version) =>
-    RegExp(r'^\d{1,9}(\.\d{1,9}){0,2}$').hasMatch(version)
-    ? version.split('.').map(int.parse).toList()
-    : null;
-int compareParts(List<int> a, List<int> b) {
-  for (var i = 0; i < 3; i++) {
-    final cmp = (a.elementAtOrNull(i) ?? 0).compareTo(
-      b.elementAtOrNull(i) ?? 0,
-    );
-    if (cmp != 0) return cmp;
-  }
-  return 0;
-}
-
 List<LocalPackage> cleanupCandidates(
   Library library,
   Policy policy,
