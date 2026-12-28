@@ -28,7 +28,7 @@ Mirror source paths under `test/` with `_test.dart`. Run `flutter test test/ui/f
 
 Use Dart MCP or CLI checks. Follow `.agents/skills/`. Preserve vendor examples.
 
-Use local Graphify on `lib/` for structural changes, Ponytail for simplicity and Impeccable for light, dark, keyboard and narrow-window checks. Otherwise inspect imports, callers, tests and Flutter renders.
+Run local Graphify on `lib/` with `--out build/graphify/before` and `--out build/graphify/after` for structural changes. Use Ponytail for simplicity and Impeccable for light, dark, keyboard and narrow-window checks. Otherwise inspect imports, callers, tests and Flutter renders.
 
 ## Commits and Pull Requests
 

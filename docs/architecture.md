@@ -174,11 +174,11 @@ flutter test --no-pub
 
 以下工具供本地开发使用，统一检查只依赖 Dart 和 Flutter。项目的 [Dart MCP](../.codex/config.toml) 可执行静态分析，未连接时使用上述 CLI 命令。按任务使用 `.agents/skills/` 中的技能，不批量格式化第三方示例。
 
-**[Graphify](https://github.com/Graphify-Labs/graphify)** 在结构调整前后分别运行对应命令。只扫描 `lib/`，图和缓存保留在已忽略的 `build/`。
+**[Graphify](https://github.com/Graphify-Labs/graphify)** 在结构调整前后分别运行对应命令。只扫描 `lib/`，图和缓存统一输出到已忽略的 `build/graphify/`，避免在源码目录生成报告。
 
 ```sh
-graphify extract lib --code-only --no-gitignore --out build/graphify-before
-graphify extract lib --code-only --no-gitignore --out build/graphify-after
+graphify extract lib --code-only --no-gitignore --out build/graphify/before
+graphify extract lib --code-only --no-gitignore --out build/graphify/after
 ```
 
 对照 Dart 导入检查依赖方向。当前路径是 `main → app → router → home`，主题由 `app` 引用。静态图无法证明 Provider 覆盖、路由回调和资源释放正确，需结合源码与测试判断。
