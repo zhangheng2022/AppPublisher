@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -7,8 +8,6 @@ import '../packages.dart';
 import '../services/package_reader.dart';
 import '../services/package_store.dart';
 import 'retention.dart';
-import 'publish_repository.dart';
-import 'release_queue.dart';
 
 typedef ImportItem = ({
   String name,
@@ -30,8 +29,7 @@ class PackageRepository {
     if (!_store.upgraded) _autoClean();
   }
   final PackageStore _store;
-  late final publishing = PublishRepository(_store, reader);
-  late final queue = ReleaseQueue(_store);
+  Completer<void>? _stopped;
   Set<String> get protected => {
     ..._references.keys,
     ..._store.drafts.protected,
@@ -53,12 +51,11 @@ class PackageRepository {
     message: _message,
   );
 
-  void close() {
-    queue.close();
+  Future<void>? stop() {
     changed = null;
     _closed = true;
     cancel();
-    if (!_busy) _store.close();
+    return _busy ? (_stopped ??= Completer<void>()).future : null;
   }
 
   void cancel() => _cancelled = true;
@@ -143,7 +140,7 @@ class PackageRepository {
     } finally {
       _busy = false;
       if (_closed) {
-        _store.close();
+        _stopped?.complete();
       } else {
         changed?.call();
       }

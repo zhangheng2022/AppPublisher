@@ -11,7 +11,7 @@ import '../../../data/packages.dart';
 import '../../../data/publishing.dart';
 import '../../../data/repositories/publish_repository.dart';
 import '../../../data/services/stores/validation.dart';
-import '../../local_repositories.dart';
+import '../../../app/local_repositories.dart';
 
 final openDrafts = Provider((_) => <PublishViewModel>{});
 
@@ -26,11 +26,11 @@ PublishViewModel? saveOpenDrafts(Iterable<PublishViewModel> drafts) {
 
 // Keep unsaved input available after a route change, including a failed write.
 final publishProvider = Provider.family<PublishViewModel, int>((ref, id) {
-  final packages = ref.watch(localRepositories).requireValue.packages;
+  final local = ref.watch(localRepositories).requireValue;
   final model = PublishViewModel(
-    packages.publishing,
+    local.publishing,
     id,
-    () => packages.changed?.call(),
+    () => local.packages.changed?.call(),
   );
   final drafts = ref.watch(openDrafts)..add(model);
   ref.onDispose(() {

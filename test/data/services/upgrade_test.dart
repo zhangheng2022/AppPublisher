@@ -9,7 +9,7 @@ import '../fixtures.dart';
 import '../publish_fixture.dart';
 
 void main() {
-  test('v9 新增暂存表并保留已有草稿和批次', () {
+  test('v9 新增暂存表并保留已有草稿和批次', () async {
     final f = PublishFixture()..open();
     addTearDown(f.dispose);
     final db = f.store.tasks.db;
@@ -22,7 +22,7 @@ void main() {
       INSERT INTO release_batches VALUES(1,0);
       PRAGMA user_version=9;
     """);
-    f.packages.close();
+    await f.local.close();
     f.open();
     final updated = f.store.tasks.db;
     expect(updated.userVersion, 10);
@@ -55,7 +55,7 @@ void main() {
       INSERT INTO reviews(job,stage,source) VALUES(1,'submitted','simulation');
       PRAGMA user_version=8;
     ''');
-    f.packages.close();
+    await f.local.close();
     f.open();
     final upgraded = f.store.tasks.db;
     expect(upgraded.userVersion, 10);
@@ -84,7 +84,7 @@ void main() {
     expect(File('${f.root.path}/only.apk').existsSync(), isTrue);
     await f.packages.importFiles(['${f.root.path}/only.apk']);
     upgraded.execute('INSERT INTO cache_cleanup VALUES(?)', [shared.hash]);
-    f.packages.close();
+    await f.local.close();
     f.open();
     expect(f.store.copy(only.hash).existsSync(), isTrue);
     expect(f.store.copy(shared.hash).existsSync(), isTrue);
@@ -99,7 +99,7 @@ void main() {
       INSERT INTO mock_confirmations VALUES(1,1,1,0,'{"environment":"live"}',0);
       PRAGMA user_version=8;
     ''');
-    f.packages.close();
+    await f.local.close();
     expect(() => PackageStore.open(f.root), throwsA(isA<ImportFailure>()));
     final db = sqlite3.open('${f.root.path}/library.sqlite');
     expect(db.userVersion, 8);

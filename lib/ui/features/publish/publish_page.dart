@@ -8,7 +8,7 @@ import '../../../data/packages.dart';
 import '../../../data/publishing.dart';
 import '../../../data/repositories/publish_repository.dart';
 import '../../../data/services/stores/validation.dart';
-import '../../local_repositories.dart';
+import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
 import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';

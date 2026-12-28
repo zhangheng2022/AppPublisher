@@ -40,7 +40,7 @@ void main() {
       await f.bindOnline(m, m == Market.apple ? ios : android);
     }
     final batch = await confirm(f);
-    final q = f.packages.queue;
+    final q = f.local.queue;
     List<ReleaseTask> jobs() => q.tasks.batches(id: batch).single.jobs;
     expect(jobs(), hasLength(7));
     for (int i = 0; i < 18 && jobs().any((j) => !j.phase.terminal); i++) {

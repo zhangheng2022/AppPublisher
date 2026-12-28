@@ -4,7 +4,7 @@ import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/ui/features/accounts/accounts_view_model.dart';
 import 'package:app_publisher/data/repositories/package_repository.dart';
 import 'package:app_publisher/ui/features/packages/library_view_model.dart';
-import 'package:app_publisher/ui/local_repositories.dart';
+import 'package:app_publisher/app/local_repositories.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Keep navigation tests away from the user's persistent library.

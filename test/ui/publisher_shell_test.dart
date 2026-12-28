@@ -5,7 +5,7 @@ import 'package:app_publisher/app/router.dart';
 import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/data/services/update_service.dart';
 import 'package:app_publisher/ui/features/updates/update_controller.dart';
-import 'package:app_publisher/ui/local_repositories.dart';
+import 'package:app_publisher/app/local_repositories.dart';
 import 'package:app_publisher/ui/publisher_shell.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
@@ -48,11 +48,7 @@ void main() {
       );
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final container = ProviderContainer.test(
-        overrides: [
-          localRepositories.overrideWith(
-            (_) => (packages: f.packages, accounts: f.accounts),
-          ),
-        ],
+        overrides: [localRepositories.overrideWith((_) => f.local)],
       );
       await tester.pumpWidget(
         UncontrolledProviderScope(

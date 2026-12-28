@@ -58,7 +58,7 @@ void main() {
         PRAGMA user_version=8;
       ''');
     } finally {
-      f.packages.close();
+      await f.local.close();
     }
     final seed = Directory(p.join(root.path, 'seed'))..createSync();
     for (final file in f.root.listSync().whereType<File>()) {

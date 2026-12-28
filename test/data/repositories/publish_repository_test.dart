@@ -41,7 +41,7 @@ void main() {
     row.action = PublishAction.manual;
     d.rows.add(row);
     f.repo.save(d);
-    f.packages.close();
+    await f.local.close();
     final sql = db();
     sql.execute("""
       PRAGMA foreign_keys=OFF;
@@ -139,7 +139,7 @@ void main() {
     d.notes = '更新版本说明';
     f.repo.save(d);
     f.store.savePolicy((mode: CleanupMode.days, limit: 1));
-    f.packages.close();
+    await f.local.close();
     final sql = db();
     sql.execute('UPDATE packages SET used=0');
     sql.close();
@@ -295,7 +295,7 @@ void main() {
 
   test('从 v3 原子迁移，失败保留账号和缓存，旧 APK 补读架构', () async {
     await f.bind(Market.honor, apkFile);
-    f.packages.close();
+    await f.local.close();
     final sql = db();
     sql.execute(
       'DROP TABLE draft_targets;DROP TABLE drafts;DROP TABLE mock_confirmations; ALTER TABLE packages DROP COLUMN apk_kind; PRAGMA user_version=3; CREATE TABLE conflict(n);CREATE INDEX draft_targets ON conflict(n)',

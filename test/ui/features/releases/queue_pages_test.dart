@@ -1,7 +1,7 @@
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/data/release_tasks.dart';
-import 'package:app_publisher/ui/local_repositories.dart';
+import 'package:app_publisher/app/local_repositories.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +28,7 @@ void main() {
       acceptPartial: true,
       acceptVersion: true,
     );
-    await f.packages.queue.tick();
+    await f.local.queue.tick();
     f.store.tasks.db.execute(
       "UPDATE release_jobs SET phase='waiting',due=9999999999999 WHERE id=2",
     );
@@ -45,9 +45,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          localRepositories.overrideWith(
-            (_) => (packages: f.packages, accounts: f.accounts),
-          ),
+          localRepositories.overrideWith((_) => f.local),
           queueProvider.overrideWithValue(queue),
         ],
         child: const AppPublisher(),
@@ -73,17 +71,13 @@ void main() {
   });
 
   testWidgets('工作台和发布记录共享部分成功的批次，单独提审与取消', (tester) async {
-    final q = f.packages.queue;
+    final q = f.local.queue;
     expect(q.tasks.job(1).phase, TaskPhase.staged);
     expect(q.tasks.job(2).phase, TaskPhase.waiting);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(1080, 920));
     final container = ProviderContainer(
-      overrides: [
-        localRepositories.overrideWith(
-          (_) => (packages: f.packages, accounts: f.accounts),
-        ),
-      ],
+      overrides: [localRepositories.overrideWith((_) => f.local)],
     );
     addTearDown(container.dispose);
     await tester.pumpWidget(

@@ -3,9 +3,8 @@ import 'dart:io';
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/data/repositories/account_repository.dart';
-import 'package:app_publisher/data/repositories/package_repository.dart';
 import 'package:app_publisher/data/services/package_store.dart';
-import 'package:app_publisher/ui/local_repositories.dart';
+import 'package:app_publisher/app/local_repositories.dart';
 import 'package:app_publisher/ui/features/accounts/accounts_view_model.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
@@ -30,16 +29,18 @@ void main() {
   late Directory root;
   late PackageStore store;
   late AccountRepository repo;
+  late LocalRepositories local;
   late MemoryVault vault;
   setUp(() {
     root = Directory.systemTemp.createTempSync();
     store = PackageStore.open(root);
     addApp(store, 1);
     vault = MemoryVault();
-    repo = AccountRepository(store.accounts, vault);
+    local = LocalRepositories(store, vault);
+    repo = local.accounts;
   });
-  tearDown(() {
-    store.close();
+  tearDown(() async {
+    await local.close();
     root.deleteSync(recursive: true);
   });
   Future<void> launch(WidgetTester tester, {AccountImport? plan}) async {
@@ -48,9 +49,7 @@ void main() {
         overrides: [
           if (plan != null)
             accountsProvider.overrideWith(() => _BackupViewModel(plan)),
-          localRepositories.overrideWith(
-            (_) => (packages: PackageRepository(store), accounts: repo),
-          ),
+          localRepositories.overrideWith((_) => local),
         ],
         child: const AppPublisher(),
       ),

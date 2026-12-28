@@ -1,6 +1,6 @@
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/accounts.dart';
-import 'package:app_publisher/ui/local_repositories.dart';
+import 'package:app_publisher/app/local_repositories.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,11 +30,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          localRepositories.overrideWith(
-            (_) => (packages: f.packages, accounts: f.accounts),
-          ),
-        ],
+        overrides: [localRepositories.overrideWith((_) => f.local)],
         child: const AppPublisher(),
       ),
     );

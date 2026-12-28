@@ -3,7 +3,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:app_publisher/main.dart';
 import 'package:app_publisher/app/router.dart';
 import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
-import 'package:app_publisher/ui/local_repositories.dart';
+import 'package:app_publisher/app/local_repositories.dart';
 import 'package:app_publisher/ui/features/updates/update_controller.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,11 +21,7 @@ void main() {
       await f.add('two.apk', apk(id: 'cn.example.two'));
     });
     final c = ProviderContainer(
-      overrides: [
-        localRepositories.overrideWith(
-          (_) => (packages: f.packages, accounts: f.accounts),
-        ),
-      ],
+      overrides: [localRepositories.overrideWith((_) => f.local)],
     );
     addTearDown(c.dispose);
     await t.pumpWidget(
@@ -73,7 +69,7 @@ void main() {
     f.store.tasks.db.execute('DROP TRIGGER failure');
     expect(await t.binding.handleRequestAppExit(), AppExitResponse.exit);
     await t.pumpWidget(const SizedBox());
-    f.packages.close();
+    await f.local.close();
     f.open();
     expect(f.repo.read(1).notes, '待恢复');
   });

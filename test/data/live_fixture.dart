@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/data/packages.dart';
 import 'package:app_publisher/data/publishing.dart';
-import 'package:app_publisher/data/repositories/account_repository.dart';
 import 'package:app_publisher/data/services/stores/store_client.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
@@ -40,8 +39,7 @@ class LiveFixture extends PublishFixture {
   String fileMd5 = '';
   Future<http.Response?> Function(http.Request)? intercept;
   @override
-  void open() {
-    super.open();
+  void configureStore() {
     store.live = StoreAccess(
       store.accounts,
       vault,
@@ -57,7 +55,6 @@ class LiveFixture extends PublishFixture {
         return reply(result);
       }),
     );
-    accounts = AccountRepository(store.accounts, vault, live: store.live);
   }
 
   Iterable<http.Request> calls(String suffix) =>

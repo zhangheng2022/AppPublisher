@@ -3,11 +3,9 @@ import 'dart:io';
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/data/packages.dart';
-import 'package:app_publisher/data/repositories/package_repository.dart';
 import 'package:app_publisher/data/services/package_reader.dart';
 import 'package:app_publisher/data/services/package_store.dart';
-import 'package:app_publisher/ui/local_repositories.dart';
-import 'package:app_publisher/data/repositories/account_repository.dart';
+import 'package:app_publisher/app/local_repositories.dart';
 
 import '../../../data/account_fixtures.dart';
 
@@ -24,14 +22,16 @@ void main() {
     final filename = '松林笔记-${'渠道测试' * 9}.apk';
     final source = zip('${temp.path}/$filename', apk());
     final store = PackageStore.open(Directory('${temp.path}/library'));
-    final repo = PackageRepository(
+    final local = LocalRepositories(
       store,
+      MemoryVault(),
       reader: (path, ext) => inspectPackage(path, ext, useTools: false),
     );
     addTearDown(() => temp.deleteSync(recursive: true));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    final accounts = AccountRepository(store.accounts, MemoryVault());
+    final accounts = local.accounts;
+    final repo = local.packages;
     await accounts.save(
       alias: '公司 A',
       market: Market.huawei,
@@ -46,8 +46,8 @@ void main() {
       ProviderScope(
         overrides: [
           localRepositories.overrideWith((ref) {
-            ref.onDispose(repo.close);
-            return (packages: repo, accounts: accounts);
+            ref.onDispose(local.close);
+            return local;
           }),
         ],
         child: const AppPublisher(),
@@ -90,7 +90,7 @@ void main() {
     await tap('返回');
     expect(find.textContaining('已选 · $filename'), findsOneWidget);
     await tap('返回');
-    expect(repo.publishing.has(1), isFalse);
+    expect(local.publishing.has(1), isFalse);
     await tap(filename);
     await tap('查看应用');
     expect(find.text('Android  ·  cn.example.pine'), findsOneWidget);

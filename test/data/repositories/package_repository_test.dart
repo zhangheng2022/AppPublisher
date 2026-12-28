@@ -45,7 +45,7 @@ void main() {
     open();
   });
   tearDown(() {
-    repo.close();
+    store.close();
     temp.deleteSync(recursive: true);
   });
   String create(String name, Map<String, List<int>> data) =>
@@ -114,7 +114,7 @@ void main() {
     expect(library().packages, hasLength(4));
     File(b).deleteSync();
     store.staging.writeAsStringSync('partial');
-    repo.close();
+    store.close();
     open();
     expect(store.staging.existsSync(), isFalse);
     expect(library().find(pending)!.cached, isTrue);
@@ -155,7 +155,7 @@ void main() {
     repo.savePolicy(policy, {old.hash});
     expect(library().find(old.hash)!.cached, isFalse);
     expect(File(original).existsSync(), isTrue);
-    repo.close();
+    store.close();
     open();
     expect(library().policy, policy);
     repo.savePolicy((mode: CleanupMode.manual, limit: 2), {});
@@ -242,7 +242,7 @@ void main() {
     final file = create('saved.apk', apk());
     final item = await add(file);
     store.copy(item.hash).writeAsBytesSync([1]);
-    repo.close();
+    store.close();
     open();
     expect(library().find(item.hash)!.cached, isFalse);
     await add(file);
@@ -258,7 +258,7 @@ void main() {
     final item = await add(source);
     final file = store.copy(item.hash);
     store.tasks.db.execute('INSERT INTO cache_cleanup VALUES(?)', [item.hash]);
-    repo.close();
+    store.close();
     IOOverrides.runZoned(
       open,
       createFile: (path) =>
@@ -269,7 +269,7 @@ void main() {
     expect(store.tasks.db.select('SELECT * FROM cache_cleanup'), isEmpty);
     expect(file.existsSync(), isTrue);
     store.tasks.db.execute('INSERT INTO cache_cleanup VALUES(?)', [item.hash]);
-    repo.close();
+    store.close();
     open();
     expect(file.existsSync(), isFalse);
     expect(File(source).existsSync(), isTrue);

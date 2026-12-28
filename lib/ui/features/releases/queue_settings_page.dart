@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/publishing.dart';
 import '../../../data/release_tasks.dart';
-import '../../local_repositories.dart';
+import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
 import '../../shared/option_button.dart';
 

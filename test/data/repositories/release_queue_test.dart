@@ -30,12 +30,9 @@ void main() {
   setUp(() async {
     f = LiveFixture()..open();
     file = await f.add('pine.apk', apk());
-    q = f.packages.queue;
+    q = f.local.queue;
   });
-  tearDown(() {
-    q.close();
-    f.dispose();
-  });
+  tearDown(() => f.dispose());
 
   test('渠道与状态同时匹配同一目标，摘要保留整批且与详情一致', () async {
     await enqueue([
@@ -116,9 +113,9 @@ void main() {
      INSERT INTO mock_confirmations(app,revision,created,payload) VALUES(1,1,0,'{}');
      PRAGMA user_version=4;
    """);
-    f.packages.close();
+    await f.local.close();
     f.open();
-    q = f.packages.queue;
+    q = f.local.queue;
     await q.tick();
     expect(q.tasks.db.userVersion, 10);
     expect(q.tasks.db.select('SELECT * FROM mock_confirmations'), isEmpty);
@@ -137,9 +134,9 @@ void main() {
         SELECT 2,position,hash,size FROM release_files WHERE job=1;
       PRAGMA user_version=8;
     ''');
-    f.packages.close();
+    await f.local.close();
     f.open();
-    q = f.packages.queue;
+    q = f.local.queue;
     expect(f.requests, isEmpty);
     expect(q.tasks.pending.single.id, 1);
     expect(f.store.copy(file.hash).existsSync(), isTrue);
@@ -156,9 +153,9 @@ void main() {
     await q.tick();
     expect(f.requests, isEmpty);
     q.cancel(1);
-    f.packages.close();
+    await f.local.close();
     f.open();
-    await f.packages.queue.tick();
+    await f.local.queue.tick();
     expect(f.store.tasks.job(1).phase, TaskPhase.cancelled);
     expect(f.requests, isEmpty);
   });

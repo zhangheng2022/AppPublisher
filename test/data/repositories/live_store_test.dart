@@ -17,12 +17,12 @@ import '../live_fixture.dart';
 
 void main() {
   late LiveFixture f;
-  ReleaseQueue queue() => f.packages.queue;
+  ReleaseQueue queue() => f.local.queue;
   ReleaseTask job() => queue().tasks.job(1);
   void advance() => queue().tasks.db.execute('UPDATE release_jobs SET due=0');
   setUp(() => f = LiveFixture()..open());
-  tearDown(() {
-    f.dispose();
+  tearDown(() async {
+    await f.dispose();
     expect(f.unexpected, isEmpty);
   });
   Future<void> confirm({int count = 1}) async {
@@ -193,7 +193,7 @@ void main() {
     await q.tick();
     expect(q.tasks.job(2).due - q.now, greaterThan(110000));
     expect(f.calls('app-submit'), isEmpty);
-    f.packages.close();
+    await f.local.close();
     f.open();
     advance();
     await queue().tick();
@@ -221,7 +221,7 @@ void main() {
         : null;
     await queue().tick();
     expect(job().phase, TaskPhase.unknown);
-    f.packages.close();
+    await f.local.close();
     f.open();
     await queue().tick();
     expect(job().phase, TaskPhase.unknown);
@@ -410,7 +410,7 @@ void main() {
     await prepare(Market.vivo, PublishAction.upload);
     await queue().tick();
     expect(job().phase, TaskPhase.staged);
-    f.packages.close();
+    await f.local.close();
     f.open();
     final q = queue();
     await q.tick();
@@ -450,7 +450,7 @@ void main() {
     await queue().tick();
     expect(job().phase, TaskPhase.unknown);
     queue().cancel(1);
-    f.packages.close();
+    await f.local.close();
     f.open();
     await queue().tick();
     expect(job().phase, TaskPhase.unknown);

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:app_publisher/app/local_repositories.dart';
 import 'package:app_publisher/data/packages.dart';
 import 'package:app_publisher/data/repositories/account_repository.dart';
 import 'package:app_publisher/data/repositories/package_repository.dart';
@@ -14,17 +15,22 @@ import 'fixtures.dart';
 class PublishFixture {
   final root = Directory.systemTemp.createTempSync();
   late PackageStore store;
-  late PackageRepository packages;
-  late AccountRepository accounts;
-  late PublishRepository repo;
+  late LocalRepositories local;
+  PackageRepository get packages => local.packages;
+  AccountRepository get accounts => local.accounts;
+  PublishRepository get repo => local.publishing;
   final vault = MemoryVault();
   int reads = 0;
   bool isolateReader = false;
 
+  void configureStore() {}
+
   void open() {
     store = PackageStore.open(root);
-    packages = PackageRepository(
+    configureStore();
+    local = LocalRepositories(
       store,
+      vault,
       reader: (path, ext) async {
         reads++;
         if (isolateReader) {
@@ -33,12 +39,10 @@ class PublishFixture {
         return inspectPackage(path, ext, useTools: false);
       },
     );
-    accounts = AccountRepository(store.accounts, vault);
-    repo = packages.publishing;
   }
 
-  void dispose() {
-    packages.close();
+  Future<void> dispose() async {
+    await local.close();
     root.deleteSync(recursive: true);
   }
 

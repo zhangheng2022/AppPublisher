@@ -57,6 +57,7 @@ class ReleaseQueue {
   }
 
   void close() {
+    if (_closed) return;
     _closed = true;
     _timer?.cancel();
     for (final client in _active.values) {

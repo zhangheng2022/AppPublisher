@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/services/update_service.dart';
 import '../../../data/services/windows_update.dart';
-import '../../local_repositories.dart';
+import '../../../app/local_repositories.dart';
 import '../accounts/accounts_view_model.dart';
 import '../packages/library_view_model.dart';
 import '../publish/publish_view_model.dart';
@@ -137,7 +137,7 @@ class UpdateController extends ChangeNotifier {
     final local = ref.read(localRepositories).value;
     if (local == null ||
         local.packages.state.busy ||
-        !local.packages.queue.idleForUpdate ||
+        !local.queue.idleForUpdate ||
         (ref.read(libraryProvider.exists) &&
             ref.read(libraryProvider.notifier).choosing) ||
         (ref.read(accountsProvider.exists) &&
@@ -172,7 +172,7 @@ class UpdateController extends ChangeNotifier {
             ref.read(queueProvider) == queue,
       );
       if (ready) {
-        ref.read(localRepositories).requireValue.packages.close();
+        await ref.read(localRepositories).requireValue.close();
         exit(0);
       }
       _show(UpdatePhase.waiting, '操作完成后将继续更新。');

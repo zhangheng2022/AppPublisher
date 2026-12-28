@@ -16,11 +16,11 @@ import '../review_fixture.dart';
 
 void main() {
   late ReviewFixture f;
-  ReleaseQueue queue() => f.packages.queue;
+  ReleaseQueue queue() => f.local.queue;
   ReleaseTask job() => queue().tasks.job(1);
   Review review() => job().review!;
-  void restart() {
-    f.packages.close();
+  Future<void> restart() async {
+    await f.local.close();
     f.open();
   }
 
@@ -42,8 +42,8 @@ void main() {
   }
 
   setUp(() => f = ReviewFixture()..open());
-  tearDown(() {
-    f.dispose();
+  tearDown(() async {
+    await f.dispose();
     expect(f.unexpected, isEmpty);
   });
   for (final m in Market.values.where((m) => m != Market.xiaomi)) {
@@ -53,7 +53,7 @@ void main() {
       expect(review().stage, ReviewStage.submitted);
       f.store.copy(job().files.single.hash).deleteSync();
       due();
-      restart();
+      await restart();
       await queue().tick();
       expect(review().stage, ReviewStage.listed, reason: review().error);
       expect(review().source, Evidence.store);
@@ -194,7 +194,7 @@ void main() {
     expect(review().stage, ReviewStage.releasing);
     expect(review().error, isNot(contains(key)));
     due();
-    restart();
+    await restart();
     await queue().tick();
     expect(review().canRelease, isFalse);
     expect(
@@ -449,11 +449,11 @@ void main() {
     db.execute(
       "UPDATE release_jobs SET stopped=1;DROP TABLE reviews;ALTER TABLE draft_targets DROP COLUMN origin;PRAGMA user_version=6;",
     );
-    restart();
+    await restart();
     expect(queue().tasks.db.userVersion, 10);
     expect(review().source, Evidence.manual);
     expect(review().stage, ReviewStage.unknown);
-    restart();
+    await restart();
     await queue().tick();
     expect(queue().tasks.db.select('SELECT * FROM reviews'), hasLength(1));
     expect(f.requests, isEmpty);
@@ -463,7 +463,7 @@ void main() {
     db.execute(
       'DROP TABLE reviews;ALTER TABLE draft_targets DROP COLUMN origin;PRAGMA user_version=6;CREATE INDEX reviews ON apps(name)',
     );
-    f.packages.close();
+    await f.local.close();
     expect(f.open, throwsA(isA<SqliteException>()));
     final raw = sqlite3.open('${f.root.path}/library.sqlite');
     expect(raw.userVersion, 6);

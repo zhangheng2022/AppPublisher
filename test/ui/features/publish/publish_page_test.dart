@@ -2,7 +2,7 @@ import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/accounts.dart';
 import 'package:app_publisher/data/publishing.dart';
 import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
-import 'package:app_publisher/ui/local_repositories.dart';
+import 'package:app_publisher/app/local_repositories.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,7 +67,7 @@ void draftTests() {
     one.leave();
     await checking;
     expect(one.report, isNull);
-    f.packages.close();
+    await f.local.close();
     f.open();
     expect(f.repo.read(1).notes, '待恢复的输入');
     expect(f.repo.read(2).notes, '第二款应用');
@@ -84,7 +84,7 @@ void draftTests() {
     f.store.tasks.db.execute(
       'ALTER TABLE draft_targets DROP COLUMN package_override; ALTER TABLE draft_targets DROP COLUMN action_override; PRAGMA user_version=7',
     );
-    f.packages.close();
+    await f.local.close();
     f.open();
     expect(f.store.tasks.db.userVersion, 10);
     expect(
@@ -105,7 +105,7 @@ void draftTests() {
     expect(result.first, contains('保留单独设置的发布方式'));
     expect(result.last, contains('保留独立安装包'));
     vm.dispose();
-    f.packages.close();
+    await f.local.close();
     f.open();
     vm = PublishViewModel(f.repo, 1, () {});
     addTearDown(vm.dispose);
@@ -167,11 +167,7 @@ void draftTests() {
     await tester.binding.setSurfaceSize(const Size(320, 420));
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          localRepositories.overrideWith(
-            (_) => (packages: f.packages, accounts: f.accounts),
-          ),
-        ],
+        overrides: [localRepositories.overrideWith((_) => f.local)],
         child: const AppPublisher(),
       ),
     );
@@ -225,7 +221,7 @@ void draftTests() {
     await tap('返回');
     expect(find.text('继续草稿'), findsOneWidget);
     expect(f.repo.read(1).rows, hasLength(2));
-    expect(f.packages.queue.tasks.batches(), isEmpty);
+    expect(f.local.queue.tasks.batches(), isEmpty);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -284,11 +280,7 @@ void draftTests() {
 
   testWidgets('键盘批量选包和渠道，更新说明未填写时从预检定位并获得输入焦点', (tester) async {
     final container = ProviderContainer(
-      overrides: [
-        localRepositories.overrideWith(
-          (_) => (packages: f.packages, accounts: f.accounts),
-        ),
-      ],
+      overrides: [localRepositories.overrideWith((_) => f.local)],
     );
     addTearDown(container.dispose);
     await tester.pumpWidget(
@@ -362,11 +354,7 @@ void onlineTests() {
   tearDown(() => fixture.dispose());
   testWidgets('真实发布需单独确认风险，深色窄窗显示目标与动作，返回后保留草稿', (tester) async {
     final container = ProviderContainer(
-      overrides: [
-        localRepositories.overrideWith(
-          (_) => (packages: fixture.packages, accounts: fixture.accounts),
-        ),
-      ],
+      overrides: [localRepositories.overrideWith((_) => fixture.local)],
     );
     addTearDown(container.dispose);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -417,7 +405,7 @@ void onlineTests() {
     await tap('我已了解签名未验证的风险');
     expect(tester.widget<FButton>(button).onPress, isNotNull);
     expect(fixture.calls('file'), isEmpty);
-    expect(fixture.packages.queue.tasks.batches(), isEmpty);
+    expect(fixture.local.queue.tasks.batches(), isEmpty);
     await tap('取消确认');
     await tap('返回');
     await tap('继续草稿');

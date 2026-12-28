@@ -26,7 +26,7 @@ class ReviewFixture extends LiveFixture {
       acceptPartial: true,
       acceptVersion: true,
     );
-    final q = packages.queue;
+    final q = local.queue;
     for (int i = 0; i < 5 && !q.tasks.job(1).phase.terminal; i++) {
       q.tasks.db.execute('UPDATE release_jobs SET due=0');
       await q.tick();

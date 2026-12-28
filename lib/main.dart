@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app/app.dart';
 import 'app/router.dart';
 import 'ui/features/publish/publish_view_model.dart';
-import 'ui/local_repositories.dart';
+import 'app/local_repositories.dart';
 import 'ui/features/updates/update_controller.dart';
 
 void main(List<String> args) {
@@ -58,7 +58,7 @@ class _SessionState extends ConsumerState<DesktopSession> {
     );
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(localRepositories, (_, next) {
-      next.value?.packages.queue.start();
+      next.value?.queue.start();
     }, fireImmediately: true);
   }
 

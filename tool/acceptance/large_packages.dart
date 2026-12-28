@@ -208,7 +208,7 @@ Future<void> measure(int mib, int run, {bool dual = false}) async {
     data['maxTickMs'] = lag;
     stdout.writeln('M8_METRIC ${jsonEncode(data)}');
   } finally {
-    f.dispose();
+    await f.dispose();
   }
 }
 

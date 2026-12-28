@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/accounts.dart';
 import '../../../data/repositories/account_repository.dart';
-import '../../local_repositories.dart';
+import '../../../app/local_repositories.dart';
 
 typedef AccountState = ({Accounts data, bool busy, String? error});
 final accountsProvider = AsyncNotifierProvider<AccountsViewModel, AccountState>(

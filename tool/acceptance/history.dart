@@ -41,7 +41,7 @@ void main() {
           expect(matching, count);
           expect(rows.first.id, count);
           sw.reset();
-          final page = f.packages.queue.historyPage(
+          final page = f.local.queue.historyPage(
             appId: app,
             market: Market.huawei,
             status: '提审已受理',

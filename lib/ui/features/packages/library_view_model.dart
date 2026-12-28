@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/packages.dart';
 import '../../../data/repositories/package_repository.dart';
 import '../../../data/services/package_reader.dart';
-import '../../local_repositories.dart';
+import '../../../app/local_repositories.dart';
 
 final libraryProvider = AsyncNotifierProvider<LibraryViewModel, LibraryState>(
   LibraryViewModel.new,
@@ -105,7 +105,8 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
   int? owner(Identity id) => _repo.owner(id);
   void Function() retain(String hash) => _repo.retain(hash);
   Set<String> get protected => _repo.protected;
-  bool hasDraft(int id) => _repo.publishing.has(id);
+  bool hasDraft(int id) =>
+      ref.read(localRepositories).requireValue.publishing.has(id);
   List<LocalPackage> preview(Policy policy) => _repo.preview(policy);
 
   bool _apply(void Function() action) {
