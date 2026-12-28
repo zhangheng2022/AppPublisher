@@ -15,6 +15,8 @@ Json _relation(String type, String id) => {
 };
 
 extension AppleStore on StoreClient {
+  static const _api = 'https://api.appstoreconnect.apple.com/v1';
+
   Future<Json> _apple(
     String path, {
     Fields? query,
@@ -25,7 +27,7 @@ extension AppleStore on StoreClient {
   }) async {
     require(market == Market.apple);
     return request(
-      'https://api.appstoreconnect.apple.com/v1/$path',
+      '$_api/$path',
       method: type == null
           ? 'GET'
           : id == null
@@ -48,12 +50,45 @@ extension AppleStore on StoreClient {
   }
 
   Future<List<Json>> _list(String path, [Fields? query]) async {
-    final result = await _apple(path, query: query);
-    require(
-      (result['links'] as Json?)?['next'] == null,
-      'Apple 结果未完整返回，请缩小查询范围',
-    );
-    return rows(result['data']);
+    final records = <Json>[];
+    final cursors = <String>{};
+    var params = query;
+    int? total;
+    while (true) {
+      final result = await _apple(path, query: params);
+      records.addAll(rows(result['data']));
+      final paging = (result['meta'] as Json?)?['paging'] as Json?;
+      total ??= paging?['total'] as int?;
+      final next = (result['links'] as Json?)?['next'] as String?;
+      var cursor = paging?['nextCursor'] as String?;
+      if (next != null) {
+        // Only take the cursor. Keep credentials and filters on the original endpoint.
+        final endpoint = Uri.parse('$_api/$path');
+        final uri = endpoint.resolve(next);
+        final values = uri.queryParametersAll['cursor'];
+        require(
+          uri.scheme == endpoint.scheme &&
+              uri.authority == endpoint.authority &&
+              uri.path == endpoint.path &&
+              !uri.hasFragment &&
+              values?.length == 1,
+          'Apple 分页链接异常，请稍后重试',
+        );
+        cursor = values!.single;
+      }
+      if (cursor == null) {
+        require(
+          total == null || records.length == total,
+          'Apple 返回的记录数不完整，请重新查询',
+        );
+        return records;
+      }
+      require(
+        cursor.trim().isNotEmpty && cursors.add(cursor) && cursors.length < 20,
+        'Apple 分页异常或页数过多，请稍后重试',
+      );
+      params = {...?query, 'cursor': cursor};
+    }
   }
 
   Future<Listing> appleListing(String package, {String? remote}) async {

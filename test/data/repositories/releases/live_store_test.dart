@@ -192,6 +192,87 @@ void main() {
     expect(f.requests, hasLength(2));
   });
 
+  test('Apple 翻页保留原筛选条件，后续页的审核项目仍阻止发布', () async {
+    final a = await f.account(Market.apple, personal: true);
+    f.intercept = (r) async {
+      if (r.url.path == '/v1/apps' &&
+          !r.url.queryParameters.containsKey('cursor')) {
+        return reply({
+          'data': <Json>[],
+          'meta': {
+            'paging': {'nextCursor': 'apps2', 'total': 1, 'limit': 1},
+          },
+        });
+      }
+      if (r.url.path != '/v1/reviewSubmissions') return null;
+      if (r.url.queryParameters.containsKey('cursor')) {
+        return reply({
+          'data': [
+            {'id': 'pending'},
+          ],
+        });
+      }
+      return reply({
+        'data': <Json>[],
+        'links': {'next': '?cursor=page%2B2%3D&filter[app]=999'},
+      });
+    };
+    final info = await f.live.lookup(a, pkg);
+    expect(info.version, '1.0');
+    expect(info.block, contains('待处理'));
+    expect(f.calls('apps').last.url.queryParameters, {
+      'filter[bundleId]': pkg,
+      'cursor': 'apps2',
+    });
+    final calls = f.calls('reviewSubmissions');
+    expect(calls, hasLength(2));
+    expect(calls.last.url.queryParameters, {
+      ...calls.first.url.queryParameters,
+      'cursor': 'page+2=',
+    });
+    expect(f.requests.every((r) => r.method == 'GET'), isTrue);
+  });
+
+  test('Apple 跨页返回多个应用时不使用第一页的匹配结果', () async {
+    final a = await f.account(Market.apple);
+    f.intercept = (r) async => reply({
+      ...object(f.respond(r)),
+      if (!r.url.queryParameters.containsKey('cursor'))
+        'links': {
+          'next': 'https://api.appstoreconnect.apple.com/v1/apps?cursor=next',
+        },
+    });
+    await expectLater(
+      f.live.lookup(a, pkg),
+      throwsA(
+        isA<StoreFailure>().having((e) => e.message, '原因', contains('多个应用')),
+      ),
+    );
+    expect(f.requests, hasLength(2));
+  });
+
+  test('Apple 分页链接越界、游标循环或缺页时停止查询', () async {
+    final a = await f.account(Market.apple);
+    for (final (next, count) in [
+      ('https://other.invalid/v1/apps?cursor=next', 1),
+      ('/v1/builds?cursor=next', 1),
+      ('?cursor=', 1),
+      ('?cursor=loop', 2),
+      (null, 1),
+    ]) {
+      f.requests.clear();
+      f.intercept = (r) async => reply({
+        ...object(f.respond(r)),
+        'links': {'next': next},
+        'meta': {
+          'paging': {'total': 3, 'limit': 1},
+        },
+      });
+      await expectLater(f.live.lookup(a, pkg), throwsA(isA<StoreFailure>()));
+      expect(f.requests, hasLength(count), reason: next);
+    }
+  });
+
   test('Apple 查询无结果、多条结果和回包异常均给出具体原因，不绑定', () async {
     final a = await f.account(Market.apple);
     final file = await f.add('pine.ipa', ipa());
