@@ -17,11 +17,12 @@ part 'live_queue.dart';
 part 'review_queue.dart';
 
 class ReleaseQueue {
-  ReleaseQueue(this._store, {DateTime Function()? clock})
+  ReleaseQueue(this._store, {required this._live, DateTime Function()? clock})
     : clock = clock ?? DateTime.now {
     tasks.onQueued = _notify;
   }
   final PackageStore _store;
+  final StoreAccess? _live;
   final _active = <int, StoreClient>{};
   final _verified = <(int, String)>{};
   final _working = <int>{};

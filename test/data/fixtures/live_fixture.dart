@@ -38,24 +38,23 @@ class LiveFixture extends PublishFixture {
   String obs = 'https://obs.myhuaweicloud.com/file?signature=private-url';
   String fileMd5 = '';
   Future<http.Response?> Function(http.Request)? intercept;
+  StoreAccess get live => accounts.live!;
   @override
-  void configureStore() {
-    store.live = StoreAccess(
-      store.accounts,
-      vault,
-      transport: () => MockClient((r) async {
-        requests.add(r);
-        final override = await intercept?.call(r);
-        if (override != null) return override;
-        final result = respond(r);
-        if (result == null) {
-          unexpected.add('${r.method} ${r.url.path}');
-          return http.Response('', 500);
-        }
-        return reply(result);
-      }),
-    );
-  }
+  StoreAccess createAccess() => StoreAccess(
+    store.accounts,
+    vault,
+    transport: () => MockClient((r) async {
+      requests.add(r);
+      final override = await intercept?.call(r);
+      if (override != null) return override;
+      final result = respond(r);
+      if (result == null) {
+        unexpected.add('${r.method} ${r.url.path}');
+        return http.Response('', 500);
+      }
+      return reply(result);
+    }),
+  );
 
   Iterable<http.Request> calls(String suffix) =>
       requests.where((r) => r.url.path.endsWith('/$suffix'));

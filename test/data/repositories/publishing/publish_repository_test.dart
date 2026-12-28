@@ -198,7 +198,7 @@ void main() {
         apkKind: info.apkKind,
         signature: (status: Signature.verified, signer: info.apkKind!.name),
       );
-    });
+    }, live: f.live);
     final check = await signed.check(1);
     expect(check.results.single.errors, contains('双包签名身份不一致'));
     expect(check.included, isEmpty);

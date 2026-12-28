@@ -257,7 +257,7 @@ void main() {
     }
     expect(job().phase, TaskPhase.unknown);
     expect(f.calls('review'), isEmpty);
-    final api = await f.store.live!.open(f.accounts.state.find(1)!);
+    final api = await f.live.open(f.accounts.state.find(1)!);
     addTearDown(api.close);
     api.beforeWrite = () {};
     await expectLater(
@@ -367,9 +367,28 @@ void main() {
     expect(f.calls('file'), isEmpty);
   });
 
+  test('关闭会话同时释放队列外的客户端，重开后旧连接不可复用', () async {
+    final account = await f.account(Market.huawei);
+    final access = f.accounts.live!;
+    final client = await access.open(account);
+    expect(client.closed, isFalse);
+    await f.local.close();
+    expect(client.closed, isTrue);
+    expect(client.guard, throwsA(isA<StoreFailure>()));
+    await expectLater(access.open(account), throwsA(isA<StoreFailure>()));
+    client.close();
+    f.open();
+    final reopened = f.accounts.live!;
+    expect(reopened, isNot(same(access)));
+    final next = await reopened.open(f.accounts.state.find(account.id)!);
+    expect(next.closed, isFalse);
+    next.close();
+    expect(f.requests, isEmpty);
+  });
+
   test('令牌按账号复用，拒绝后再授权；上传地址须匹配渠道', () async {
     final a = await f.account(Market.huawei);
-    final store = f.store.live!;
+    final store = f.live;
     expect(f.requests, isEmpty);
     await Future.wait([store.lookup(a, pkg), store.lookup(a, pkg)]);
     expect(f.calls('token'), hasLength(1));
@@ -602,7 +621,7 @@ void main() {
       ]) {
         f.intercept = (_) async => resp;
         await expectLater(
-          f.store.live!.lookup(account, pkg),
+          f.live.lookup(account, pkg),
           throwsA(isA<StoreFailure>()),
         );
       }

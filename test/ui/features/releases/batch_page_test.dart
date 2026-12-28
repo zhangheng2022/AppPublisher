@@ -62,7 +62,7 @@ void main() {
 
   testWidgets('限流阻止提前重试，其他目标仍可操作', (tester) async {
     var now = DateTime(2026, 12, 25);
-    final queue = ReleaseQueue(f.store, clock: () => now);
+    final queue = ReleaseQueue(f.store, live: f.live, clock: () => now);
     addTearDown(queue.close);
     f.store.tasks.db.execute("UPDATE release_jobs SET due=? WHERE id=2", [
       queue.now + 10000,

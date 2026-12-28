@@ -44,7 +44,7 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
   tearDown(() => f.dispose());
   testWidgets('限流期间仅禁用受限目标的刷新和放行，到期自动恢复', (tester) async {
     var now = DateTime(2026, 12, 25);
-    final queue = ReleaseQueue(f.store, clock: () => now);
+    final queue = ReleaseQueue(f.store, live: f.live, clock: () => now);
     addTearDown(queue.close);
     f.store.tasks.db.execute('UPDATE reviews SET limited=? WHERE job=1', [
       queue.now + 10000,

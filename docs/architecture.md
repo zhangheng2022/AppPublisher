@@ -58,7 +58,7 @@ AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包�
 [导入预览](../lib/data/repositories/accounts/account_transfer.dart) 按商店、账号类型和完整凭证匹配，不覆盖已有绑定。新增凭证先登记清理并读回，随后在同一 SQLite 事务中复核快照、写入账号和绑定、撤销清理登记。中断后只清理未被引用的凭证。v10 新增 `pending_bindings`，按本机账号、平台和完整包标识暂存。恢复时核对当前凭证及归属，写入待核验绑定并清理暂存。删除账号同步清除其暂存记录。
 
 
-- [localRepositories](../lib/app/local_repositories.dart) 统一创建安装包、账号、发布仓库和队列，共用本地库独占锁与 SQLite 连接。关闭时先停止调度，再等待导入清理临时文件，最后释放数据库和锁。[数据库迁移](../lib/data/services/database/library_migrations.dart)统一协调建表和版本升级。账号存储维护 `accounts`、`bindings` 和 `credential_cleanup`，保留原有应用、安装包和规则。
+- [localRepositories](../lib/app/local_repositories.dart) 统一创建安装包、账号、发布仓库和队列，共用本地库独占锁与 SQLite 连接。由会话创建同一个商店访问服务并注入账号仓库、发布仓库和队列。关闭时先停止调度，关闭全部商店客户端并清空令牌，再等待导入清理临时文件，最后释放数据库和锁。[数据库迁移](../lib/data/services/database/library_migrations.dart)统一协调建表和版本升级。账号存储维护 `accounts`、`bindings` 和 `credential_cleanup`，保留原有应用、安装包和规则。
 - [AccountRepository](../lib/data/repositories/accounts/account_repository.dart) 按商店、平台和完整包标识限制唯一绑定。每次写入前复核账号版本和标识归属。账号停用或替换凭证会清除匹配状态。应用宝的凭证限定一个应用 ID。
 - 账号默认不联网。开启连接后查询商店并核对目标，手填和迁移的绑定仍需验证。查询失败时保留原绑定。
 - [DeviceVault](../lib/data/services/credentials/credential_vault.dart) 在 Windows 上用当前用户的 DPAPI 分文件保护凭证，在 macOS 上通过 flutter_secure_storage 访问钥匙串。SQLite 保存随机引用和可见元数据。更新凭证先登记清理项，写入新凭证并读回核对，再在事务内切换引用并登记旧凭证清理项。

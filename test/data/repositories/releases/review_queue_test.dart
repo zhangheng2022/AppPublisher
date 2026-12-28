@@ -266,7 +266,7 @@ void main() {
   });
   test('双包仅一个版本匹配不能判为在架', () async {
     await f.submit(Market.vivo);
-    final api = await f.store.live!.open(f.accounts.state.find(1)!);
+    final api = await f.live.open(f.accounts.state.find(1)!);
     addTearDown(api.close);
     final j = job()
       ..files.add(TransferFile('test', 'second.apk', '64', '2.5', '26', 10));
@@ -291,6 +291,7 @@ void main() {
     var time = review().due - 1;
     final q = ReleaseQueue(
       f.store,
+      live: f.live,
       clock: () => DateTime.fromMillisecondsSinceEpoch(time),
     );
     await q.tick();

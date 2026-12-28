@@ -22,7 +22,7 @@ void main() {
     final f = LiveFixture()..open();
     addTearDown(f.dispose);
     final account = await f.account(Market.huawei);
-    final api = await f.store.live!.open(account);
+    final api = await f.live.open(account);
     addTearDown(api.close);
     await expectLater(
       api.request('https://offline.invalid/unmatched'),

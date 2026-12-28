@@ -24,7 +24,9 @@ extension LiveQueue on ReleaseQueue {
   Future<StoreClient> _session(ReleaseTask j) async {
     require(_identityIssue(j) == null, '账号或绑定已变化，请重新核对');
     final account = _store.accounts.snapshot({}).find(j.account)!;
-    final api = await _store.live!.open(account);
+    final access = _live;
+    if (access == null) throw const StoreFailure('当前不可连接商店');
+    final api = await access.open(account);
     if (_closed) {
       api.close();
       throw const StoreFailure('队列关闭');

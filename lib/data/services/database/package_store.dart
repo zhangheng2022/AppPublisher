@@ -10,7 +10,6 @@ import '../../models/packages.dart';
 import 'account_store.dart';
 import 'draft_store.dart';
 import 'task_store.dart';
-import '../stores/store_client.dart';
 import '../packages/package_reader.dart';
 
 part 'library_migrations.dart';
@@ -30,7 +29,6 @@ class PackageStore {
   final Database _db;
   late final accounts = AccountStore(_db, transaction);
   late final drafts = DraftStore(_db);
-  StoreAccess? live;
   late final bool upgraded;
   late final tasks = TaskStore(_db);
 
@@ -69,7 +67,6 @@ class PackageStore {
   }
 
   void close() {
-    live?.close();
     _db.close();
     _lock.closeSync();
   }

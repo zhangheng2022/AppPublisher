@@ -90,10 +90,14 @@ class StoreAccess {
   final CredentialVault vault;
   final http.Client Function() transport;
   final _tokens = <(int, int), Future<({String token, int until})>>{};
+  final _clients = <StoreClient>{};
   bool _closed = false;
   void close() {
     _closed = true;
     _tokens.clear();
+    for (final client in _clients.toList()) {
+      client.close();
+    }
   }
 
   bool valid(Account a) {
@@ -119,7 +123,9 @@ class StoreAccess {
       final f = Fields.from(object(saved['fields']));
       account.market.validate(f, account.personal);
       require(account.scope == null || account.scope == f['应用 app_id']?.trim());
-      return StoreClient._(this, account, f, transport());
+      final client = StoreClient._(this, account, f, transport());
+      _clients.add(client);
+      return client;
     } catch (_) {
       throw const StoreFailure('凭证不可用或已变更，请重新核验');
     }
@@ -161,7 +167,9 @@ class StoreClient {
   bool closed = false;
   int writes = 0;
   void close() {
+    if (closed) return;
     closed = true;
+    access._clients.remove(this);
     _http.close();
   }
 

@@ -6,8 +6,9 @@ import 'package:app_publisher/data/models/packages.dart';
 import 'package:app_publisher/data/repositories/accounts/account_repository.dart';
 import 'package:app_publisher/data/repositories/packages/package_repository.dart';
 import 'package:app_publisher/data/repositories/publishing/publish_repository.dart';
-import 'package:app_publisher/data/services/packages/package_reader.dart';
 import 'package:app_publisher/data/services/database/package_store.dart';
+import 'package:app_publisher/data/services/packages/package_reader.dart';
+import 'package:app_publisher/data/services/stores/store_client.dart';
 
 import 'account_fixtures.dart';
 import 'package_fixtures.dart';
@@ -23,14 +24,14 @@ class PublishFixture {
   int reads = 0;
   bool isolateReader = false;
 
-  void configureStore() {}
+  StoreAccess? createAccess() => null;
 
   void open() {
     store = PackageStore.open(root);
-    configureStore();
     local = LocalRepositories(
       store,
       vault,
+      live: createAccess(),
       reader: (path, ext) async {
         reads++;
         if (isolateReader) {

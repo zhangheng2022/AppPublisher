@@ -100,7 +100,8 @@ class Preflight {
 typedef _Inspection = ({LocalPackage? file, String? error});
 
 class PublishRepository {
-  PublishRepository(this._store, this._reader);
+  PublishRepository(this._store, this._reader, {required this._live});
+  final StoreAccess? _live;
   final PackageStore _store;
   final Future<PackageInfo> Function(String, String) _reader;
   Accounts get accounts => _store.accounts.snapshot({});
@@ -282,7 +283,7 @@ class PublishRepository {
     for (final r in results.where((r) => r.eligible)) {
       final t = r.target;
       try {
-        final listing = await _store.live!.lookup(
+        final listing = await _live!.lookup(
           r.account!,
           t.identifier,
           remote: t.remoteId,
@@ -359,7 +360,7 @@ class PublishRepository {
     final link = metadata.links.where((l) => l.id == row.linkId).firstOrNull;
     if (a == null || !a.usable) {
       errors.add('账号已停用或删除，请检查渠道账号');
-    } else if (!a.online || _store.live == null) {
+    } else if (!a.online || _live == null) {
       errors.add('请先开启账号连接');
     } else if (a.market != row.market || a.revision != row.accountRevision) {
       errors.add('账号已变更，请重新选择目标');
