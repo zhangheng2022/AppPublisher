@@ -51,7 +51,8 @@ class PublishViewModel extends ChangeNotifier {
   Preflight? report;
   String? error, message;
   int? lastBatch;
-  bool busy = false, unsaved = false, signature = false, versions = false;
+  bool get unsaved => repo.isUnsaved(draft);
+  bool busy = false, signature = false, versions = false;
   bool partial = false;
   bool _closed = false;
   int _visit = 0;
@@ -97,8 +98,7 @@ class PublishViewModel extends ChangeNotifier {
       final data = await f.readAsBytes();
       if (_closed || !draft.rows.contains(row)) return;
       row.extras['icon'] = base64Encode(data);
-      unsaved = true;
-      save();
+      _markEdited();
     });
   }
 
@@ -157,7 +157,7 @@ class PublishViewModel extends ChangeNotifier {
     partial = signature = versions = false;
     message = null;
     report = null;
-    unsaved = true;
+    repo.markEdited(draft);
     _pending?.cancel();
     if (typing) {
       _pending = Timer(const Duration(milliseconds: 300), save);
@@ -172,7 +172,6 @@ class PublishViewModel extends ChangeNotifier {
     if (!unsaved) return;
     try {
       repo.save(draft);
-      unsaved = false;
       error = null;
       _changed();
     } catch (e) {
@@ -181,9 +180,14 @@ class PublishViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void select(AppLink link, Account account) => edit(() {
-    draft.rows.add(DraftTarget.select(link, account, library));
-  });
+  DraftTarget? selectedTarget(Market market, Identity identity) => draft.rows
+      .where((r) => r.market == market && r.identity == identity)
+      .firstOrNull;
+
+  void select(AppLink link, Account account) {
+    if (selectedTarget(account.market, link.target.identity) != null) return;
+    edit(() => draft.rows.add(DraftTarget.select(link, account, library)));
+  }
 
   List<String> applyGroup({
     required Identity identity,
@@ -235,9 +239,7 @@ class PublishViewModel extends ChangeNotifier {
         continue;
       }
       final market = account.market;
-      final old = draft.rows
-          .where((r) => r.market == market && r.identity == identity)
-          .firstOrNull;
+      final old = selectedTarget(market, identity);
       if (old != null &&
           (old.linkId != id ||
               old.accountId != account.id ||
@@ -385,6 +387,7 @@ class PublishViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    repo.discardEdits(draft);
     _pending?.cancel();
     super.dispose();
   }

@@ -26,7 +26,13 @@ class AccountPage extends ConsumerWidget {
         if (async.hasError) ...[
           const Text('无法读取账号。请关闭其他窗口或检查文件夹权限。'),
           FButton(
-            onPress: () => ref.invalidate(localRepositories),
+            onPress: () {
+              if (ref.read(localRepositories).hasError) {
+                ref.invalidate(localRepositories);
+              } else {
+                ref.invalidate(accountsProvider);
+              }
+            },
             child: const Text('重试'),
           ),
         ] else if (async.value case final AccountState state) ...[

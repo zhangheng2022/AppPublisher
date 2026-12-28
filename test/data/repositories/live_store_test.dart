@@ -407,6 +407,25 @@ void main() {
     expect(f.calls('file'), hasLength(1));
   });
 
+  test('运行中暂存过期进入待确认，暂停期间不调度且不擅自重传', () async {
+    await prepare(Market.vivo, PublishAction.upload);
+    final q = queue();
+    await q.tick();
+    expect(job().phase, TaskPhase.staged);
+    final count = f.requests.length;
+    q.pause(1, true);
+    f.store.tasks.db.execute('UPDATE release_files SET expires=1 WHERE job=1');
+    await q.tick();
+    expect(job().phase, TaskPhase.staged);
+    q.pause(1, false);
+    await q.tick();
+    expect(job().phase, TaskPhase.expired);
+    expect(q.tasks.hasWork(q.now), isFalse);
+    await q.tick();
+    expect(f.requests, hasLength(count));
+    expect(f.packages.protected, contains(job().files.single.hash));
+  });
+
   test('vivo 暂存重启需核实，过期确认后仅重传失效文件，再确认才能提审', () async {
     await prepare(Market.vivo, PublishAction.upload);
     await queue().tick();

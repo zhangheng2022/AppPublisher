@@ -108,9 +108,14 @@ class PublishRepository {
   bool has(int id) => _store.drafts.has(id);
   PublishDraft read(int id) => _store.drafts.read(id);
 
+  bool isUnsaved(PublishDraft draft) => _store.drafts.unsaved.contains(draft);
+  void markEdited(PublishDraft draft) => _store.drafts.unsaved.add(draft);
+  void discardEdits(PublishDraft draft) => _store.drafts.unsaved.remove(draft);
+
   void save(PublishDraft draft) {
     _store.transaction(() => _store.drafts.write(draft));
     draft.revision++;
+    discardEdits(draft);
   }
 
   PublishDraft repair(
@@ -176,9 +181,7 @@ class PublishRepository {
         second: j.files.length == 2 ? hash(1) : null,
         notes: j.notes == draft.notes ? null : j.notes,
         action: j.action,
-        extras: Map<String, String>.from(
-          j.input['extras'] as Map<String, dynamic>,
-        ),
+        extras: j.extras,
       ),
     );
     _store.transaction(() {

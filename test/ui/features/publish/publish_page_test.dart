@@ -1,5 +1,6 @@
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/accounts.dart';
+import 'package:app_publisher/data/packages.dart';
 import 'package:app_publisher/data/publishing.dart';
 import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
 import 'package:app_publisher/app/local_repositories.dart';
@@ -71,6 +72,62 @@ void draftTests() {
     f.open();
     expect(f.repo.read(1).notes, '待恢复的输入');
     expect(f.repo.read(2).notes, '第二款应用');
+  });
+
+  test('保存失败的选包跨页仍受保护，重试后只保留当前引用', () async {
+    final old = f.repo.library.packages.single;
+    final newer = await f.add('next.apk', apk(version: '2.6', code: 26));
+    final vm = PublishViewModel(f.repo, 1, () {});
+    addTearDown(vm.dispose);
+    await vm.prepare();
+    final link = vm.accounts.links.first;
+    vm.select(link, vm.accounts.find(link.accountId)!);
+    final row = vm.draft.rows.single;
+    vm.edit(() => row.first = newer.hash);
+    f.store.tasks.db.execute(
+      "CREATE TRIGGER failure BEFORE UPDATE ON drafts BEGIN SELECT RAISE(ABORT,'disk full'); END",
+    );
+    vm.edit(() => row.first = old.hash);
+    vm.leave();
+    await Future<void>.delayed(Duration.zero);
+    expect(vm.unsaved, isTrue);
+    expect(f.repo.read(1).rows.single.first, newer.hash);
+    expect(f.packages.preview((mode: CleanupMode.versions, limit: 1)), isEmpty);
+    f.packages.clean({old.hash, newer.hash});
+    expect(f.store.copy(old.hash).existsSync(), isTrue);
+    expect(f.store.copy(newer.hash).existsSync(), isTrue);
+    f.store.tasks.db.execute('DROP TRIGGER failure');
+    vm.save();
+    expect(f.packages.protected, {old.hash});
+    vm.clear();
+    expect(f.packages.protected, isEmpty);
+  });
+
+  test('重新绑定后单选不会重复写入同一渠道和标识或覆盖原有文案', () async {
+    final vm = PublishViewModel(f.repo, 1, () {});
+    addTearDown(vm.dispose);
+    await vm.prepare();
+    final old = vm.accounts.links.first;
+    final account = vm.accounts.find(old.accountId)!;
+    vm.select(old, account);
+    vm.edit(() => vm.draft.rows.single.notes = '独立说明');
+    f.store.accounts.bind(
+      account,
+      old.target,
+      old.remote,
+      true,
+      replace: old.id,
+    );
+    vm.refresh();
+    final next = vm.accounts.forAccount(account.id).single;
+    expect(next.id, isNot(old.id));
+    vm.select(next, account);
+    expect(vm.draft.rows.single.linkId, old.id);
+    expect(vm.unsaved, isFalse);
+    expect(f.repo.read(1).rows.single.notes, '独立说明');
+    vm.remove(vm.draft.rows.single);
+    vm.select(next, account);
+    expect(f.repo.read(1).rows.single.linkId, next.id);
   });
 
   test('旧库升级保护已有选择，按字段恢复跟随，跨重启不混用双包', () async {

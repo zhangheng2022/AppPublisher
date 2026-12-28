@@ -316,13 +316,11 @@ class _EditorState extends State<_Editor> {
                           if (vm.accounts.find(link.accountId)
                               case final Account a
                               when a.market == market &&
-                                  !selected.any(
-                                    (r) =>
-                                        r.market == market &&
-                                        r.identifier ==
-                                            link.target.identity.identifier &&
-                                        r.linkId == link.id,
-                                  ))
+                                  vm.selectedTarget(
+                                        market,
+                                        link.target.identity,
+                                      ) ==
+                                      null)
                             FItem(
                               prefix: Icon(
                                 a.online && link.matched

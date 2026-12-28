@@ -22,17 +22,24 @@ class DraftStore {
       revision INTEGER NOT NULL, created INTEGER NOT NULL, payload TEXT NOT NULL, live INTEGER NOT NULL DEFAULT 0, UNIQUE(app,live,revision));
   ''');
 
+  // Keep both the last committed selection and uncommitted replacements.
+  final unsaved = <PublishDraft>{};
+
   Set<String> get protected => {
+    for (final draft in unsaved)
+      for (final row in draft.rows) ...row.hashes.nonNulls,
     for (final r in _db.select(
       'SELECT first_hash,second_hash FROM draft_targets',
     ))
       ...r.values.whereType<String>(),
   };
 
-  bool has(int id) => _db.select(
-    "SELECT 1 FROM drafts d WHERE app=? AND live=? AND (notes<>'' OR EXISTS(SELECT 1 FROM draft_targets t WHERE t.app=d.app AND t.live=d.live))",
-    [id, 1],
-  ).isNotEmpty;
+  bool has(int id) =>
+      unsaved.any((d) => d.appId == id) ||
+      _db.select(
+        "SELECT 1 FROM drafts d WHERE app=? AND live=? AND (notes<>'' OR EXISTS(SELECT 1 FROM draft_targets t WHERE t.app=d.app AND t.live=d.live))",
+        [id, 1],
+      ).isNotEmpty;
 
   PublishDraft read(int id) {
     final d = _db.select('SELECT * FROM drafts WHERE app=? AND live=?', [

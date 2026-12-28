@@ -65,6 +65,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('账号读取失败只重试账号，不销毁已打开的本地会话', (t) async {
+    var opens = 0;
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositories.overrideWith((_) {
+            opens++;
+            return local;
+          }),
+        ],
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    final db = store.tasks.db;
+    db.execute('ALTER TABLE credential_cleanup RENAME TO unavailable');
+    await tap(t, '渠道账号');
+    expect(find.text('重试'), findsOneWidget);
+    db.execute('ALTER TABLE unavailable RENAME TO credential_cleanup');
+    await tap(t, '重试');
+    expect(find.text('重试'), findsNothing);
+    expect(opens, 1);
+  });
+
   testWidgets('备份预览手动选定多个匹配项，确认后才写入', (tester) async {
     final plan = await tester.runAsync(() async {
       final source = PackageStore.open(Directory('${root.path}/source'));

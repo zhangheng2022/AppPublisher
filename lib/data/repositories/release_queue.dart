@@ -409,8 +409,15 @@ class ReleaseQueue {
       var count = running.length;
       final work = <Future<void>>[];
       for (final j in jobs) {
-        if (count >= limit) break;
         if (_working.contains(j.id)) continue;
+        if (j.phase == TaskPhase.staged &&
+            !j.held &&
+            !j.stopped &&
+            j.files.any((f) => f.expired(now))) {
+          _move(j, TaskPhase.expired, '文件回执过期，需确认后重传');
+          continue;
+        }
+        if (count >= limit) continue;
         final poll =
             (j.phase == TaskPhase.unknown ||
                 j.phase == TaskPhase.processing && !j.held) &&
