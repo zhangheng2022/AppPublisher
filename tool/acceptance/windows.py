@@ -19,7 +19,7 @@ RELEASE = BUILD / "windows/x64/runner/Release"
 VERSION = next(line.split()[1] for line in Path("pubspec.yaml").read_text(encoding="utf8").splitlines()
                if line.startswith("version:"))
 NAME = f"AppPublisher-{VERSION}-Windows-x64.zip"
-SCHEMA = 9
+SCHEMA = 10
 MARKER = b"synthetic-only-m9"
 EXE = "app_publisher.exe"
 
@@ -69,6 +69,7 @@ def fixture(root, version):
     folder = root / f"v{version}/AppPublisher/packages"
     shutil.copytree(root / "seed", folder)
     with closing(sqlite3.connect(folder / "library.sqlite")) as db:
+        db.execute("DROP TABLE IF EXISTS pending_bindings")
         if version < 8:
             db.executescript("""
                 ALTER TABLE draft_targets DROP COLUMN package_override;

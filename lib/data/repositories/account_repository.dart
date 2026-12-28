@@ -1,11 +1,17 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+
 import '../accounts.dart';
+import '../packages.dart';
+import '../services/account_backup.dart';
 import '../services/account_store.dart';
 import '../services/credential_vault.dart';
 
 import '../services/stores/store_client.dart';
+
+part 'account_transfer.dart';
 
 class AccountRepository {
   AccountRepository(this.store, this.vault, {this.live});
@@ -28,21 +34,7 @@ class AccountRepository {
     final accounts = state;
     for (final entry in store.credentials.entries) {
       try {
-        final data = await vault.read(entry.value);
-        final account = accounts.find(entry.key)!;
-        final saved = jsonDecode(data!) as Map<String, dynamic>;
-        if (saved['reference'] != entry.value ||
-            saved['market'] != account.market.name) {
-          throw const AccountError('凭证与账号不匹配');
-        }
-        final fields = Map<String, String>.from(
-          saved['fields'] as Map<String, dynamic>,
-        );
-        account.market.validate(fields, account.personal);
-        if (account.scope != null &&
-            fields['应用 app_id']?.trim() != account.scope) {
-          throw const AccountError('凭证与应用不匹配');
-        }
+        await _readFields(accounts.find(entry.key)!, entry.value);
         _unavailable.remove(entry.key);
       } catch (_) {
         _unavailable.add(entry.key);
@@ -50,9 +42,46 @@ class AccountRepository {
     }
   }
 
+  Future<Map<String, String>> _readFields(Account account, String key) async {
+    final saved = jsonDecode((await vault.read(key))!) as Map<String, dynamic>;
+    if (saved['reference'] != key || saved['market'] != account.market.name) {
+      throw const AccountError('凭证与账号不匹配');
+    }
+    final fields = Map<String, String>.from(saved['fields'] as Map);
+    account.market.validate(fields, account.personal);
+    if (account.scope != null && fields['应用 app_id']?.trim() != account.scope) {
+      throw const AccountError('凭证与应用不匹配');
+    }
+    return fields;
+  }
+
+  final _writing = <String>{};
+  Future<String> _stage(Market market, Map<String, String> fields) async {
+    final random = Random.secure();
+    final key =
+        'ap_${List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+    store.schedule(key);
+    _writing.add(key);
+    try {
+      final data = jsonEncode({
+        'reference': key,
+        'market': market.name,
+        'fields': fields,
+      });
+      await vault.write(key, data);
+      if (await vault.read(key) != data) throw const AccountError('无法读回凭证');
+      return key;
+    } catch (_) {
+      _writing.remove(key);
+      await retryCleanup();
+      throw const AccountError('系统凭证保存失败，原配置未更改，请检查系统权限');
+    }
+  }
+
   Future<void> retryCleanup() async {
     for (final key in store.cleanup) {
-      if (!RegExp(r'^ap_[0-9a-f]{32}$').hasMatch(key) ||
+      if (_writing.contains(key) ||
+          !RegExp(r'^ap_[0-9a-f]{32}$').hasMatch(key) ||
           store.credentials.containsValue(key)) {
         continue;
       }
@@ -84,12 +113,7 @@ class AccountRepository {
     bool personal = false,
     Map<String, String>? fields,
   }) async {
-    alias = alias.trim();
-    if (alias.isEmpty ||
-        alias.length > 60 ||
-        alias.contains(RegExp(r'[\x00-\x1f]'))) {
-      throw const AccountError('请输入 1 至 60 个字符的账号别名');
-    }
+    alias = checkedAlias(alias);
     if (personal && market != Market.apple) throw const AccountError('账号类型不匹配');
     if (old != null) {
       _latest(old);
@@ -110,40 +134,28 @@ class AccountRepository {
           throw const AccountError('应用 ID 已变化，请另建应用宝账号配置');
         }
       }
-      final random = Random.secure();
-      key =
-          'ap_${List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
-      // Until the database commits the reference, a crash leaves an orphan
-      // which is safe to remove on the next launch.
-      store.schedule(key);
-      try {
-        final data = jsonEncode({
-          'reference': key,
-          'market': market.name,
-          'fields': fields,
-        });
-        await vault.write(key, data);
-        if (await vault.read(key) != data) throw const AccountError('无法读回凭证');
-      } catch (_) {
+      key = await _stage(market, fields);
+    }
+    try {
+      if (old != null) _latest(old);
+      final id = store.transaction(
+        () => store.saveInTransaction(
+          old: old,
+          market: market,
+          alias: alias,
+          personal: personal,
+          scope: scope,
+          key: key,
+        ),
+      );
+      if (key != null) _unavailable.remove(id);
+      return id;
+    } finally {
+      if (key != null) {
+        _writing.remove(key);
         await retryCleanup();
-        throw const AccountError('系统凭证保存失败，原配置未更改，请检查系统权限');
       }
     }
-    if (old != null) _latest(old);
-    final id = store.save(
-      old: old,
-      market: market,
-      alias: alias,
-
-      personal: personal,
-      scope: scope,
-      key: key,
-    );
-    if (key != null) {
-      _unavailable.remove(id);
-      await retryCleanup();
-    }
-    return id;
   }
 
   void toggle(Account account) {
@@ -185,15 +197,7 @@ class AccountRepository {
         app.identifier != target.identity.identifier) {
       throw const AccountError('平台、应用归属或包标识冲突');
     }
-    if (app.name.trim().isEmpty ||
-        app.name.length > 160 ||
-        app.remoteId.length > 512 ||
-        account.market.needsId && app.remoteId.trim().isEmpty) {
-      throw const AccountError('请填写商店应用名称和必要的应用 ID');
-    }
-    if (account.scope != null && account.scope != app.remoteId) {
-      throw const AccountError('应用宝凭证与目标应用 ID 不一致');
-    }
+    validateRemote(account.market, account.scope, app);
   }
 
   void confirm(

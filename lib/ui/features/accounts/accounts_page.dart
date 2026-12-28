@@ -55,76 +55,107 @@ class AccountPage extends ConsumerWidget {
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
   @override
-  Widget build(BuildContext context) =>
-      AccountPage('渠道账号', back: false, (state, vm) {
-        final theme = context.theme;
-        final data = state.data;
-        return [
-          Text(
-            '添加账号后，到应用详情绑定渠道。真实连接需在账号详情中开启。',
-            style: theme.typography.body.sm.copyWith(
-              color: theme.colors.mutedForeground,
+  Widget build(BuildContext context) => AccountPage('渠道账号', back: false, (
+    state,
+    vm,
+  ) {
+    final theme = context.theme;
+    final data = state.data;
+    return [
+      Text(
+        '添加账号后，到应用详情绑定渠道。真实连接需在账号详情中开启。',
+        style: theme.typography.body.sm.copyWith(
+          color: theme.colors.mutedForeground,
+        ),
+      ),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          FButton(
+            variant: .outline,
+            size: .sm,
+            mainAxisSize: .min,
+            prefix: const Icon(FLucideIcons.folderOpen),
+            onPress: state.busy ? null : () => context.push('/accounts/import'),
+            child: const Text('导入备份'),
+          ),
+          FButton(
+            variant: .outline,
+            size: .sm,
+            mainAxisSize: .min,
+            prefix: const Icon(FLucideIcons.download),
+            onPress: state.busy || !data.accounts.any((a) => !a.deleting)
+                ? null
+                : () => context.push('/accounts/export'),
+            child: const Text('导出备份'),
+          ),
+        ],
+      ),
+      if (data.waiting.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text('待恢复绑定 · ${data.waiting.length} 条，确认归属后可在「渠道绑定」中处理。'),
+        ),
+      const SizedBox(height: 16),
+      for (final market in Market.values) ...[
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: theme.colors.border)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    market.label,
+                    style: theme.typography.display.lg.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                FButton(
+                  variant: .outline,
+                  mainAxisSize: .min,
+                  size: .sm,
+                  prefix: const Icon(FLucideIcons.plus),
+                  onPress: () => context.push('/accounts/new/${market.name}'),
+                  child: const Text('添加账号'),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-          for (final market in Market.values) ...[
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: theme.colors.border)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        market.label,
-                        style: theme.typography.display.lg.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    FButton(
-                      variant: .outline,
-                      mainAxisSize: .min,
-                      size: .sm,
-                      prefix: const Icon(FLucideIcons.plus),
-                      onPress: () =>
-                          context.push('/accounts/new/${market.name}'),
-                      child: const Text('添加账号'),
-                    ),
-                  ],
-                ),
-              ),
+        ),
+        for (final a in data.accounts.where((a) => a.market == market))
+          FItem(
+            title: Text(a.display, maxLines: 4),
+            subtitle: Text(
+              '${a.status} · ${data.forAccount(a.id).length} 个绑定',
+              maxLines: 3,
             ),
-            for (final a in data.accounts.where((a) => a.market == market))
-              FItem(
-                title: Text(a.display, maxLines: 4),
-                subtitle: Text(
-                  '${a.status} · ${data.forAccount(a.id).length} 个绑定',
-                  maxLines: 3,
-                ),
-                prefix: Icon(
-                  a.usable ? FLucideIcons.user : FLucideIcons.circleAlert,
-                ),
-                suffix: const Icon(FLucideIcons.chevronRight),
-                onPress: () => context.push('/accounts/${a.id}'),
-              ),
-          ],
-          if (data.accounts.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FButton(
-                variant: .outline,
-                mainAxisSize: .min,
-                onPress: state.busy ? null : vm.refresh,
-                child: const Text('检查本地凭证'),
-              ),
+            prefix: Icon(
+              a.usable ? FLucideIcons.user : FLucideIcons.circleAlert,
             ),
-          ],
-        ];
-      });
+            suffix: const Icon(FLucideIcons.chevronRight),
+            onPress: () => context.push('/accounts/${a.id}'),
+          ),
+      ],
+      if (data.accounts.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FButton(
+            variant: .outline,
+            mainAxisSize: .min,
+            onPress: state.busy ? null : vm.refresh,
+            child: const Text('检查本地凭证'),
+          ),
+        ),
+      ],
+    ];
+  });
 }
 
 class AccountDetailsPage extends ConsumerStatefulWidget {

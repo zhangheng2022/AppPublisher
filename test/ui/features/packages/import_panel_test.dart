@@ -37,6 +37,11 @@ void main() {
       market: Market.huawei,
       fields: credentials(Market.huawei),
     );
+    store.accounts.deferBinding(
+      1,
+      (platform: 'Android', identifier: 'cn.example.pine'),
+      (identifier: 'cn.example.pine', remoteId: '123', name: 'Pine'),
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -78,6 +83,7 @@ void main() {
     await tap('确认归属');
     expect(find.text('检测到签名，尚未验证'), findsOneWidget);
     await tap('确认归属');
+    await tap('稍后处理');
     await tap('用此包准备发布');
     expect(find.textContaining('已选 · $filename'), findsOneWidget);
     await tap('绑定渠道');
@@ -90,6 +96,11 @@ void main() {
     expect(find.text('Android  ·  cn.example.pine'), findsOneWidget);
 
     await tap('渠道绑定');
+    await tap('恢复绑定');
+    expect(accounts.state.waiting, isEmpty);
+    expect(accounts.state.links.single.matched, isFalse);
+    await tap('解绑');
+    await tap('确认解除绑定');
     await tap('华为 · 公司 A · #1（本地）');
     await tester.enterText(find.byType(EditableText).first, 'Pine');
     await tester.enterText(find.byType(EditableText).last, '123');

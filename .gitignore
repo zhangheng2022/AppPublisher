@@ -24,6 +24,7 @@ build/
 credentials/
 credentials.json
 *service-account*.json
+*.apbackup
 *.p8
 *.p12
 *.pfx

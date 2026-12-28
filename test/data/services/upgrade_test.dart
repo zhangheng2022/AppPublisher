@@ -9,6 +9,32 @@ import '../fixtures.dart';
 import '../publish_fixture.dart';
 
 void main() {
+  test('v9 新增暂存表并保留已有草稿和批次', () {
+    final f = PublishFixture()..open();
+    addTearDown(f.dispose);
+    final db = f.store.tasks.db;
+    db.execute("""
+      DROP TABLE pending_bindings;
+      INSERT INTO accounts(market,alias,demo,personal,credential) VALUES('honor','local',0,0,'reference');
+      INSERT INTO apps VALUES(1,'app',0);
+      INSERT INTO drafts VALUES(1,3,'keep',1);
+      INSERT INTO mock_confirmations VALUES(1,1,3,0,'{"environment":"live","targets":[]}',1);
+      INSERT INTO release_batches VALUES(1,0);
+      PRAGMA user_version=9;
+    """);
+    f.packages.close();
+    f.open();
+    final updated = f.store.tasks.db;
+    expect(updated.userVersion, 10);
+    expect(updated.select('SELECT * FROM pending_bindings'), isEmpty);
+    expect(updated.select('SELECT * FROM drafts').single['notes'], 'keep');
+    expect(updated.select('SELECT * FROM release_batches'), hasLength(1));
+    expect(
+      updated.select('SELECT * FROM accounts').single['credential'],
+      'reference',
+    );
+  });
+
   test('升级仅清理模拟记录和独用副本，保留共用、历史真实、未引用包及原件', () async {
     final f = PublishFixture()..open();
     addTearDown(f.dispose);
@@ -32,7 +58,7 @@ void main() {
     f.packages.close();
     f.open();
     final upgraded = f.store.tasks.db;
-    expect(upgraded.userVersion, 9);
+    expect(upgraded.userVersion, 10);
     for (final table in [
       'release_jobs',
       'release_files',

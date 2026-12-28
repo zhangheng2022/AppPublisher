@@ -172,6 +172,7 @@ class _PackagePageState extends ConsumerState<PackagePage> {
   final name = TextEditingController();
   void Function()? release;
   int? selected;
+  bool prompt = false;
 
   @override
   void initState() {
@@ -255,6 +256,36 @@ class _PackagePageState extends ConsumerState<PackagePage> {
         if (state.message case final String message) Text(message),
         const SizedBox(height: 16),
         if (appId != null) ...[
+          if (prompt) ...[
+            const Text('备份中有此应用的待恢复绑定，请核对后恢复。'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FButton(
+                  mainAxisSize: .min,
+                  onPress: () => context.pushReplacement(
+                    '/apps/$appId/channels',
+                    extra: item.hash,
+                  ),
+                  child: const Text('查看待恢复绑定'),
+                ),
+                FButton(
+                  mainAxisSize: .min,
+                  variant: .outline,
+                  onPress: () {
+                    if (widget.assign && context.canPop()) {
+                      context.pop();
+                    } else {
+                      setState(() => prompt = false);
+                    }
+                  },
+                  child: const Text('稍后处理'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -314,13 +345,25 @@ class _PackagePageState extends ConsumerState<PackagePage> {
               mainAxisSize: .min,
               onPress: state.busy
                   ? null
-                  : () {
+                  : () async {
                       final saved = vm.confirm(
                         item.hash,
                         appId: owner ?? selected,
                         name: name.text,
                       );
-                      if (saved && widget.assign && context.canPop()) {
+                      if (!saved) return;
+                      final hasPending = await ref
+                          .read(accountsProvider.future)
+                          .then<bool>(
+                            (s) => s.data.waiting.any(
+                              (p) => p.identity == info.identity,
+                            ),
+                            onError: (Object _) => false,
+                          );
+                      if (!context.mounted) return;
+                      if (hasPending) {
+                        setState(() => prompt = true);
+                      } else if (widget.assign && context.canPop()) {
                         context.pop();
                       }
                     },

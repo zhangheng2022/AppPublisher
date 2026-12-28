@@ -74,7 +74,7 @@ void main() {
     f.open();
     q = f.packages.queue;
     await q.tick();
-    expect(q.tasks.db.userVersion, 9);
+    expect(q.tasks.db.userVersion, 10);
     expect(q.tasks.db.select('SELECT * FROM mock_confirmations'), isEmpty);
     expect(q.tasks.batches(), isEmpty);
     expect(f.requests, isEmpty);

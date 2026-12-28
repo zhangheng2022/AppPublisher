@@ -51,6 +51,28 @@ class AccountError implements Exception {
   String toString() => message;
 }
 
+String checkedAlias(String value) {
+  final alias = value.trim();
+  if (alias.isEmpty ||
+      alias.length > 60 ||
+      alias.contains(RegExp(r'[\x00-\x1f]'))) {
+    throw const AccountError('请输入 1 至 60 个字符的账号别名');
+  }
+  return alias;
+}
+
+void validateRemote(Market market, String? scope, StoreApp app) {
+  if (app.name.trim().isEmpty ||
+      app.name.length > 160 ||
+      app.remoteId.length > 512 ||
+      market.needsId && app.remoteId.trim().isEmpty) {
+    throw const AccountError('请填写商店应用名称和必要的应用 ID');
+  }
+  if (scope != null && scope != app.remoteId) {
+    throw const AccountError('应用宝凭证与目标应用 ID 不一致');
+  }
+}
+
 class Account {
   const Account({
     required this.id,
@@ -109,11 +131,24 @@ class AppLink {
   String get status => matched ? '真实匹配已确认' : '待核验';
 }
 
+typedef PendingBinding = ({
+  int accountId,
+  Identity identity,
+  StoreApp remote,
+  bool changed,
+});
+
 class Accounts {
-  const Accounts(this.accounts, this.links, {this.pending = 0});
+  const Accounts(
+    this.accounts,
+    this.links, {
+    this.pending = 0,
+    this.waiting = const [],
+  });
   final List<Account> accounts;
   final List<AppLink> links;
   final int pending;
+  final List<PendingBinding> waiting;
   Account? find(int id) => accounts.where((a) => a.id == id).firstOrNull;
   List<AppLink> forAccount(int id) =>
       links.where((b) => b.accountId == id).toList();

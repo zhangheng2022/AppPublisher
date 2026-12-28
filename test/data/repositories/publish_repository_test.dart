@@ -60,7 +60,7 @@ void main() {
     f.open();
     expect(f.repo.read(1).rows, isEmpty);
     expect(f.store.copy(apkFile.hash).existsSync(), isFalse);
-    expect(f.store.tasks.db.userVersion, 9);
+    expect(f.store.tasks.db.userVersion, 10);
   });
 
   test('七渠道仅确认四个，跳过小米，阻断停用和验签失败，保留其余草稿', () async {

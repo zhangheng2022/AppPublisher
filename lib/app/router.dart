@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../data/accounts.dart';
 import '../ui/features/accounts/account_form.dart';
+import '../ui/features/accounts/backup_page.dart';
 import '../ui/features/accounts/accounts_page.dart';
 import '../ui/features/accounts/bindings_page.dart';
 import '../ui/features/accounts/remove_account_page.dart';
@@ -73,6 +74,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               channel: Market.values
                   .asNameMap()[state.pathParameters['market']],
             ),
+          ),
+          GoRoute(
+            path: '/accounts/import',
+            builder: (_, _) => const BackupPage(exporting: false),
+          ),
+          GoRoute(
+            path: '/accounts/export',
+            builder: (_, _) => const BackupPage(exporting: true),
           ),
           GoRoute(
             path: '/accounts/:id',

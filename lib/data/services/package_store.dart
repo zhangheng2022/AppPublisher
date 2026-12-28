@@ -42,7 +42,7 @@ class PackageStore {
       db = sqlite3.open(p.join(root.path, 'library.sqlite'));
       // A short-lived SQLite reader can otherwise interrupt a queue commit.
       db.execute('PRAGMA busy_timeout=250');
-      if (db.userVersion > 9) {
+      if (db.userVersion > 10) {
         throw const ImportFailure('请使用新版 AppPublisher 打开此数据库');
       }
       db.execute('''
@@ -60,7 +60,8 @@ class PackageStore {
       final store = PackageStore._(root, lock, db);
       final database = db;
       final upgrading = database.userVersion < 7;
-      store.upgraded = database.userVersion < 9;
+      final removeSimulation = database.userVersion < 9;
+      store.upgraded = database.userVersion < 10;
       if (upgrading) database.execute('PRAGMA foreign_keys=OFF');
       store.accounts.transaction(() {
         // Rebuild parents without rewriting references in the v5 task ledger.
@@ -115,7 +116,7 @@ class PackageStore {
         database.execute(
           'CREATE TABLE IF NOT EXISTS cache_cleanup(hash TEXT PRIMARY KEY)',
         );
-        if (store.upgraded) store._removeSimulation();
+        if (removeSimulation) store._removeSimulation();
         if (upgrading) store.tasks.migrateReviews();
         if (store.upgraded &&
             database.select('PRAGMA foreign_key_check').isNotEmpty) {
@@ -129,7 +130,7 @@ class PackageStore {
             );
           }
         }
-        database.userVersion = 9;
+        database.userVersion = 10;
       });
       database.execute("PRAGMA foreign_keys=ON");
       store._recover();
@@ -313,12 +314,7 @@ class PackageStore {
     );
   }
 
-  int? owner(Identity id) =>
-      _db.select(
-            'SELECT app FROM identities WHERE platform=? AND identifier=?',
-            [id.platform, id.identifier],
-          ).firstOrNull?['app']
-          as int?;
+  int? owner(Identity id) => accounts.owner(id);
 
   void register(
     String hash,

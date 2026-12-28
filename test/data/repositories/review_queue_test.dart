@@ -450,7 +450,7 @@ void main() {
       "UPDATE release_jobs SET stopped=1;DROP TABLE reviews;ALTER TABLE draft_targets DROP COLUMN origin;PRAGMA user_version=6;",
     );
     restart();
-    expect(queue().tasks.db.userVersion, 9);
+    expect(queue().tasks.db.userVersion, 10);
     expect(review().source, Evidence.manual);
     expect(review().stage, ReviewStage.unknown);
     restart();

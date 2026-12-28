@@ -75,6 +75,31 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
       fields: fields,
     );
   });
+  static const _type = XTypeGroup(
+    label: 'AppPublisher 账号备份',
+    extensions: ['apbackup'],
+  );
+  Future<XFile?> selectBackup() =>
+      _track(() => openFile(acceptedTypeGroups: [_type]));
+
+  Future<String?> exportBackup(String password) => _track(() async {
+    final location = await getSaveLocation(
+      suggestedName:
+          'AppPublisher-${DateTime.now().millisecondsSinceEpoch}.apbackup',
+      acceptedTypeGroups: [_type],
+    );
+    if (location == null) return null;
+    final path = location.path;
+    await _repo.exportBackup(path, password);
+    return path;
+  });
+  Future<AccountImport> previewBackup(String path, String password) =>
+      _track(() => _repo.previewBackup(path, password));
+  Future<bool> importBackup(AccountImport plan) =>
+      _change(() => _repo.importBackup(plan));
+  Future<bool> restore(PendingBinding p, AppTarget target, Account a) =>
+      _change(() => _repo.restoreBinding(p, target, a));
+
   Future<bool> refresh() => _change(_repo.initialize);
   Future<bool> connect(Account a) => _change(() => _repo.connect(a, !a.online));
   Future<bool> toggle(Account a) => _change(() => _repo.toggle(a));

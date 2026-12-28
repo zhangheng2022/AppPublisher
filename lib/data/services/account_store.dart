@@ -1,6 +1,7 @@
 import 'package:sqlite3/sqlite3.dart';
 
 import '../accounts.dart';
+import '../packages.dart';
 
 class AccountStore {
   AccountStore(this._db);
@@ -24,6 +25,12 @@ class AccountStore {
           FOREIGN KEY(account,market,demo) REFERENCES accounts(id,market,demo),
           FOREIGN KEY(platform,identifier) REFERENCES identities(platform,identifier),
           UNIQUE(market,demo,platform,identifier)
+        );
+        CREATE TABLE IF NOT EXISTS pending_bindings(
+          account INTEGER NOT NULL REFERENCES accounts ON DELETE CASCADE,
+          platform TEXT NOT NULL, identifier TEXT NOT NULL, remote TEXT NOT NULL,
+          title TEXT NOT NULL, credential TEXT NOT NULL,
+          PRIMARY KEY(account,platform,identifier)
         );
         CREATE TABLE IF NOT EXISTS credential_cleanup(key TEXT PRIMARY KEY);
       ''');
@@ -81,6 +88,26 @@ class AccountStore {
           row['matched'] == 1,
         ),
     ],
+    waiting: [
+      for (final row in _db.select(
+        '''SELECT p.*, p.credential <> a.credential AS changed
+        FROM pending_bindings p JOIN accounts a ON a.id=p.account
+        WHERE a.demo=0 AND a.deleting=0''',
+      ))
+        (
+          accountId: row['account'] as int,
+          identity: (
+            platform: row['platform'] as String,
+            identifier: row['identifier'] as String,
+          ),
+          remote: (
+            identifier: row['identifier'] as String,
+            remoteId: row['remote'] as String,
+            name: row['title'] as String,
+          ),
+          changed: row['changed'] == 1,
+        ),
+    ],
     pending: cleanup.length,
   );
 
@@ -105,19 +132,20 @@ class AccountStore {
     _forget(key);
   });
 
-  int save({
+  int saveInTransaction({
     required Account? old,
     required Market market,
     required String alias,
     required bool personal,
     required String? scope,
     required String? key,
-  }) => transaction(() {
+    bool enabled = true,
+  }) {
     if (key != null) _forget(key);
     if (old == null) {
       _db.execute(
-        'INSERT INTO accounts(market,alias,demo,personal,scope,credential) VALUES(?,?,?,?,?,?)',
-        [market.name, alias, 0, personal ? 1 : 0, scope, key],
+        'INSERT INTO accounts(market,alias,demo,personal,scope,credential,enabled) VALUES(?,?,?,?,?,?,?)',
+        [market.name, alias, 0, personal ? 1 : 0, scope, key, enabled ? 1 : 0],
       );
       return _db.lastInsertRowId;
     }
@@ -130,7 +158,7 @@ class AccountStore {
       [alias, key, old.id],
     );
     return old.id;
-  });
+  }
 
   void enable(int id, bool enabled) => transaction(() {
     _db.execute(
@@ -148,6 +176,26 @@ class AccountStore {
     if (_db.updatedRows != 1) throw const AccountError('账号已变化');
     _db.execute('UPDATE bindings SET matched=0 WHERE account=?', [a.id]);
   });
+
+  int? owner(Identity id) =>
+      _db.select(
+            'SELECT app FROM identities WHERE platform=? AND identifier=?',
+            [id.platform, id.identifier],
+          ).firstOrNull?['app']
+          as int?;
+
+  void deferBinding(int account, Identity id, StoreApp remote) {
+    _db.execute(
+      '''INSERT INTO pending_bindings(account,platform,identifier,remote,title,credential)
+      SELECT id,?,?,?,?,credential FROM accounts WHERE id=? AND demo=0 AND deleting=0''',
+      [id.platform, id.identifier, remote.remoteId, remote.name, account],
+    );
+  }
+
+  void forgetBinding(int account, Identity id) => _db.execute(
+    'DELETE FROM pending_bindings WHERE account=? AND platform=? AND identifier=?',
+    [account, id.platform, id.identifier],
+  );
 
   bool owns(AppTarget target) => _db.select(
     'SELECT 1 FROM identities WHERE app=? AND platform=? AND identifier=?',
@@ -180,9 +228,11 @@ class AccountStore {
         matched ? 1 : 0,
       ],
     );
+    forgetBinding(account.id, target.identity);
   }
 
   void retire(Account account) {
+    _db.execute('DELETE FROM pending_bindings WHERE account=?', [account.id]);
     schedule(credentials[account.id]!);
     _db.execute(
       'UPDATE accounts SET deleting=1,enabled=0,revision=revision+1 WHERE id=?',

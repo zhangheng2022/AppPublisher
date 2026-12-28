@@ -47,6 +47,11 @@ AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包�
 
 ## M3 渠道账号与应用绑定
 
+[账号备份](../lib/data/services/account_backup.dart) 使用 `APBK`、版本字节 1、16 字节随机盐和 12 字节随机 nonce 组成 33 字节认证头，后接 AES-256-GCM 加密的 UTF-8 JSON 与 16 字节标签。Argon2id v1.3 固定 64 MiB、3 次、4 通道。文件上限 16 MiB。凭证和绑定只在认证通过后解析。
+
+[导入预览](../lib/data/repositories/account_transfer.dart) 按商店、账号类型和完整凭证匹配，不覆盖已有绑定。新增凭证先登记清理并读回，随后在同一 SQLite 事务中复核快照、写入账号和绑定、撤销清理登记。中断后只清理未被引用的凭证。v10 新增 `pending_bindings`，按本机账号、平台和完整包标识暂存。恢复时核对当前凭证及归属，写入待核验绑定并清理暂存。删除账号同步清除其暂存记录。
+
+
 - [localRepositories](../lib/ui/local_repositories.dart) 让两个仓库共用本地库的独占锁与 SQLite 连接。[AccountStore](../lib/data/services/account_store.dart) 在事务中将库升级至版本 3，新增 `accounts`、`bindings` 和 `credential_cleanup`，保留原有应用、安装包和规则。
 - [AccountRepository](../lib/data/repositories/account_repository.dart) 按商店、平台和完整包标识限制唯一绑定。每次写入前复核账号版本和标识归属。账号停用或替换凭证会清除匹配状态。应用宝的凭证限定一个应用 ID。
 - 账号默认不联网。开启连接后查询商店并核对目标，手填和迁移的绑定仍需验证。查询失败时保留原绑定。
@@ -72,7 +77,7 @@ AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包�
 
 ## M6 真实渠道与恢复
 
-- [PackageStore](../lib/data/services/package_store.dart) 独占打开本地库。v9 在任务调度前清除旧模拟账号、绑定、草稿、确认及关联任务和审核记录。沿用既有表名 `mock_confirmations`，真实确认和关联批次必须保留。加载任务时复核环境与应用 ID。
+- [PackageStore](../lib/data/services/package_store.dart) 独占打开本地库。仅从 v9 以前的库升级时在任务调度前清除旧模拟账号、绑定、草稿、确认及关联任务和审核记录。沿用既有表名 `mock_confirmations`，真实确认和关联批次必须保留。加载任务时复核环境与应用 ID。
 - 按摘要汇总草稿、历史快照及全部任务引用，只清理有模拟引用且无真实引用的缓存副本。待清理摘要与数据库迁移同事务提交，校验失败回滚。提交后才删文件，遇到占用则下次启动复核后重试，重新导入会撤销清理。升级当次跳过普通自动清理。回退须恢复整库，见 [README](../README.md)。
 - [StoreAccess](../lib/data/services/stores/store_client.dart) 只为主动开启连接的账号从凭证库读取配置。同一账号和修订号共用内存令牌。只读查询返回的匹配证据限当前会话使用，手填信息不能直接转成真实授权。禁用或改绑会阻止后续写入。
 - [真实预检](../lib/data/repositories/publish_repository.dart) 固定商店版本与资料指纹、账号修订号、文件摘要、动作和风险选择。确认时重查，入队时按商店、完整标识或远端 ID 查重。仅上传后追加提审须在同一事务写入独立确认和新动作。

@@ -51,6 +51,9 @@ class _RemoveState extends ConsumerState<RemoveAccountPage> {
       final a = state.data.find(widget.id);
       if (a == null || a.deleting) return [const Text('关联已处理')];
       final links = state.data.forAccount(a.id);
+      final waiting = state.data.waiting
+          .where((p) => p.accountId == a.id)
+          .length;
       final targets = state.data.accounts.where(a.accepts);
       final busy = checking || state.busy;
       Widget choose(List<AppLink> rows, {bool all = false}) => Wrap(
@@ -88,6 +91,7 @@ class _RemoveState extends ConsumerState<RemoveAccountPage> {
         ),
         const SizedBox(height: 8),
         const Text('仅删除本机账号和凭证。安装包和历史记录会保留，商店应用归属不变。'),
+        if (waiting > 0) Text('同时删除 $waiting 条待恢复绑定，这些记录不会迁移。'),
         const SizedBox(height: 20),
         if (review case final List<Migration> plans) ...[
           Text(

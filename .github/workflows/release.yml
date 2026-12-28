@@ -123,7 +123,7 @@ jobs:
           $env:RELEASE_NOTES
 
           首次安装请使用 AppPublisher-Setup.exe。默认每天启动时检查一次，可在应用更新中关闭。自签名证书默认不受 Windows 信任。Beta 试用时请勿开启商店连接。
-          升级前退出应用，备份整个 %LOCALAPPDATA%\AppPublisher\packages 目录。旧库首次迁移到 v9 将清除旧模拟记录及其独用缓存。
+          升级前退出应用，备份整个 %LOCALAPPDATA%\AppPublisher\packages 目录。本版升级至 v10，仅从 v9 之前的版本升级时清除旧模拟记录及其独用缓存。
 
           Setup SHA-256 ``$env:INSTALLER``
 

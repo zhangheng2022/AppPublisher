@@ -44,6 +44,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
       );
       final active = options.where((a) => a.id == account).firstOrNull;
       final links = data.links.where((link) => link.target == target);
+      final pending = data.waiting.where((p) => p.identity == selected);
       return [
         Text(library!.apps[appId]!, style: context.theme.typography.display.xl),
         const SizedBox(height: 12),
@@ -61,6 +62,50 @@ class _BindingsState extends ConsumerState<BindingsPage> {
             }),
           ),
         const SizedBox(height: 18),
+        if (pending.isNotEmpty) ...[
+          Text(
+            '待恢复绑定 · ${pending.length}',
+            style: context.theme.typography.display.lg,
+          ),
+          for (final p in pending)
+            Builder(
+              builder: (context) {
+                final a = data.find(p.accountId)!;
+                final current = data.current(target, a.market);
+                final conflict =
+                    current != null &&
+                    (current.accountId != a.id ||
+                        current.remote.remoteId != p.remote.remoteId);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${a.market.label} · ${a.display}\n${p.remote.name} · ${p.remote.remoteId}',
+                      ),
+                      if (!a.usable)
+                        Text(a.status)
+                      else if (conflict)
+                        const Text('已有其他绑定，已保留本机配置。')
+                      else ...[
+                        if (p.changed) const Text('凭证已更换，请核对账号与商店应用后再恢复。'),
+                        FButton(
+                          variant: .outline,
+                          mainAxisSize: .min,
+                          size: .sm,
+                          onPress: state.busy
+                              ? null
+                              : () => vm.restore(p, target, a),
+                          child: Text(p.changed ? '已核对，恢复绑定' : '恢复绑定'),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
         Text(
           '当前绑定 · ${links.length}',
           style: context.theme.typography.display.lg,

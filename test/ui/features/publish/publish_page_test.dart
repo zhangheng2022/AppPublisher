@@ -86,7 +86,7 @@ void draftTests() {
     );
     f.packages.close();
     f.open();
-    expect(f.store.tasks.db.userVersion, 9);
+    expect(f.store.tasks.db.userVersion, 10);
     expect(
       f.repo.read(1).rows.every((r) => r.packageOverride && r.actionOverride),
       isTrue,
