@@ -38,6 +38,8 @@ class PackageStore {
     try {
       lock.lockSync(FileLock.exclusive);
       db = sqlite3.open(p.join(root.path, 'library.sqlite'));
+      // A short-lived SQLite reader can otherwise interrupt a queue commit.
+      db.execute('PRAGMA busy_timeout=250');
       if (db.userVersion > 8) {
         throw const ImportFailure('请使用新版 AppPublisher 打开此数据库');
       }

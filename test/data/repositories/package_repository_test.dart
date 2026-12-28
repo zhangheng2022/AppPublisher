@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:app_publisher/data/packages.dart';
 import 'package:app_publisher/data/repositories/package_repository.dart';
@@ -58,6 +60,20 @@ void main() {
     }
     return library().find(hash)!;
   }
+
+  test('短暂的只读事务不应中断队列写入', () async {
+    final ready = ReceivePort();
+    addTearDown(ready.close);
+    final path = '${root.path}/library.sqlite';
+    await Isolate.spawn(_holdReader, (path, ready.sendPort));
+    final events = StreamIterator<dynamic>(ready);
+    expect(await events.moveNext(), isTrue);
+    expect(events.current, 'locked');
+    store.tasks.db.execute('UPDATE queue_settings SET parallel=2');
+    expect(await events.moveNext(), isTrue);
+    expect(events.current, 'released');
+    expect(store.tasks.settings.parallel, 2);
+  });
 
   test('拒绝未来版本时不创建旧表或写入默认值，并释放文件锁', () {
     final dir = Directory('${temp.path}/future')..createSync();
@@ -254,6 +270,19 @@ void main() {
     repo.clean({item.hash});
     expect(file.existsSync(), isFalse);
   });
+}
+
+void _holdReader((String, SendPort) args) {
+  final db = sqlite3.open(args.$1, mode: OpenMode.readOnly);
+  try {
+    db.execute('BEGIN');
+    db.select('SELECT * FROM queue_settings');
+    args.$2.send('locked');
+    sleep(const Duration(milliseconds: 60));
+  } finally {
+    db.close();
+    args.$2.send('released');
+  }
 }
 
 class _BusyFile implements File {
