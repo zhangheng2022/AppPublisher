@@ -240,6 +240,11 @@ def main():
                     "flutter_secure_storage_windows_plugin.dll"}
         # Exclude build metadata (native_assets.json references the developer machine).
         files = set(required)
+        # The JNI plugin only emits its bundled library on supported builds.
+        if (RELEASE / "dartjni.dll").is_file():
+            files.add("dartjni.dll")
+        unexpected = {p.name for p in RELEASE.glob("*.dll")} - files
+        assert not unexpected, f"Review unexpected runtime libraries: {unexpected}"
         for path in (RELEASE / "data/flutter_assets").rglob("*"):
             if not path.is_file():
                 continue
