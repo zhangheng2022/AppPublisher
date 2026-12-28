@@ -7,7 +7,7 @@ on:
     branches: [main]
   workflow_call:
     inputs:
-      candidate:
+      version:
         type: string
         required: true
 
@@ -21,8 +21,27 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
+      - name: Set the requested Beta version for this build
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:VERSION -cnotmatch '\A(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}-beta\.[1-9][0-9]*\+[1-9][0-9]{0,4}\z') {
+            throw 'Use a version such as 0.1.0-beta.2+2'
+          }
+          $name, $number = $env:VERSION.Split('+')
+          if (($name.Split('-')[0].Split('.') + $number) | Where-Object { [int]$_ -gt 65535 }) {
+            throw 'Windows version fields must fit in 16 bits'
+          }
+          $tag = "v$name"
+          $refs = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag" | ConvertFrom-Json
+          if ($refs.ref -contains "refs/tags/$tag") { throw "Tag already exists: $tag" }
+          $spec = Get-Content pubspec.yaml -Raw
+          if ([regex]::Matches($spec, '(?m)^version:').Count -ne 1) { throw 'Missing or duplicate version' }
+          ($spec -replace '(?m)^version:.*', "version: $env:VERSION") | Set-Content pubspec.yaml -NoNewline
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: 3.50.4
@@ -35,3 +54,14 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart run tool/check.dart
       - run: flutter build windows --release --no-pub
+      - name: Test Windows startup, upgrades and recovery in isolation
+        if: inputs.version != ''
+        run: python -X utf8 tool/acceptance/windows.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.version != ''
+        with:
+          name: unsigned-windows-x64
+          path: build/m9-candidate/AppPublisher-${{ inputs.version }}-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0

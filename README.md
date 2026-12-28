@@ -2,7 +2,7 @@
 
 AppPublisher 是面向 Windows 和 macOS 的 Flutter 桌面项目，帮助开发者为同一应用准备多商店版本更新。
 
-[下载 Windows x64 Beta](https://github.com/zhangheng2022/AppPublisher/releases/tag/v0.1.0-beta.1) · [查看已知限制与 SHA-256](docs/m9-results.md)
+[下载 Windows x64 Beta](https://github.com/zhangheng2022/AppPublisher/releases) · [首版验收记录](docs/m9-results.md)
 
 此预发布版仅供离线试用。`app_publisher.exe` 使用 AppPublisher 自签名证书，Windows 可能提示未知发布者。请使用独立测试用户，核对 ZIP 摘要后完整解压，保留同目录的 DLL 和 `data` 文件夹，使用模拟账号。无需将证书加入系统信任库。
 
@@ -80,7 +80,7 @@ Windows 副本位于 `%LOCALAPPDATA%\AppPublisher\packages`，macOS 位于沙箱
 
 ## Windows 严格验收
 
-当前 `0.1.0-beta.1+1` 仅开放公开 Beta。参见 [M9 复验及回退步骤](docs/m9-acceptance.md)、[验收结果](docs/m9-results.md)和[第二台实体电脑验收单](docs/m9-windows-checklist.md)。正式交付前，同一 ZIP 必须通过开发机及第二台实体机验收，未测项目不算通过。
+目前仅开放公开 Beta。参见 [M9 复验及回退步骤](docs/m9-acceptance.md)、[首版验收结果](docs/m9-results.md)和[第二台实体电脑验收单](docs/m9-windows-checklist.md)。正式交付前，同一 ZIP 必须通过开发机及第二台实体机验收，未测项目不算通过。
 
 ## 本地开发
 
@@ -106,7 +106,15 @@ dart run tool/check.dart
 
 推送到 `main` 或向其提交、更新 PR 时，[Windows CI](.github/workflows/ci.yml) 使用锁定依赖运行上述检查并构建 Windows Release。提交和标签都不会自动发布。
 
-维护者发布已验收的 Beta 时，先确认 `main` 检查通过，将轻量标签指向候选源码，在同一提交创建预发布草稿，仅附原始 ZIP 与同名 `.sha256`。用 `gh api repos/{owner}/{repo}/releases --jq '.[] | select(.draft) | [.id,.tag_name]'` 查询草稿编号。在 Actions → [Publish Windows Beta](.github/workflows/release.yml) → Run workflow 中选择 `main` 和版本，输入草稿编号。工作流重新检查候选源码并校验附件，保留原包，发布后需复核公开下载。新版本须先更新工作流中已核验的版本、提交、文件名、大小和摘要。
+### 手动发布 Windows Beta
+
+1. 确认 `main` 的 Windows CI 已通过。打开 [Publish Windows Beta](https://github.com/zhangheng2022/AppPublisher/actions/workflows/release.yml)，点击 **Run workflow**，选择 `main`。
+2. 填写新版本，例如 `0.1.0-beta.2+2`。工作流只在构建目录中更新版本，标签取 `+` 前的部分并加 `v`。仅增加构建号无法复用已有标签。
+3. 默认执行发布。勾选 `dry_run` 可演练到签名打包为止，不创建标签或 Release。公开仓库的运行附件可被有读取权限的用户下载，保留一天。请仅使用 `signed-windows-x64` 中的签名包。
+
+工作流自动检查、构建、启动测试、签名、生成 ZIP 和 SHA-256。发布任务校验附件后将草稿公开为 Pre-release，不设为 Latest。若留下草稿，先检查任务记录并处理草稿，再重新触发。工作流不会覆盖已有版本。
+
+签名密钥仅在 `windows-signing` 环境的签名步骤使用。该环境只允许 `main`，使用 `WINDOWS_PFX_BASE64` 与 `WINDOWS_PFX_PASSWORD` 两项加密密钥。换证时同步更新[签名脚本](tool/release/sign_windows.ps1)中的证书 SHA-256 指纹，并先演练。保护好 `main` 的写入权限，合并前检查所有工作流和签名脚本改动。
 
 ## 支持范围
 

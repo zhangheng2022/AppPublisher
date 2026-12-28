@@ -1,6 +1,6 @@
 # M9 Windows x64 内测验收
 
-**正式验收尚未完成。** 仅允许将[记录中的自签名版本 ZIP](m9-results.md) 作为 `v0.1.0-beta.1` 公开预发布，供离线试用。验收工具包保持内部使用。真实渠道仍未联调。
+**正式验收尚未完成。** [本轮记录](m9-results.md)对应 `v0.1.0-beta.1` 的自签名 ZIP。后续 Beta 通过[手动发布工作流](../README.md#手动发布-windows-beta)生成，按各自发布页的摘要核对。验收工具包保持内部使用。真实渠道仍未联调。
 
 ## 版本变化与升级
 
@@ -24,7 +24,7 @@ flutter build windows --release --no-pub --target lib/main.dart
 python tool/acceptance/windows.py --sdk
 ```
 
-上述构建不带 Windows 签名。发布时在本机对候选目录内的 `app_publisher.exe` 做 Authenticode 签名，再运行最后一条命令打包复验。私钥及密码文件不得进入仓库、CI 或发布包。已签名 ZIP 的摘要以[验收记录](m9-results.md)为准。
+上述本地构建不带 Windows 签名。首版在本地完成 Authenticode 签名。后续手动发布先用合成数据运行 `windows.py`，再由独立签名任务对 `app_publisher.exe` 签名，重新打包并验证签名与文件摘要。私钥及密码不可写入源码、日志或发布包。工作流通过不代表正式验收通过。
 
 大文件脚本沿用 M8 指标名。三轮 1 GiB 合成样本在临时目录执行，流式请求仅发送给内存替身。APK 签名脚本只生成无代码合成 APK 的临时测试签名，不处理用户的签名材料。真实样本由获授权人员在隔离环境单独导入，严禁放进仓库、自动化测试、日志和交付物。
 
