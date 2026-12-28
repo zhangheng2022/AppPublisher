@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../data/accounts.dart';
+import '../data/models/accounts.dart';
 import '../ui/features/accounts/account_form.dart';
 import '../ui/features/accounts/backup_page.dart';
 import '../ui/features/accounts/accounts_page.dart';

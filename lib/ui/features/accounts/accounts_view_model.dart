@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/accounts.dart';
-import '../../../data/repositories/account_repository.dart';
+import '../../../data/models/accounts.dart';
+import '../../../data/repositories/accounts/account_repository.dart';
 import '../../../app/local_repositories.dart';
 
 typedef AccountState = ({Accounts data, bool busy, String? error});

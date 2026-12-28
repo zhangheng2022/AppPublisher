@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_publisher/app/local_repositories.dart';
-import 'package:app_publisher/data/services/package_reader.dart';
-import 'package:app_publisher/data/services/package_store.dart';
+import 'package:app_publisher/data/services/packages/package_reader.dart';
+import 'package:app_publisher/data/services/database/package_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../data/account_fixtures.dart';
-import '../data/fixtures.dart';
+import '../data/fixtures/account_fixtures.dart';
+import '../data/fixtures/package_fixtures.dart';
 
 void main() {
   late Directory root;

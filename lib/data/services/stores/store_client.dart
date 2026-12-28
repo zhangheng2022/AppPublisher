@@ -9,12 +9,12 @@ import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart' as jwt;
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart' as pc;
 
-import '../../accounts.dart';
-import '../../publishing.dart';
-import '../../release_tasks.dart';
-import '../../review.dart';
-import '../account_store.dart';
-import '../credential_vault.dart';
+import '../../models/accounts.dart';
+import '../../models/publishing.dart';
+import '../../models/release_tasks.dart';
+import '../../models/review.dart';
+import '../database/account_store.dart';
+import '../credentials/credential_vault.dart';
 
 part 'apple.dart';
 part 'android.dart';

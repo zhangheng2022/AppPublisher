@@ -1,17 +1,17 @@
-import 'package:app_publisher/data/repositories/release_queue.dart';
+import 'package:app_publisher/data/repositories/releases/release_queue.dart';
 import 'package:app_publisher/app/app.dart';
-import 'package:app_publisher/data/accounts.dart';
+import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/app/local_repositories.dart';
-import 'package:app_publisher/data/publishing.dart';
-import 'package:app_publisher/data/review.dart';
+import 'package:app_publisher/data/models/publishing.dart';
+import 'package:app_publisher/data/models/review.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
-import '../../../data/fixtures.dart';
-import '../../../data/review_fixture.dart';
+import '../../../data/fixtures/package_fixtures.dart';
+import '../../../data/fixtures/review_fixture.dart';
 
 void main() {
   late ReviewFixture f;

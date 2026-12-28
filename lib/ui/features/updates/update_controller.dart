@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/services/update_service.dart';
-import '../../../data/services/windows_update.dart';
+import '../../../data/services/updates/update_service.dart';
+import '../../../data/services/updates/windows_update.dart';
 import '../../../app/local_repositories.dart';
 import '../accounts/accounts_view_model.dart';
 import '../packages/library_view_model.dart';

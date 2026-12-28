@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../data/accounts.dart';
+import '../../../data/models/accounts.dart';
 import '../../../app/local_repositories.dart';
 import '../../shared/option_button.dart';
 import 'release_date.dart';

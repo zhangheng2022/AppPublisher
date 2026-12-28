@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/app/router.dart';
-import 'package:app_publisher/data/accounts.dart';
-import 'package:app_publisher/data/services/update_service.dart';
+import 'package:app_publisher/data/models/accounts.dart';
+import 'package:app_publisher/data/services/updates/update_service.dart';
 import 'package:app_publisher/ui/features/updates/update_controller.dart';
 import 'package:app_publisher/app/local_repositories.dart';
 import 'package:app_publisher/ui/publisher_shell.dart';
@@ -13,8 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 
-import '../data/fixtures.dart';
-import '../data/live_fixture.dart';
+import '../data/fixtures/package_fixtures.dart';
+import '../data/fixtures/live_fixture.dart';
 
 void main() {
   late LiveFixture f;

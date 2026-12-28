@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import '../../accounts.dart';
-import '../../publishing.dart';
+import '../../models/accounts.dart';
+import '../../models/publishing.dart';
 import 'store_client.dart';
 
 void checkExtra(Market market, Fields fields) {

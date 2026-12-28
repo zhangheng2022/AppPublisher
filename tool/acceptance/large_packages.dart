@@ -2,15 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:app_publisher/data/accounts.dart';
-import 'package:app_publisher/data/release_tasks.dart';
+import 'package:app_publisher/data/models/accounts.dart';
+import 'package:app_publisher/data/models/release_tasks.dart';
 import 'package:app_publisher/data/services/stores/store_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import '../../test/data/fixtures.dart';
-import '../../test/data/live_fixture.dart';
+import '../../test/data/fixtures/package_fixtures.dart';
+import '../../test/data/fixtures/live_fixture.dart';
 
 // Keep fixture generation outside the measured Dart process.
 Future<File> generate(Directory root, int mib, String abi) async {

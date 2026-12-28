@@ -2,14 +2,14 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/packages.dart';
-import '../data/repositories/account_repository.dart';
-import '../data/repositories/package_repository.dart';
-import '../data/repositories/publish_repository.dart';
-import '../data/repositories/release_queue.dart';
-import '../data/services/credential_vault.dart';
-import '../data/services/package_reader.dart';
-import '../data/services/package_store.dart';
+import '../data/models/packages.dart';
+import '../data/repositories/accounts/account_repository.dart';
+import '../data/repositories/packages/package_repository.dart';
+import '../data/repositories/publishing/publish_repository.dart';
+import '../data/repositories/releases/release_queue.dart';
+import '../data/services/credentials/credential_vault.dart';
+import '../data/services/packages/package_reader.dart';
+import '../data/services/database/package_store.dart';
 import '../data/services/stores/store_client.dart';
 
 class LocalRepositories {

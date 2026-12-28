@@ -9,8 +9,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'data/fixtures.dart';
-import 'data/publish_fixture.dart';
+import 'data/fixtures/package_fixtures.dart';
+import 'data/fixtures/publish_fixture.dart';
 
 void main() {
   testWidgets('切换导航后退出仍检查全部草稿，保存失败返回编辑器，重试后可退出', (t) async {

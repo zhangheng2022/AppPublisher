@@ -2,8 +2,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../../data/accounts.dart';
-import '../../../data/repositories/account_repository.dart';
+import '../../../data/models/accounts.dart';
+import '../../../data/repositories/accounts/account_repository.dart';
 import '../../shared/option_button.dart';
 import 'accounts_page.dart';
 import 'accounts_view_model.dart';

@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../data/packages.dart';
+import '../../../data/models/packages.dart';
 import '../../../app/local_repositories.dart';
 import '../../shared/file_size.dart';
 import 'library_view_model.dart';

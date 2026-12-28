@@ -23,7 +23,7 @@
 
 [编辑器](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/lib/ui/features/publish/publish_page.dart#L107)注册退出监听，销毁时移除。[侧栏和顶部导航](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/lib/ui/publisher_shell.dart#L107)直接调用 `go`。[视图模型](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/lib/ui/features/publish/publish_view_model.dart#L102)在离开时重试保存，失败后仍会在内存中保留输入。[自动更新](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/lib/ui/features/updates/update_controller.dart#L158)会遍历 `openDrafts`，普通退出缺少同等范围的检查。
 
-在临时 Widget 测试中复用了 [LiveFixture](../test/data/live_fixture.dart) 与[现有失败注入方式](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/test/ui/features/publish/publish_page_test.dart#L38)。直接路由切换和点击侧栏两次实验结果一致。
+在临时 Widget 测试中复用了 [LiveFixture](../test/data/fixtures/live_fixture.dart) 与[现有失败注入方式](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/test/ui/features/publish/publish_page_test.dart#L38)。直接路由切换和点击侧栏两次实验结果一致。
 
 1. 在独立临时库导入合成 APK，覆盖 `localRepositories`，进入 `/publish/1`。在该库的 `drafts` 表上注册更新前抛出 `disk full` 的 SQLite 触发器，通过 `vm.edit` 修改文案。
 2. 确认 `vm.unsaved == true`，请求 `tester.binding.handleRequestAppExit()`，得到 `cancel`。
@@ -85,7 +85,7 @@ flowchart TD
 | [queue_pages](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/lib/ui/features/releases/queue_pages.dart#L21) 与 review_panel | 1,153 | 列表、设置、批次、单目标确认、审核放行。列表不应解释商店操作意图。 |
 | [publish_page](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/lib/ui/features/publish/publish_page.dart#L20) 与 batch_panel | 1,127 | 编辑器退出、批量编辑、单目标选项。保留焦点恢复和逐字段覆盖语义。 |
 | [release_queue](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/lib/data/repositories/release_queue.dart#L16) 与 live_queue、review_queue | 1,012 | 调度、发送、结果核对、审核。拆分必须共享账号互斥、关闭、暂停和更新状态。 |
-| [account_repository](../lib/data/repositories/account_repository.dart) 与 account_transfer | 566 | 凭证写入、失败清理、绑定迁移。现有事务与回滚测试较完整，暂不优先拆分。 |
+| [account_repository](../lib/data/repositories/accounts/account_repository.dart) 与 account_transfer | 566 | 凭证写入、失败清理、绑定迁移。现有事务与回滚测试较完整，暂不优先拆分。 |
 
 `part` 共享同一库的私有成员。增加分文件不会自动形成独立接口。应按独立变更与测试需求决定拆分，不设固定行数阈值。
 
@@ -228,7 +228,7 @@ B 还要改变现行 `ui/features`、仓库与服务的目录约定。若共享�
 
 运行 [history.dart](../tool/acceptance/history.dart)，每组预热一次后取五次中位数。结果包含读取和匹配计数，样本只有一个应用，不能据此推断多应用选择性或实际掉帧。另有独立的调度开销，[pending](https://github.com/zhangheng2022/AppPublisher/blob/11ce642d2837551dc1f78909b57d102afbfc2832/lib/data/services/task_store.dart#L360)逐任务加载文件，正常调度首轮读取后又取一次。先用待处理任务夹具测查询次数，再决定是否复用批量读取。
 
-建议先为首页与历史页增加只读摘要查询，按批次筛选、排序和分页，避免按任务行分页截断多目标批次。详情仍以 ID 读取完整记录，保留 [21 批翻页测试](../test/ui/features/releases/history_test.dart)。验收时增加一批包含多个渠道、同状态不同渠道、筛选后回到第一页、首页待处理优先四种样本。新旧查询在相同条件下返回相同 ID 顺序、汇总和页数。
+建议先为首页与历史页增加只读摘要查询，按批次筛选、排序和分页，避免按任务行分页截断多目标批次。详情仍以 ID 读取完整记录，保留 [21 批翻页测试](../test/ui/features/releases/queue_list_test.dart)。验收时增加一批包含多个渠道、同状态不同渠道、筛选后回到第一页、首页待处理优先四种样本。新旧查询在相同条件下返回相同 ID 顺序、汇总和页数。
 
 ## 五、按文件迁移、验收和回退
 

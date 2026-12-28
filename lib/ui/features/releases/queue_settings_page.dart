@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../data/publishing.dart';
-import '../../../data/release_tasks.dart';
+import '../../../data/models/publishing.dart';
+import '../../../data/models/release_tasks.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
 import '../../shared/option_button.dart';

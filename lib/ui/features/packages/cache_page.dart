@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
-import '../../../data/packages.dart';
+import '../../../data/models/packages.dart';
 import '../../publisher_shell.dart';
 
 import 'library_view_model.dart';

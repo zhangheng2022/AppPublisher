@@ -46,7 +46,7 @@ try {
   if ((Get-Item $exe).VersionInfo.ProductVersion -cne $version) { throw 'Wrong app version' }
   $probe = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--verify-update' -WindowStyle Hidden -PassThru
   if (!$probe.WaitForExit(30000) -or $probe.ExitCode -ne 42) { throw 'Startup probe failed' }
-  $source = Get-Content lib/data/services/windows_update.dart -Raw
+  $source = Get-Content lib/data/services/updates/windows_update.dart -Raw
   if (!$source.Contains($production)) { throw 'App and signing certificate pins differ' }
   # The stand-in for the old version exits for the real installer. Substitute
   # only the test certificate and final interactive launch in this isolated copy.

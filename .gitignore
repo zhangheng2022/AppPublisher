@@ -21,7 +21,9 @@ build/
 # Store credentials and signing files
 .env
 .env.*
-credentials/
+**/credentials/*
+!/lib/data/services/credentials/*.dart
+!/test/data/services/credentials/*.dart
 credentials.json
 *service-account*.json
 *.apbackup

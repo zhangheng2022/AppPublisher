@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:app_publisher/app/app.dart';
-import 'package:app_publisher/data/accounts.dart';
-import 'package:app_publisher/data/repositories/account_repository.dart';
-import 'package:app_publisher/data/services/package_store.dart';
+import 'package:app_publisher/data/models/accounts.dart';
+import 'package:app_publisher/data/repositories/accounts/account_repository.dart';
+import 'package:app_publisher/data/services/database/package_store.dart';
 import 'package:app_publisher/app/local_repositories.dart';
 import 'package:app_publisher/ui/features/accounts/accounts_view_model.dart';
 import 'package:file_selector/file_selector.dart';
@@ -13,7 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
-import '../../../data/account_fixtures.dart';
+import '../../../data/fixtures/account_fixtures.dart';
 
 class _BackupViewModel extends AccountsViewModel {
   _BackupViewModel(this.plan);

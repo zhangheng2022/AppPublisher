@@ -1,20 +1,20 @@
 import 'dart:io';
 
 import 'package:app_publisher/app/app.dart';
-import 'package:app_publisher/data/accounts.dart';
-import 'package:app_publisher/data/packages.dart';
-import 'package:app_publisher/data/services/package_reader.dart';
-import 'package:app_publisher/data/services/package_store.dart';
+import 'package:app_publisher/data/models/accounts.dart';
+import 'package:app_publisher/data/models/packages.dart';
+import 'package:app_publisher/data/services/packages/package_reader.dart';
+import 'package:app_publisher/data/services/database/package_store.dart';
 import 'package:app_publisher/app/local_repositories.dart';
 
-import '../../../data/account_fixtures.dart';
+import '../../../data/fixtures/account_fixtures.dart';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../data/fixtures.dart';
+import '../../../data/fixtures/package_fixtures.dart';
 
 void main() {
   testWidgets('工作台拖放、确认归属、绑定渠道、窄窗清理和重启恢复', (tester) async {

@@ -1,7 +1,7 @@
 import 'package:app_publisher/app/app.dart';
-import 'package:app_publisher/data/accounts.dart';
-import 'package:app_publisher/data/packages.dart';
-import 'package:app_publisher/data/publishing.dart';
+import 'package:app_publisher/data/models/accounts.dart';
+import 'package:app_publisher/data/models/packages.dart';
+import 'package:app_publisher/data/models/publishing.dart';
 import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
 import 'package:app_publisher/app/local_repositories.dart';
 import 'package:flutter/services.dart';
@@ -11,9 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-import '../../../data/account_fixtures.dart';
-import '../../../data/fixtures.dart';
-import '../../../data/live_fixture.dart';
+import '../../../data/fixtures/account_fixtures.dart';
+import '../../../data/fixtures/package_fixtures.dart';
+import '../../../data/fixtures/live_fixture.dart';
 
 void main() {
   group('真实发布', onlineTests);

@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../../data/repositories/publish_repository.dart';
-import '../../../data/publishing.dart';
+import '../../../data/repositories/publishing/publish_repository.dart';
+import '../../../data/models/publishing.dart';
 import 'publish_view_model.dart';
 
 class PreflightPanel extends StatelessWidget {

@@ -4,9 +4,9 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/packages.dart';
-import '../../../data/repositories/package_repository.dart';
-import '../../../data/services/package_reader.dart';
+import '../../../data/models/packages.dart';
+import '../../../data/repositories/packages/package_repository.dart';
+import '../../../data/services/packages/package_reader.dart';
 import '../../../app/local_repositories.dart';
 
 final libraryProvider = AsyncNotifierProvider<LibraryViewModel, LibraryState>(

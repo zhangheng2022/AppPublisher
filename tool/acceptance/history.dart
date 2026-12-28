@@ -1,11 +1,11 @@
 import 'dart:io';
 
-import 'package:app_publisher/data/accounts.dart';
+import 'package:app_publisher/data/models/accounts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../test/data/fixtures.dart';
-import '../../test/data/history_fixture.dart';
-import '../../test/data/live_fixture.dart';
+import '../../test/data/fixtures/package_fixtures.dart';
+import '../../test/data/fixtures/history_fixture.dart';
+import '../../test/data/fixtures/live_fixture.dart';
 
 void main() {
   test('历史读取及按应用筛选，100 和 1000 个已提交批次', () async {

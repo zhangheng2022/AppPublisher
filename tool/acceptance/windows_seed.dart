@@ -1,14 +1,14 @@
 import 'dart:io';
 
-import 'package:app_publisher/data/packages.dart';
-import 'package:app_publisher/data/services/package_reader.dart';
+import 'package:app_publisher/data/models/packages.dart';
+import 'package:app_publisher/data/services/packages/package_reader.dart';
 
-import 'package:app_publisher/data/services/credential_vault.dart';
+import 'package:app_publisher/data/services/credentials/credential_vault.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import '../../test/data/fixtures.dart';
-import '../../test/data/publish_fixture.dart';
+import '../../test/data/fixtures/package_fixtures.dart';
+import '../../test/data/fixtures/publish_fixture.dart';
 
 void main() {
   test('隔离启动数据及跨进程 DPAPI 读写', () async {

@@ -5,7 +5,7 @@
 AppPublisher supports real publishing only. Enable store access per account. Preserve real drafts and batches during upgrades. See [architecture](docs/architecture.md) and [store research](docs/store-research.md).
 
 - `lib/main.dart` starts Riverpod’s root `ProviderScope`. `lib/app/` owns localization, Forui themes and go_router configuration.
-- `lib/ui/publisher_shell.dart` owns navigation and layout. Group pages under `lib/ui/features/`. Keep transient state local. Share state and dependencies through handwritten Riverpod providers. Isolate SQLite and files in `lib/data/services/`. Coordinate imports and retention in `lib/data/repositories/`.
+- `lib/ui/publisher_shell.dart` owns navigation and layout. Group pages under `lib/ui/features/`. Keep transient state local. Share state and dependencies through handwritten Riverpod providers. Keep shared types in `lib/data/models/`. Group `lib/data/repositories/` by accounts, packages, publishing and releases. Group `lib/data/services/` by database, packages, credentials, updates and stores.
 - Native runners live in `windows/` and `macos/`. Keep icons in `windows/runner/resources/` and `macos/Runner/Assets.xcassets/`. Declare shared assets in `pubspec.yaml`.
 
 ## Local Development
@@ -22,7 +22,7 @@ Run Flutter 3.50.4 and Dart 3.14.4 from the root.
 
 Use two spaces, `lower_snake_case.dart` filenames, `UpperCamelCase` types and `lowerCamelCase` members. Prefer `const`, Forui widgets, `context.theme` and Simplified Chinese UI copy.
 
-Mirror source paths under `test/` with `_test.dart`. Run `flutter test test/ui/features/home/home_page_test.dart` for the workbench. Use `flutter_test`, isolated provider scopes and fakes. Use synthetic fixtures under `test/data/` and temporary directories. Never open the real library in tests. Cover failure paths. No coverage threshold is configured.
+Mirror source paths under `test/` with `_test.dart`. Run `flutter test test/ui/features/home/home_page_test.dart` for the workbench. Use `flutter_test`, isolated provider scopes and fakes. Use synthetic fixtures under `test/data/fixtures/` and temporary directories. Never open the real library in tests. Cover failure paths. No coverage threshold is configured.
 
 ## Agent Tools
 

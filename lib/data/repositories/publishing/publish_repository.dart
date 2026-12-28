@@ -1,0 +1,478 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+
+import '../../models/accounts.dart';
+import '../packages/retention.dart';
+import '../../models/packages.dart';
+import '../../models/publishing.dart';
+import '../../models/review.dart';
+import '../../services/packages/package_reader.dart';
+import '../../services/database/package_store.dart';
+import '../../services/stores/store_client.dart';
+import '../../services/stores/validation.dart';
+
+class TargetCheck {
+  TargetCheck(
+    this.target,
+    this.account,
+    this.link,
+    this.files,
+    this.notes,
+    this.errors,
+    this.skip,
+    this.unverified,
+  );
+  Listing? listing;
+  Map<String, String> extras = {};
+  final DraftTarget target;
+  final Account? account;
+  final AppLink? link;
+  final List<LocalPackage> files;
+  final String notes;
+  final List<String> errors;
+  final bool skip, unverified;
+  String get iconDigest {
+    try {
+      return sha256.convert(base64Decode(extras['icon']!)).toString();
+    } on FormatException {
+      return '图标损坏，请重新选择';
+    }
+  }
+
+  bool get eligible => errors.isEmpty && !skip;
+
+  Map<String, Object?> toJson() => {
+    'origin': ?target.origin,
+    'market': target.market.name,
+    'binding': target.linkId,
+    'identifier': target.identifier,
+    'platform': target.market.platform,
+    'account': target.accountId,
+    'revision': target.accountRevision,
+    'alias': account?.alias,
+    'remoteId': target.remoteId,
+    'title': link?.remote.name,
+    'action': target.action.name,
+    'notes': notes,
+    'signatureRisk': unverified,
+    if (listing != null) ...{
+      'stamp': listing!.stamp,
+      'extras': extras,
+      'arm64': files.first.info.apkKind == ApkKind.arm64,
+      'onlineBuild': listing!.build,
+      'onlineVersion': listing!.version,
+    },
+    'files': [
+      for (final (index, file) in files.indexed)
+        {
+          'role': target.dual ? (index == 0 ? '32' : '64') : 'single',
+          'hash': file.hash,
+          'filename': file.filename,
+          'version': file.info.version,
+          'build': file.info.build,
+          'signature': file.info.signature.status.name,
+          'signer': file.info.signature.signer,
+        },
+    ],
+  };
+}
+
+class Preflight {
+  Preflight._(this.appId, this.revision, this.results)
+    : _fingerprint = jsonEncode([
+        for (final r in results) [r.toJson(), r.errors, r.skip],
+      ]);
+  final int appId, revision;
+  final List<TargetCheck> results;
+  Iterable<TargetCheck> get included => results.where((r) => r.eligible);
+  bool get signatureRisk => included.any((r) => r.unverified);
+  bool get versionRisk {
+    final targets = included.map((r) => r.files.first.info);
+    return targets.map((i) => i.identity.platform).toSet().length > 1 &&
+        targets.map((i) => i.version).toSet().length > 1;
+  }
+
+  final String _fingerprint;
+}
+
+typedef _Inspection = ({LocalPackage? file, String? error});
+
+class PublishRepository {
+  PublishRepository(this._store, this._reader);
+  final PackageStore _store;
+  final Future<PackageInfo> Function(String, String) _reader;
+  Accounts get accounts => _store.accounts.snapshot({});
+  Library get library => _store.snapshot();
+  bool has(int id) => _store.drafts.has(id);
+  PublishDraft read(int id) => _store.drafts.read(id);
+
+  bool isUnsaved(PublishDraft draft) => _store.drafts.unsaved.contains(draft);
+  void markEdited(PublishDraft draft) => _store.drafts.unsaved.add(draft);
+  void discardEdits(PublishDraft draft) => _store.drafts.unsaved.remove(draft);
+
+  void save(PublishDraft draft) {
+    _store.transaction(() => _store.drafts.write(draft));
+    draft.revision++;
+    discardEdits(draft);
+  }
+
+  PublishDraft repair(
+    int id, {
+    required int revision,
+    required int reviewRevision,
+    required bool replace,
+  }) {
+    final j = _store.tasks.job(id);
+    final draft = read(j.app);
+    if (j.review?.stage != ReviewStage.rejected ||
+        j.review?.revision != reviewRevision ||
+        draft.revision != revision) {
+      throw const DraftError('审核状态或草稿已更新，请重新查看');
+    }
+    final data = accounts;
+    final link = data.current((
+      appId: j.app,
+      identity: (platform: j.market.platform, identifier: j.identifier),
+    ), j.market);
+    final account = link == null ? null : data.find(link.accountId);
+    if (link == null ||
+        account == null ||
+        !account.usable ||
+        !link.matched ||
+        !account.online ||
+        link.remote.remoteId != j.remote ||
+        account.id != j.account ||
+        account.revision != j.input['revision']) {
+      throw const DraftError('账号或绑定已变化，请重新核验后手动添加目标');
+    }
+    bool matches(DraftTarget row) =>
+        row.market == j.market && row.identifier == j.identifier;
+    if (draft.rows.any(matches) && !replace) {
+      throw const DraftError('已保留草稿中的同一目标');
+    }
+    draft.rows.removeWhere(matches);
+    final current = library;
+    String? hash(int i) {
+      final f = j.files[i];
+      final p = current.find(f.hash);
+      return p != null &&
+              p.appId == j.app &&
+              p.cached &&
+              _store.copy(f.hash).existsSync()
+          ? f.hash
+          : null;
+    }
+
+    draft.rows.add(
+      DraftTarget(
+        origin: id,
+        packageOverride: true,
+        actionOverride: true,
+        linkId: link.id,
+        market: j.market,
+        identifier: j.identifier,
+        accountId: j.account,
+        accountRevision: account.revision,
+        remoteId: j.remote,
+        dual: j.files.length == 2,
+        first: hash(0),
+        second: j.files.length == 2 ? hash(1) : null,
+        notes: j.notes == draft.notes ? null : j.notes,
+        action: j.action,
+        extras: j.extras,
+      ),
+    );
+    _store.transaction(() {
+      _store.drafts.write(draft);
+      _store.tasks.log(
+        id,
+        DateTime.now().millisecondsSinceEpoch,
+        '已带回草稿，修复后需重新预检和确认',
+      );
+    });
+    draft.revision++;
+    return draft;
+  }
+
+  Future<void> backfill(int appId) async {
+    for (final p in library.forApp(appId)) {
+      if (!p.cached ||
+          p.info.identity.platform != 'Android' ||
+          p.info.apkKind != null) {
+        continue;
+      }
+      final checked = await _inspect(p);
+      final kind = checked.file?.info.apkKind;
+      if (kind != null) _store.setKind(p.hash, kind);
+    }
+  }
+
+  Future<_Inspection> _inspect(LocalPackage p) async {
+    if (!p.cached) return (file: null, error: '缓存已清理，请重新导入原包');
+    if (p.info.signature.status.blocked) {
+      return (file: null, error: p.info.signature.status.label);
+    }
+    try {
+      final f = _store.copy(p.hash);
+      if (await FileSystemEntity.type(f.path, followLinks: false) !=
+              FileSystemEntityType.file ||
+          await f.length() != p.size ||
+          (await sha256.bind(f.openRead()).single).toString() != p.hash) {
+        return (file: null, error: '缓存缺失或摘要变化，请重新导入原包');
+      }
+      final info = await _reader(
+        f.path,
+        p.info.identity.platform == 'Android' ? '.apk' : '.ipa',
+      );
+      if (info.identity != p.info.identity ||
+          info.version != p.info.version ||
+          info.build != p.info.build) {
+        return (file: null, error: '安装包信息与本地索引不符');
+      }
+      if (info.signature.status.blocked) {
+        return (file: null, error: info.signature.status.label);
+      }
+      if (info.signature.signer != null &&
+          p.info.signature.signer != null &&
+          info.signature.signer != p.info.signature.signer) {
+        return (file: null, error: '签名身份与导入记录不一致');
+      }
+      return (
+        file: LocalPackage(
+          hash: p.hash,
+          filename: p.filename,
+          size: p.size,
+          info: info,
+          appId: p.appId,
+          cached: true,
+          used: p.used,
+        ),
+        error: null,
+      );
+    } on ImportFailure catch (e) {
+      return (file: null, error: e.message);
+    } catch (_) {
+      return (file: null, error: '无法读取或校验副本，请重新导入');
+    }
+  }
+
+  Future<Preflight> check(int appId) async {
+    final draft = read(appId);
+    final before = library;
+    if (!before.apps.containsKey(appId) || draft.rows.isEmpty) {
+      throw const DraftError('请先选择发布目标');
+    }
+    final checks = <String, _Inspection>{};
+    for (final hash
+        in draft.rows.expand((t) => t.hashes).whereType<String>().toSet()) {
+      final p = before.find(hash);
+      if (p != null && p.appId == appId) checks[hash] = await _inspect(p);
+    }
+    if (read(appId).revision != draft.revision) {
+      throw const DraftError('预检期间草稿已变化，请重新检查');
+    }
+    final metadata = accounts;
+    final current = library;
+    final results = [
+      for (final row in draft.rows)
+        _validate(draft, row, metadata, current, checks),
+    ];
+    for (final r in results.where((r) => r.eligible)) {
+      final t = r.target;
+      try {
+        final listing = await _store.live!.lookup(
+          r.account!,
+          t.identifier,
+          remote: t.remoteId,
+        );
+        require(listing.block.isEmpty, listing.block);
+        final first = r.files.first.info;
+        if (t.market == Market.apple) {
+          final local = iosVersion(first.version),
+              published = iosVersion(listing.version);
+          require(
+            local != null &&
+                published != null &&
+                compareParts(local, published) > 0,
+            'iOS 版本须高于已上架版本 ${listing.version}',
+          );
+        } else {
+          for (final file in r.files) {
+            require(
+              (int.tryParse(file.info.build) ?? 0) > int.parse(listing.build),
+              '版本码须大于已上架版本 ${listing.build}',
+            );
+          }
+        }
+        r.listing = listing;
+        r.extras = {...listing.defaults, ...t.extras};
+        if (t.action != PublishAction.upload) checkExtra(t.market, r.extras);
+      } on StoreFailure catch (e) {
+        r.errors.add(e.message);
+      } catch (_) {
+        r.errors.add('无法核对线上版本或资料');
+      }
+    }
+    if (read(appId).revision != draft.revision) {
+      throw const DraftError('预检期间草稿已变化');
+    }
+    final latest = accounts;
+    for (final r in results.where((r) => r.eligible)) {
+      final account = latest.find(r.target.accountId);
+      if (account?.revision != r.target.accountRevision ||
+          account?.online != true ||
+          !latest.links.any((l) => l.id == r.target.linkId && l.matched)) {
+        throw const DraftError('真实账号或绑定已变化');
+      }
+    }
+    return Preflight._(appId, draft.revision, results);
+  }
+
+  TargetCheck _validate(
+    PublishDraft draft,
+    DraftTarget row,
+    Accounts metadata,
+    Library current,
+    Map<String, _Inspection> checks,
+  ) {
+    final errors = <String>[];
+    if (_store.tasks.reviewing(row.market.name, row.identifier, row.remoteId)) {
+      errors.add('此目标有未结束的审核或上架记录，请先核实');
+    }
+    if (row.origin case final int origin) {
+      final prior = _store.tasks.job(origin);
+      if (prior.app != draft.appId ||
+          prior.market != row.market ||
+          prior.identifier != row.identifier ||
+          prior.review?.stage != ReviewStage.rejected) {
+        errors.add('原驳回记录已变化，请重新选择目标');
+      } else if (row.hashes.any((hash) {
+        final info = hash == null ? null : current.find(hash)?.info;
+        return info != null && prior.containsBuild(info.version, info.build);
+      })) {
+        errors.add('原构建已提审，请选择修复后的新构建');
+      }
+    }
+    final a = metadata.find(row.accountId);
+    final link = metadata.links.where((l) => l.id == row.linkId).firstOrNull;
+    if (a == null || !a.usable) {
+      errors.add('账号已停用或删除，请检查渠道账号');
+    } else if (!a.online || _store.live == null) {
+      errors.add('请先开启账号连接');
+    } else if (a.market != row.market || a.revision != row.accountRevision) {
+      errors.add('账号已变更，请重新选择目标');
+    }
+    if (link == null ||
+        link.target.appId != draft.appId ||
+        link.accountId != row.accountId ||
+        link.target.identity != row.identity ||
+        link.remote.remoteId != row.remoteId ||
+        !_store.accounts.owns(link.target)) {
+      errors.add('绑定已变化，请重新选择目标');
+    } else if (!link.matched) {
+      errors.add('请先在渠道绑定中完成匹配');
+    }
+
+    final files = <LocalPackage>[];
+    for (final (index, hash) in row.hashes.indexed) {
+      final role = row.dual ? (index == 0 ? '32 位' : '64 位') : '';
+      if (hash == null) {
+        errors.add('请选择$role安装包');
+        continue;
+      }
+      final result = checks[hash];
+      final p = result?.file;
+      final latest = current.find(hash);
+      if (p == null ||
+          latest == null ||
+          latest.appId != draft.appId ||
+          !latest.cached ||
+          latest.info.signature.status.blocked) {
+        errors.add('$role${result?.error ?? "副本不可用，请重新选包"}');
+        continue;
+      }
+      files.add(p);
+      if (p.info.identity != row.identity) errors.add('平台或包标识不一致');
+      if (row.dual &&
+          p.info.apkKind != (index == 0 ? ApkKind.arm32 : ApkKind.arm64)) {
+        errors.add('$role包架构不匹配');
+      }
+    }
+    if (row.dual) {
+      if (!row.market.liveDual) {
+        errors.add('该渠道未启用双包');
+      }
+      if (files.length == 2) {
+        final x = files.first.info, y = files.last.info;
+        if (row.first == row.second) errors.add('双包不能使用同一文件');
+        if (x.version != y.version) errors.add('双包版本名称不一致');
+        if (x.signature.signer != null &&
+            y.signature.signer != null &&
+            x.signature.signer != y.signature.signer) {
+          errors.add('双包签名身份不一致');
+        }
+      }
+    }
+    final notes = row.notes ?? draft.notes;
+    final upload = row.action == PublishAction.upload;
+    final problem = row.market.liveProblem(row.action, notes);
+    if (problem != null) errors.add(problem);
+    return TargetCheck(
+      row,
+      a,
+      link,
+      files,
+      notes,
+      errors,
+      upload && row.market == Market.xiaomi,
+      files.any(
+        (p) =>
+            p.info.signature.status == Signature.detected ||
+            row.dual && p.info.signature.signer == null,
+      ),
+    );
+  }
+
+  Future<int> confirm(
+    Preflight reviewed, {
+    required bool acceptSignature,
+    required bool acceptVersion,
+    required bool acceptPartial,
+  }) async {
+    final fresh = await check(reviewed.appId);
+    if (fresh.revision != reviewed.revision ||
+        fresh._fingerprint != reviewed._fingerprint) {
+      throw const DraftError('预检结果已变化，请重新预检并核对');
+    }
+    final included = fresh.included.toList();
+    if (included.isEmpty ||
+        fresh.signatureRisk && !acceptSignature ||
+        fresh.versionRisk && !acceptVersion ||
+        included.length != fresh.results.length && !acceptPartial) {
+      throw const DraftError('确认条件未满足，请核对风险与发布范围');
+    }
+    final draft = read(fresh.appId);
+    final targets = included.map((r) => r.toJson()).toList();
+    final payload = jsonEncode({
+      'environment': 'live',
+      'app': fresh.appId,
+      'revision': fresh.revision,
+      'acceptedVersionDifference': fresh.versionRisk,
+      'acceptedSignatureRisk': fresh.signatureRisk,
+      'partial': included.length != fresh.results.length,
+      'targets': targets,
+    });
+    final ids = included.map((r) => r.target.linkId).toSet();
+    draft.rows.removeWhere((r) => ids.contains(r.linkId));
+    final batch = _store.transaction(() {
+      final id = _store.drafts.record(draft, payload);
+      _store.tasks.enqueue(id, targets);
+      _store.drafts.write(draft);
+      return id;
+    });
+    _store.tasks.onQueued?.call();
+    return batch;
+  }
+}

@@ -1,0 +1,157 @@
+import 'package:app_publisher/app/app.dart';
+import 'package:app_publisher/data/models/accounts.dart';
+import 'package:app_publisher/data/models/release_tasks.dart';
+import 'package:app_publisher/app/local_repositories.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
+import 'package:app_publisher/data/repositories/releases/release_queue.dart';
+
+import '../../../data/fixtures/package_fixtures.dart';
+import '../../../data/fixtures/live_fixture.dart';
+
+void main() {
+  late LiveFixture f;
+  setUp(() async {
+    f = LiveFixture()..open();
+    final file = await f.add('pine-universal.apk', apk());
+    final d = f.repo.read(1)..notes = '修复离线同步问题';
+    d.rows.addAll([
+      await f.bind(Market.huawei, file),
+      await f.bind(Market.honor, file),
+    ]);
+    f.repo.save(d);
+    await f.repo.confirm(
+      await f.repo.check(1),
+      acceptSignature: true,
+      acceptPartial: true,
+      acceptVersion: true,
+    );
+    await f.local.queue.tick();
+    f.store.tasks.db.execute(
+      "UPDATE release_jobs SET phase='waiting',due=9999999999999 WHERE id=2",
+    );
+  });
+  tearDown(() => f.dispose());
+  testWidgets('损坏的确认快照不阻断工作台，详情禁止操作且保留原记录', (t) async {
+    final db = f.store.tasks.db;
+    db.execute("UPDATE mock_confirmations SET payload='{' WHERE id=1");
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [localRepositories.overrideWith((_) => f.local)],
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('发布工作台'), findsWidgets);
+    final damaged = find.textContaining('版本记录异常');
+    await t.ensureVisible(damaged);
+    await t.pumpAndSettle();
+    await t.tap(damaged);
+    await t.pumpAndSettle();
+    expect(find.textContaining('无法读取此批次'), findsOneWidget);
+    expect(find.text('继续提审'), findsNothing);
+    expect(
+      db.select('SELECT payload FROM mock_confirmations').single['payload'],
+      '{',
+    );
+    expect(db.select('SELECT * FROM release_jobs'), hasLength(2));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('限流阻止提前重试，其他目标仍可操作', (tester) async {
+    var now = DateTime(2026, 12, 25);
+    final queue = ReleaseQueue(f.store, clock: () => now);
+    addTearDown(queue.close);
+    f.store.tasks.db.execute("UPDATE release_jobs SET due=? WHERE id=2", [
+      queue.now + 10000,
+    ]);
+    expect(queue.retryLimited(queue.tasks.job(2)), isTrue);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositories.overrideWith((_) => f.local),
+          queueProvider.overrideWithValue(queue),
+        ],
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final batch = find.textContaining('  #1').first;
+    await tester.ensureVisible(batch);
+    await tester.pumpAndSettle();
+    await tester.tap(batch);
+    await tester.pumpAndSettle();
+    final retry = find.widgetWithText(FButton, '重试此目标');
+    expect(tester.widget<FButton>(retry).onPress, isNull);
+    expect(
+      tester.widget<FButton>(find.widgetWithText(FButton, '继续提审')).onPress,
+      isNotNull,
+    );
+    now = now.add(const Duration(seconds: 11));
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FButton>(retry).onPress, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('工作台和发布记录共享部分成功的批次，单独提审与取消', (tester) async {
+    final q = f.local.queue;
+    expect(q.tasks.job(1).phase, TaskPhase.staged);
+    expect(q.tasks.job(2).phase, TaskPhase.waiting);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1080, 920));
+    final container = ProviderContainer(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final target = label == '  #1'
+          ? find.textContaining(label).first
+          : find.text(label).first;
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('  #1');
+    expect(find.textContaining('等待重试 1'), findsOneWidget);
+    await tap('继续提审');
+    expect(find.text('修复离线同步问题'), findsOneWidget);
+    await tap('审核通过后自动上架');
+    await tap('确认真实提审');
+    expect(q.tasks.job(1).phase, TaskPhase.queued);
+    await tap('返回');
+    await tester.runAsync(() async {
+      await q.tick();
+      q.tasks.db.execute("UPDATE release_jobs SET due=0 WHERE id=1");
+      await q.tick();
+      expect(
+        q.tasks.job(1).phase,
+        TaskPhase.submitted,
+        reason: q.tasks.job(1).message,
+      );
+    });
+    await tester.pumpAndSettle();
+    await tap('发布记录');
+    await tap('  #1');
+    expect(find.textContaining('提审已受理 1'), findsOneWidget);
+    await tap('取消目标');
+    expect(q.tasks.job(2).phase, TaskPhase.waiting);
+    await tap('确认取消目标');
+    expect(q.tasks.job(2).phase, TaskPhase.cancelled);
+    expect(q.tasks.job(1).phase, TaskPhase.submitted);
+    await tap('返回');
+    expect(find.text('发布队列 · 1 批'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

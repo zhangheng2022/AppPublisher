@@ -1,8 +1,8 @@
 import 'package:app_publisher/app/app.dart';
-import 'package:app_publisher/data/packages.dart';
-import 'package:app_publisher/data/accounts.dart';
+import 'package:app_publisher/data/models/packages.dart';
+import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/ui/features/accounts/accounts_view_model.dart';
-import 'package:app_publisher/data/repositories/package_repository.dart';
+import 'package:app_publisher/data/repositories/packages/package_repository.dart';
 import 'package:app_publisher/ui/features/packages/library_view_model.dart';
 import 'package:app_publisher/app/local_repositories.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

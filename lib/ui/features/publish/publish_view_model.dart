@@ -6,10 +6,10 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/accounts.dart';
-import '../../../data/packages.dart';
-import '../../../data/publishing.dart';
-import '../../../data/repositories/publish_repository.dart';
+import '../../../data/models/accounts.dart';
+import '../../../data/models/packages.dart';
+import '../../../data/models/publishing.dart';
+import '../../../data/repositories/publishing/publish_repository.dart';
 import '../../../app/local_repositories.dart';
 
 final openDrafts = Provider((_) => <PublishViewModel>{});

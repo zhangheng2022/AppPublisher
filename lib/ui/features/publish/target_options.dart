@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../../data/accounts.dart';
-import '../../../data/packages.dart';
-import '../../../data/publishing.dart';
+import '../../../data/models/accounts.dart';
+import '../../../data/models/packages.dart';
+import '../../../data/models/publishing.dart';
 import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';
 import 'publish_view_model.dart';

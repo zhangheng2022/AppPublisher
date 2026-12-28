@@ -8,7 +8,7 @@
 
 ## M7 审核与上架
 
-[状态映射](../lib/data/services/stores/review_status.dart)与[合成回包](../test/data/review_fixture.dart)对应下表。字段组合用于离线验证，真实账号权限、状态码含义及返回字段仍须逐渠道联调。只读查询不能代替用户确认。表中的版本码 25 是测试数据。
+[状态映射](../lib/data/services/stores/review_status.dart)与[合成回包](../test/data/fixtures/review_fixture.dart)对应下表。字段组合用于离线验证，真实账号权限、状态码含义及返回字段仍须逐渠道联调。只读查询不能代替用户确认。表中的版本码 25 是测试数据。
 
 | 渠道 | 判定在架所用样例 | 限制及待验证项 |
 | --- | --- | --- |
@@ -20,11 +20,11 @@
 | [vivo](https://dev.vivo.com.cn/documentCenter/doc/346) | 包名及版本码匹配，`status=3` 且 `saleStatus=1` | 核对上架范围和双包版本依据，单侧匹配不计入在架 |
 | [应用宝](https://wikinew.open.qq.com/index.html#/iwiki/4015262492) | 账号应用 ID、包名及详情版本匹配，更新状态 `audit_status=3`，若带版本码须一致 | 需复核更新状态与在架版本归属，驳回结果必须能归属本次构建 |
 
-[审核队列测试](../test/data/repositories/review_queue_test.dart)逐个模拟六家可查询渠道的成功、无权限、未知状态、错误版本和损坏回包。小米验证无查询和更正历史。联调时按渠道记录账号角色、脱敏版本、查询时间、后台实际状态与接口差异，先用只读请求比对。真实放行须单独明确授权，不保留密钥、签名地址和原始回包。
+[审核队列测试](../test/data/repositories/releases/review_queue_test.dart)逐个模拟六家可查询渠道的成功、无权限、未知状态、错误版本和损坏回包。小米验证无查询和更正历史。联调时按渠道记录账号角色、脱敏版本、查询时间、后台实际状态与接口差异，先用只读请求比对。真实放行须单独明确授权，不保留密钥、签名地址和原始回包。
 
 ## M6 接口验收
 
-2026-12-28 核对。下表针对 [M6 请求实现](../lib/data/services/stores/) 和 [HTTP 离线测试](../test/data/repositories/live_store_test.dart)。**七家均未真实联调**。离线通过表示使用合成账号及安装包执行了请求编码、传输和响应解析，传输层返回预设数据。测试无法证明平台接受实际凭证、签名、资料和文件。后文涉及其他平台的内容仍属调研。
+2026-12-28 核对。下表针对 [M6 请求实现](../lib/data/services/stores/) 和 [HTTP 离线测试](../test/data/repositories/releases/live_store_test.dart)。**七家均未真实联调**。离线通过表示使用合成账号及安装包执行了请求编码、传输和响应解析，传输层返回预设数据。测试无法证明平台接受实际凭证、签名、资料和文件。后文涉及其他平台的内容仍属调研。
 
 | 渠道与依据 | 离线通过 | 限制与待联调项 |
 | --- | --- | --- |

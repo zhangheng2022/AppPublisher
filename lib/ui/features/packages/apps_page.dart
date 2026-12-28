@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../data/packages.dart';
+import '../../../data/models/packages.dart';
 import '../../publisher_shell.dart';
 import '../../shared/file_size.dart';
 import '../accounts/accounts_view_model.dart';
