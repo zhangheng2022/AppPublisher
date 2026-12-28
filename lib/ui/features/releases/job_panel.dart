@@ -6,7 +6,6 @@ import 'package:forui/forui.dart';
 import '../../../data/publishing.dart';
 import '../../../data/release_tasks.dart';
 import '../../../data/repositories/release_queue.dart';
-import '../../../data/services/stores/validation.dart';
 import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';
 import 'review_panel.dart';

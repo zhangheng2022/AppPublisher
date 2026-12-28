@@ -2,6 +2,41 @@ import 'accounts.dart';
 import 'packages.dart';
 
 extension PackageCapabilities on Market {
+  bool get liveManual => this == Market.apple;
+  Map<String, String> get fieldsForUpdate => switch (this) {
+    Market.oppo => const {
+      'app_name': '应用名称',
+      'second_category_id': '二级分类 ID',
+      'third_category_id': '三级分类 ID',
+      'summary': '一句话简介',
+      'detail_desc': '软件介绍',
+      'privacy_source_url': '隐私政策网址',
+      'icon_url': '平台图标地址',
+      'pic_url': '平台截图地址（逗号分隔）',
+      'test_desc': '测试说明（勿填密码）',
+      'copyright_url': '平台版权证明地址',
+    },
+    Market.vivo => const {'compatibleDevice': '兼容设备（1 手机、2 手机和平板、3 平板）'},
+    Market.xiaomi => const {'privacyUrl': '隐私政策网址', 'icon': '应用图标 PNG'},
+    _ => const {},
+  };
+  String? liveProblem(PublishAction action, String notes) {
+    if (action == PublishAction.upload) return null;
+    if (action != PublishAction.automatic &&
+        !(liveManual && action == PublishAction.manual)) {
+      return '请明确选择可用的上线方式';
+    }
+    final min = this == Market.oppo || this == Market.vivo ? 5 : 1;
+    final max = noteLimit;
+    if (notes.trim().runes.length < min || notes.runes.length > max) {
+      return '请填写 $min 至 $max 字的更新说明';
+    }
+    if (this == Market.tencent && notes.runes.any((c) => c > 0xffff)) {
+      return '应用宝更新说明请移除表情符号';
+    }
+    return null;
+  }
+
   bool get liveDual =>
       {Market.oppo, Market.vivo, Market.tencent, Market.xiaomi}.contains(this);
   int get noteLimit => switch (this) {

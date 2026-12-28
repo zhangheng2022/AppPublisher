@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import '../../../data/repositories/publish_repository.dart';
-import '../../../data/services/stores/validation.dart';
 import '../../../data/publishing.dart';
 import 'publish_view_model.dart';
 
@@ -176,7 +175,7 @@ class _Result extends StatelessWidget {
                 for (final field in r.extras.entries)
                   Text(
                     '${row.market.fieldsForUpdate[field.key]} · ${field.key == "icon"
-                        ? "PNG SHA-256 ${iconDigest(field.value)}"
+                        ? "PNG SHA-256 ${r.iconDigest}"
                         : info.defaults[field.key] == field.value
                         ? "沿用 ${field.value}"
                         : "${info.defaults[field.key] ?? "未提供"} → ${field.value}"}',

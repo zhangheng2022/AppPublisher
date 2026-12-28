@@ -25,7 +25,7 @@ class TargetCheck {
     this.unverified,
   );
   Listing? listing;
-  Fields extras = {};
+  Map<String, String> extras = {};
   final DraftTarget target;
   final Account? account;
   final AppLink? link;
@@ -33,6 +33,14 @@ class TargetCheck {
   final String notes;
   final List<String> errors;
   final bool skip, unverified;
+  String get iconDigest {
+    try {
+      return sha256.convert(base64Decode(extras['icon']!)).toString();
+    } on FormatException {
+      return '图标损坏，请重新选择';
+    }
+  }
+
   bool get eligible => errors.isEmpty && !skip;
 
   Map<String, Object?> toJson() => {

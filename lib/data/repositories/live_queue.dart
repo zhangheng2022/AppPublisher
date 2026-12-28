@@ -208,7 +208,7 @@ extension LiveQueue on ReleaseQueue {
         return;
       }
       require(j.market.liveProblem(j.action, j.notes) == null, '上线方式或说明需要重新确认');
-      final extra = Fields.from(object(j.input['extras']));
+      final extra = j.extras;
       if (review) checkExtra(j.market, extra);
       int last = 0;
       void progress(TransferFile f, int bytes) {

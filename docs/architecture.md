@@ -2,13 +2,13 @@
 
 AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包准备真实发布并跟踪审核与上架。七渠道使用合成数据和 HTTP 替身测试，真实账号待联调。构建和签名由发布方完成。
 
-针对现有实现的检查结果、候选目录和迁移顺序见[架构深度检查与重构方案](architecture-review.md)。
+重构前的检查结果、候选目录和迁移顺序见[架构深度检查与重构方案](architecture-review.md)。
 
 ## 当前实现
 
 | 位置 | 职责 | 约束 |
 | --- | --- | --- |
-| [main.dart](../lib/main.dart) | 创建根 `ProviderScope`，本地库就绪后启动持久化队列 | 路由和主题重建不重复启动 |
+| [main.dart](../lib/main.dart) | 创建根 `ProviderScope`，启动持久化队列，退出时检查所有打开的草稿 | 路由和主题重建不重复启动队列，切页后保存失败仍取消退出 |
 | [app/app.dart](../lib/app/app.dart) | 组装 `MaterialApp.router`、简体中文本地化与 `FTheme` | 观察系统亮度和 `routerProvider` |
 | [app/router.dart](../lib/app/router.dart) | 用 `ShellRoute` 组织工作台和详情路由 | 每个根作用域持有自己的 `GoRouter`，由 `ref.onDispose` 释放 |
 | [app/theme.dart](../lib/app/theme.dart) | 统一明暗配色、桌面排版与中文字体回退 | 使用 Microsoft YaHei 和 PingFang SC |
@@ -54,7 +54,7 @@ AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包�
 [导入预览](../lib/data/repositories/account_transfer.dart) 按商店、账号类型和完整凭证匹配，不覆盖已有绑定。新增凭证先登记清理并读回，随后在同一 SQLite 事务中复核快照、写入账号和绑定、撤销清理登记。中断后只清理未被引用的凭证。v10 新增 `pending_bindings`，按本机账号、平台和完整包标识暂存。恢复时核对当前凭证及归属，写入待核验绑定并清理暂存。删除账号同步清除其暂存记录。
 
 
-- [localRepositories](../lib/app/local_repositories.dart) 统一创建安装包、账号、发布仓库和队列，共用本地库独占锁与 SQLite 连接。关闭时先停止调度，再等待导入清理临时文件，最后释放数据库和锁。[AccountStore](../lib/data/services/account_store.dart) 在事务中将库升级至版本 3，新增 `accounts`、`bindings` 和 `credential_cleanup`，保留原有应用、安装包和规则。
+- [localRepositories](../lib/app/local_repositories.dart) 统一创建安装包、账号、发布仓库和队列，共用本地库独占锁与 SQLite 连接。关闭时先停止调度，再等待导入清理临时文件，最后释放数据库和锁。[数据库迁移](../lib/data/services/library_migrations.dart)统一协调建表和版本升级。账号存储维护 `accounts`、`bindings` 和 `credential_cleanup`，保留原有应用、安装包和规则。
 - [AccountRepository](../lib/data/repositories/account_repository.dart) 按商店、平台和完整包标识限制唯一绑定。每次写入前复核账号版本和标识归属。账号停用或替换凭证会清除匹配状态。应用宝的凭证限定一个应用 ID。
 - 账号默认不联网。开启连接后查询商店并核对目标，手填和迁移的绑定仍需验证。查询失败时保留原绑定。
 - [DeviceVault](../lib/data/services/credential_vault.dart) 在 Windows 上用当前用户的 DPAPI 分文件保护凭证，在 macOS 上通过 flutter_secure_storage 访问钥匙串。SQLite 保存随机引用和可见元数据。更新凭证先登记清理项，写入新凭证并读回核对，再在事务内切换引用并登记旧凭证清理项。
@@ -62,20 +62,20 @@ AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包�
 
 ## M4 发布草稿与确认
 
-- [PublishViewModel](../lib/ui/features/publish/publish_view_model.dart) 按应用 ID 注入。选包和策略修改立即写入，文案合并 300 毫秒内的输入。保存失败保留内容供重试，离开页面废弃迟到的预检结果。继承的文案存为 `null`，显式清空保留空字符串。
+- [PublishViewModel](../lib/ui/features/publish/publish_view_model.dart) 按应用 ID 注入。选包和策略修改立即写入，文案合并 300 毫秒内的输入。保存失败保留内容供重试，离开页面废弃迟到的预检结果。根会话在退出前检查所有打开的草稿，写入失败时阻止退出并定位到相应应用。继承的文案存为 `null`，显式清空保留空字符串。
 - [DraftStore](../lib/data/services/draft_store.dart) 为每个应用保存一份草稿，写入时检查修订号。保留账号和绑定 ID，删除或改绑不能自动修改草稿目标。
 - v8 记录安装包组合与发布方式的独立设置。旧草稿和驳回修复目标默认保留两个字段。批量配置按平台及包标识分组，临时勾选与预选文件只留在页面内。应用时重新读取绑定和副本，按字段保留独立选择，一次保存。恢复跟随须核对新值。
 - [发布模型](../lib/data/publishing.dart) 按商店和完整标识区分目标。导入时从 APK 原生库路径识别 ARM 架构，旧缓存打开草稿时补读。双包分别存储 32 位和 64 位文件摘要。缓存预览和实际清理均排除所有草稿引用及进程内引用。
 - [PublishRepository](../lib/data/repositories/publish_repository.dart) 预检按摘要去重，重读文件，复核摘要、标识、版本和签名。检查授权、绑定、选包组合、动作及最终说明。仅上传遇到强制提审的目标时跳过。
 - [确认页](../lib/ui/features/publish/preflight_panel.dart) 分开展示纳入和排除项。部分发布、版本差异和验签风险分别确认。提交时重新预检，核对结果和草稿修订号。按应用和修订号唯一写入 `mock_confirmations`，同时移除本次确认的目标。异常项继续受草稿保护，写入失败则全部回滚。
-- [渠道规则](../lib/data/services/stores/validation.dart) 定义文案限制与上线方式，只有 Apple 支持手动放行。架构识别依据目录名称，不能证明设备兼容性。
+- [发布规则](../lib/data/publishing.dart) 定义文案限制、资料字段与上线方式，只有 Apple 支持手动放行。[目标选项](../lib/ui/features/publish/target_options.dart)与预检共用这些规则，[渠道服务](../lib/data/services/stores/validation.dart)校验请求字段。架构识别依据目录名称，不能证明设备兼容性。
 
 ## M5 发布任务
 
-- [TaskStore](../lib/data/services/task_store.dart) 在启动清理前将库升级到 v5。确认快照、批次、目标、文件和草稿更新同事务提交。旧确认未关联批次，永不执行。草稿、运行中引用和未结束任务共同保护缓存，取消后仍待核实的文件继续保留。
+- [TaskStore](../lib/data/services/task_store.dart) 在本地库迁移事务中创建任务表，迁移成功后才执行启动清理。确认快照、批次、目标、文件和草稿更新同事务提交。旧确认未关联批次，永不执行。草稿、运行中引用和未结束任务共同保护缓存，取消后仍待核实的文件继续保留。
 - [ReleaseQueue](../lib/data/repositories/release_queue.dart) 跨批次按入队顺序调度。默认并发 3 个目标，同账号串行，双包顺序传输。调整上限只影响补位。批次和目标分别保存暂停状态，异步核验完成时按修订号丢弃过期结果。
 - 重启时复核缓存摘要、版本、账号修订号、绑定和已有文件回执。暂存不自动追加提审，过期须明确确认重传。结果不明时只查询。
-- [任务页](../lib/ui/features/releases/queue_list.dart) 从共享队列读取状态。工作台优先列出待处理批次，应用详情按本地应用 ID 过滤。设置与任务共用数据库。日志只写操作摘要，不存凭证、文件路径和原始响应。
+- [任务页](../lib/ui/features/releases/queue_list.dart) 通过共享队列读取批次摘要，只解析当前页版本，详情按批次 ID 加载。工作台优先列出待处理批次，应用详情按本地应用 ID 过滤。设置与任务共用数据库。日志只写操作摘要，不存凭证、文件路径和原始响应。
 
 ## M6 真实渠道与恢复
 

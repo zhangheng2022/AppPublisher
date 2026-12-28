@@ -1,44 +1,8 @@
 import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
-
 import '../../accounts.dart';
 import '../../publishing.dart';
 import 'store_client.dart';
-
-extension LiveCapabilities on Market {
-  bool get liveManual => this == Market.apple;
-  Fields get fieldsForUpdate => switch (this) {
-    Market.oppo => oppoFields,
-    Market.vivo => {'compatibleDevice': '兼容设备（1 手机、2 手机和平板、3 平板）'},
-    Market.xiaomi => {'privacyUrl': '隐私政策网址', 'icon': '应用图标 PNG'},
-    _ => {},
-  };
-  String? liveProblem(PublishAction action, String notes) {
-    if (action == PublishAction.upload) return null;
-    if (action != PublishAction.automatic &&
-        !(liveManual && action == PublishAction.manual)) {
-      return '请明确选择可用的上线方式';
-    }
-    final min = this == Market.oppo || this == Market.vivo ? 5 : 1;
-    final max = noteLimit;
-    if (notes.trim().runes.length < min || notes.runes.length > max) {
-      return '请填写 $min 至 $max 字的更新说明';
-    }
-    if (this == Market.tencent && notes.runes.any((c) => c > 0xffff)) {
-      return '应用宝更新说明请移除表情符号';
-    }
-    return null;
-  }
-}
-
-String iconDigest(String data) {
-  try {
-    return sha256.convert(base64Decode(data)).toString();
-  } on FormatException {
-    return '图标损坏，请重新选择';
-  }
-}
 
 void checkExtra(Market market, Fields fields) {
   for (final e in market.fieldsForUpdate.entries) {

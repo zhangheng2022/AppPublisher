@@ -7,13 +7,12 @@ import '../../../data/accounts.dart';
 import '../../../data/packages.dart';
 import '../../../data/publishing.dart';
 import '../../../data/repositories/publish_repository.dart';
-import '../../../data/services/stores/validation.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
-import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';
 import 'preflight_panel.dart';
 import 'publish_view_model.dart';
+import 'target_options.dart';
 
 part 'batch_panel.dart';
 
@@ -471,7 +470,7 @@ class _EditorState extends State<_Editor> {
                   Text('${link.remote.name} · ${link.remote.remoteId}'),
                 if (row.origin case final int origin)
                   Text('修复任务 #$origin · 请换用新构建并重新预检。'),
-                _Options(
+                TargetOptions(
                   vm,
                   row,
                   notesFocus,
@@ -505,196 +504,4 @@ class _EditorState extends State<_Editor> {
       ],
     );
   }
-}
-
-class _Options extends StatelessWidget {
-  const _Options(
-    this.vm,
-    this.row,
-    this.notesFocus,
-    this.actionFocus, {
-    super.key,
-  });
-  final FocusNode notesFocus, actionFocus;
-  final PublishViewModel vm;
-  final DraftTarget row;
-
-  @override
-  Widget build(BuildContext context) {
-    final market = row.market;
-    final options = row.candidates(vm.library, vm.appId);
-    final theme = context.theme;
-    final manual = market.liveManual;
-    final upload = row.action == PublishAction.upload;
-    void mode(bool dual) => vm.edit(() {
-      row.packageOverride = true;
-      if (row.dual == dual) return;
-      row.dual = dual;
-      row.suggest(vm.library, vm.appId);
-    });
-    void action(PublishAction a) => vm.edit(() {
-      row.action = a;
-      row.actionOverride = true;
-    });
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [
-        if (row.packageOverride || row.actionOverride)
-          Text(
-            '独立设置 · ${[if (row.packageOverride) "安装包", if (row.actionOverride) "发布方式"].join("、")}。批量修改时默认保留。',
-            style: theme.typography.body.sm,
-          ),
-        if (market.liveDual)
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              OptionButton('单包', !row.dual, () => mode(false)),
-              OptionButton('32 位 + 64 位双包', row.dual, () => mode(true)),
-            ],
-          ),
-        if (options.isEmpty) const Text('没有可用的安装包，请重新导入。'),
-        for (final (index, hash) in row.hashes.indexed) ...[
-          Text(
-            row.dual ? (index == 0 ? '选择 32 位包' : '选择 64 位包') : '安装包',
-            style: theme.typography.body.sm.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (options.isNotEmpty &&
-              hash != null &&
-              !options.any((p) => p.hash == hash))
-            Text(
-              '原副本不可用，请恢复或重新选择',
-              style: TextStyle(color: theme.colors.error),
-            ),
-          if (row.dual && !options.any((p) => matches(p, index)))
-            const Text('没有匹配架构的 APK'),
-          for (final p in options.where((p) => matches(p, index)))
-            FItem(
-              prefix: Icon(
-                hash == p.hash ? FLucideIcons.circleCheck : FLucideIcons.circle,
-              ),
-              title: Text(p.filename, maxLines: 8),
-              subtitle: Text(
-                '${p.info.version} (${p.info.build}) · ${p.info.apkKind?.label ?? "IPA"} · ${fileSize(p.size)}\n${p.info.signature.status.label} · SHA-256 ${p.hash.substring(0, 12)}…',
-              ),
-              onPress: () => vm.edit(() {
-                row.packageOverride = true;
-                if (index == 0) {
-                  row.first = p.hash;
-                } else {
-                  row.second = p.hash;
-                }
-              }),
-            ),
-        ],
-        Focus(
-          focusNode: actionFocus,
-          canRequestFocus: false,
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              OptionButton('仅上传', upload, () => action(PublishAction.upload)),
-              OptionButton('上传并提审', !upload, () {
-                if (upload) {
-                  action(manual ? PublishAction.manual : PublishAction.review);
-                }
-              }),
-            ],
-          ),
-        ),
-        if (upload && market == Market.xiaomi)
-          const Text('小米上传后会自动提审。选“仅上传”将跳过小米。'),
-        if (!upload) ...[
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (manual)
-                OptionButton(
-                  '手动上架',
-                  row.action == PublishAction.manual,
-                  () => action(PublishAction.manual),
-                ),
-              OptionButton(
-                '审核通过后自动上架',
-                row.action == PublishAction.automatic,
-                () => action(PublishAction.automatic),
-              ),
-            ],
-          ),
-          if (!manual && row.action == PublishAction.review)
-            const Text('此渠道只支持自动上架，请确认上架方式。'),
-        ],
-        Wrap(
-          spacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(row.notes == null ? '使用通用说明' : '独立更新说明'),
-            OptionButton(
-              row.notes == null ? '单独编辑' : '改用通用说明',
-              false,
-              () => vm.edit(
-                () => row.notes = row.notes == null ? vm.draft.notes : null,
-              ),
-            ),
-          ],
-        ),
-        if (row.notes != null)
-          FTextField(
-            focusNode: notesFocus,
-            control: .managed(
-              initial: TextEditingValue(text: row.notes!),
-              onChange: (v) {
-                if (v.text != row.notes) {
-                  vm.edit(() => row.notes = v.text, typing: true);
-                }
-              },
-            ),
-            minLines: 2,
-            maxLines: 5,
-            hint: '填写此目标的更新说明',
-          ),
-        if (market.fieldsForUpdate.isNotEmpty) ...[
-          const Text('留空时沿用商店资料。请补齐必填项，勿填写密钥或密码。'),
-          for (final field in market.fieldsForUpdate.entries)
-            if (field.key == 'icon')
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OptionButton(
-                  row.extras.containsKey('icon') ? '更换已选 PNG 图标' : '选择 PNG 图标',
-                  false,
-                  () => vm.icon(row),
-                ),
-              )
-            else
-              FTextField(
-                key: ValueKey((row.linkId, field.key)),
-                label: Text(field.value),
-                control: .managed(
-                  initial: TextEditingValue(text: row.extras[field.key] ?? ''),
-                  onChange: (v) => vm.edit(() {
-                    if (v.text.trim().isEmpty) {
-                      row.extras.remove(field.key);
-                    } else {
-                      row.extras[field.key] = v.text.trim();
-                    }
-                  }, typing: true),
-                ),
-              ),
-        ],
-        if (!upload)
-          Text(
-            '真实提审 · ${(row.notes ?? vm.draft.notes).runes.length} / ${market.noteLimit} 字符',
-          ),
-      ],
-    );
-  }
-
-  bool matches(LocalPackage p, int index) =>
-      !row.dual ||
-      p.info.apkKind == (index == 0 ? ApkKind.arm32 : ApkKind.arm64);
 }

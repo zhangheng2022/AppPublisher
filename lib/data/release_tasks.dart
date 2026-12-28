@@ -96,6 +96,8 @@ class ReleaseTask {
   String? receipt;
   int retries, due, attempt;
   Market get market => Market.values.byName(input['market'] as String);
+  Map<String, String> get extras =>
+      Map<String, String>.from(input['extras'] as Map<String, dynamic>);
   int get account => input['account'] as int;
   String get identifier => input['identifier'] as String;
   String get remote => input['remoteId'] as String;

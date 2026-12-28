@@ -310,8 +310,15 @@ class LiveFixture extends PublishFixture {
         return {
           'errno': 0,
           'data': {
-            for (final k in oppoFields.keys)
-              k: k.endsWith('_url') ? art : '123',
+            'second_category_id': '123',
+            'third_category_id': '123',
+            'summary': '123',
+            'detail_desc': '123',
+            'privacy_source_url': art,
+            'icon_url': art,
+            'pic_url': art,
+            'test_desc': '123',
+            'copyright_url': art,
             'pkg_name': pkg,
             'app_name': name,
             'version_code': 1,

@@ -264,7 +264,7 @@ class ReleaseQueue {
     }
     final issue = j.market.liveProblem(action, notes);
     if (issue != null) throw DraftError(issue);
-    final fields = {...Fields.from(object(j.input['extras'])), ...details};
+    final fields = {...j.extras, ...details};
     try {
       checkExtra(j.market, fields);
     } on StoreFailure catch (e) {

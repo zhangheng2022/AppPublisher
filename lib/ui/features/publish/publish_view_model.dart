@@ -10,7 +10,6 @@ import '../../../data/accounts.dart';
 import '../../../data/packages.dart';
 import '../../../data/publishing.dart';
 import '../../../data/repositories/publish_repository.dart';
-import '../../../data/services/stores/validation.dart';
 import '../../../app/local_repositories.dart';
 
 final openDrafts = Provider((_) => <PublishViewModel>{});

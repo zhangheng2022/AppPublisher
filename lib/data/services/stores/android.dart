@@ -14,19 +14,6 @@ String _sign(Fields fields, String secret) {
   ).convert(utf8.encode(plain)).toString();
 }
 
-const oppoFields = {
-  'app_name': '应用名称',
-  'second_category_id': '二级分类 ID',
-  'third_category_id': '三级分类 ID',
-  'summary': '一句话简介',
-  'detail_desc': '软件介绍',
-  'privacy_source_url': '隐私政策网址',
-  'icon_url': '平台图标地址',
-  'pic_url': '平台截图地址（逗号分隔）',
-  'test_desc': '测试说明（勿填密码）',
-  'copyright_url': '平台版权证明地址',
-};
-
 extension AndroidStore on StoreClient {
   Future<Json> _hw(
     String path,
@@ -218,7 +205,7 @@ extension AndroidStore on StoreClient {
           (await _op('app/info', {'pkg_name': package}))['data'],
         );
         final defaults = {
-          for (final k in oppoFields.keys)
+          for (final k in Market.oppo.fieldsForUpdate.keys)
             k:
                 k == 'test_desc' ||
                     k.endsWith('_url') &&
