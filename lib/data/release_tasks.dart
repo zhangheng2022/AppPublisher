@@ -96,14 +96,17 @@ class ReleaseTask {
   String? receipt;
   int retries, due, attempt;
   Market get market => Market.values.byName(input['market'] as String);
-  Map<String, String> get extras =>
-      Map<String, String>.from(input['extras'] as Map<String, dynamic>);
+  late final extras = Map<String, String>.from(
+    input['extras'] as Map<String, dynamic>,
+  );
   int get account => input['account'] as int;
+  String get alias => input['alias'] as String? ?? '未知账号';
+  String get title => input['title'] as String? ?? identifier;
+  int? get origin => input['origin'] as int?;
   String get identifier => input['identifier'] as String;
   String get remote => input['remoteId'] as String;
   String get version => files.first.version;
   bool get held => paused || batchPaused;
-  bool get active => !phase.terminal && !held && phase.running;
   TransferFile? get next => files.where((f) => f.receipt == null).firstOrNull;
   String get step => next?.role ?? 'review';
   String get builds => files.map((f) => f.build).join(' / ');
@@ -111,7 +114,7 @@ class ReleaseTask {
     (f) => f.build == build && (market != Market.apple || f.version == version),
   );
 
-  TaskSummary get overview => TaskSummary(
+  String get status => TaskSummary(
     market,
     phase,
     paused,
@@ -119,11 +122,7 @@ class ReleaseTask {
     review?.stage,
     review?.source,
     review?.error.isNotEmpty ?? false,
-  );
-  String get status => overview.status;
-
-  int get size => files.fold(0, (v, f) => v + f.size);
-  int get sent => files.fold(0, (v, f) => v + f.offset);
+  ).status;
 }
 
 class ReleaseBatch {
@@ -139,7 +138,6 @@ class ReleaseBatch {
   final String name;
   final bool paused;
   final List<ReleaseTask> jobs;
-  bool get attention => jobs.any((j) => j.overview.attention);
   String get summary => batchStatus(jobs.map((j) => j.status));
 }
 

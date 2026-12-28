@@ -388,19 +388,22 @@ class ReleaseQueue {
       if (_recovered && !tasks.hasWork(now)) return;
       var jobs = tasks.pending;
       if (!_recovered) {
+        var changed = false;
         for (final job in jobs) {
           if (job.phase.uncertain) {
+            changed = true;
             job.due = 0;
             _move(job, TaskPhase.unknown, '重启后只读核对商店结果');
           } else if (job.phase == TaskPhase.processing) {
             continue;
           } else if (job.phase.running ||
               (job.phase == TaskPhase.staged && !job.held)) {
+            changed = true;
             _move(job, TaskPhase.queued, '重启后重新核对');
           }
         }
         _recovered = true;
-        if (jobs.isNotEmpty) jobs = tasks.pending;
+        if (changed) jobs = tasks.pending;
       }
       if (jobs.isEmpty) return;
       final running = jobs.where((j) => _working.contains(j.id));

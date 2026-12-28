@@ -30,7 +30,16 @@ class BatchPage extends ConsumerWidget {
     return StreamBuilder<void>(
       stream: queue.updates,
       builder: (context, _) {
-        final b = queue.batch(id);
+        final ReleaseBatch? b;
+        try {
+          b = queue.batch(id);
+        } catch (_) {
+          return const PublisherPage(
+            title: '任务详情',
+            backTo: '/releases',
+            children: [Text('无法读取此批次，请检查本地库和发布确认记录。')],
+          );
+        }
         if (b == null) {
           return const PublisherPage(
             title: '任务详情',

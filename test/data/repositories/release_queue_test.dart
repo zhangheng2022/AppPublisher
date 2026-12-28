@@ -79,6 +79,36 @@ void main() {
     expect(filtered.visible.single.id, 1);
   });
 
+  test('任务文件索引丢失仍按确认快照保护副本，停止发送', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    f.requests.clear();
+    q.tasks.db.execute('DELETE FROM release_files WHERE job=1');
+    f.packages.clean({file.hash});
+    expect(f.store.copy(file.hash).existsSync(), isTrue);
+    await expectLater(q.tick(), throwsA(isA<DraftError>()));
+    expect(f.requests, isEmpty);
+  });
+
+  test('任务目标与确认快照不符时拒绝调度', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    f.requests.clear();
+    q.tasks.db.execute("UPDATE release_jobs SET market='honor' WHERE id=1");
+    await expectLater(q.tick(), throwsA(isA<DraftError>()));
+    expect(f.requests, isEmpty);
+    expect(f.packages.protected, contains(file.hash));
+  });
+
+  test('文件长度或进度异常时详情与调度都拒绝使用任务', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    f.requests.clear();
+    for (final update in ['offset=-1', 'offset=size+1', 'size=0,offset=0']) {
+      q.tasks.db.execute('UPDATE release_files SET $update WHERE job=1');
+      expect(() => q.batch(1), throwsA(isA<DraftError>()));
+      await expectLater(q.tick(), throwsA(isA<DraftError>()));
+    }
+    expect(f.requests, isEmpty);
+  });
+
   test('准备升级时暂停调度，取消后可继续处理已确认任务', () async {
     await enqueue([await f.bind(Market.huawei, file)]);
     expect(q.pauseForUpdate(), isTrue);

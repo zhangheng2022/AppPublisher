@@ -90,16 +90,13 @@ class _JobState extends State<JobPanel> {
               runSpacing: 6,
               children: [
                 Text(
-                  '${j.market.label} · ${j.input["alias"]} #${j.account}',
+                  '${j.market.label} · ${j.alias} #${j.account}',
                   style: theme.typography.display.lg,
                 ),
                 FBadge(variant: .secondary, child: Text(j.status)),
               ],
             ),
-            Text(
-              '${j.identifier} · ${j.input["title"]}\n${j.remote}',
-              style: quiet,
-            ),
+            Text('${j.identifier} · ${j.title}\n${j.remote}', style: quiet),
             Text(
               j.action.label,
               style: theme.typography.body.md.copyWith(
@@ -107,7 +104,7 @@ class _JobState extends State<JobPanel> {
               ),
             ),
             if (j.notes.isNotEmpty) Text('更新说明 · ${j.notes}'),
-            if (j.input['origin'] case final int origin)
+            if (j.origin case final int origin)
               Text('修复自任务 #$origin', style: quiet),
             if (j.review != null) ReviewPanel(q, j, key: ValueKey(j.id)),
             for (final f in j.files) ...[
@@ -166,11 +163,7 @@ class _JobState extends State<JobPanel> {
                   label: Text(field.value),
                   control: .managed(
                     initial: TextEditingValue(
-                      text:
-                          changes[field.key] ??
-                          (j.input['extras'] as Map<String, dynamic>)[field.key]
-                              as String? ??
-                          '',
+                      text: changes[field.key] ?? j.extras[field.key] ?? '',
                     ),
                     onChange: (value) => changes[field.key] = value.text.trim(),
                   ),

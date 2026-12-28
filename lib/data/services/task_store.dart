@@ -138,9 +138,19 @@ class TaskStore {
 
   Set<String> get protected => {
     for (final r in db.select(
-      "SELECT DISTINCT hash FROM release_files f JOIN release_jobs j ON j.id=f.job WHERE phase NOT IN ('submitted','cancelled')",
+      // Either record may survive a damaged file index or confirmation.
+      r"""
+      SELECT f.hash FROM release_files f JOIN release_jobs j ON j.id=f.job
+      WHERE j.phase NOT IN ('submitted','cancelled')
+      UNION
+      SELECT json_extract(f.value,'$.hash') FROM release_jobs j
+      JOIN mock_confirmations c ON c.id=j.batch
+      JOIN json_each(CASE WHEN json_valid(c.payload) THEN c.payload END,
+                     '$.targets[' || j.slot || '].files') f
+      WHERE j.phase NOT IN ('submitted','cancelled') AND f.type='object'
+      """,
     ))
-      r['hash'] as String,
+      if (r['hash'] case final String hash) hash,
   };
 
   QueueSettings get settings {
@@ -262,6 +272,11 @@ class TaskStore {
     final data =
         (batch['targets'] as List<dynamic>)[r['slot'] as int]
             as Map<String, dynamic>;
+    if (r['market'] != data['market'] ||
+        r['identifier'] != data['identifier'] ||
+        r['remote'] != data['remoteId']) {
+      throw const DraftError('任务目标与确认记录不一致');
+    }
     final changed =
         r['action'] != data['action'] || r['notes'] != data['notes'];
     if (data['signatureRisk'] == true &&
@@ -289,6 +304,10 @@ class TaskStore {
               'SELECT * FROM release_files WHERE job=? ORDER BY position',
               [r['id']],
             )) {
+      final size = f['size'] as int, offset = f['offset'] as int;
+      if (size <= 0 || offset < 0 || offset > size) {
+        throw const DraftError('任务文件长度或进度异常');
+      }
       final spec = inputs[f['position'] as int] as Map<String, dynamic>;
       if (f['hash'] != spec['hash']) throw const DraftError('文件引用与确认记录不一致');
       files.add(
@@ -298,8 +317,8 @@ class TaskStore {
           spec['role'] as String,
           spec['version'] as String,
           spec['build'] as String,
-          f['size'] as int,
-          offset: f['offset'] as int,
+          size,
+          offset: offset,
           receipt: f['receipt'] as String?,
           expires: f['expires'] as int?,
         ),
@@ -430,11 +449,14 @@ class TaskStore {
     if (ids.isEmpty) return {};
     final versions = <int, Set<String>>{};
     for (final r in db.select('''
-      SELECT j.batch,json_extract(c.payload,'\$.targets[' || j.slot || '].files[0].version') AS version
+      SELECT j.batch,CASE WHEN json_valid(c.payload) THEN json_extract(c.payload,'\$.targets[' || j.slot || '].files[0].version') END AS version
       FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch
       WHERE j.batch IN (${List.filled(ids.length, '?').join(',')})
       ORDER BY j.batch,j.slot''', ids)) {
-      (versions[r['batch'] as int] ??= {}).add(r['version'] as String);
+      final value = r['version'];
+      (versions[r['batch'] as int] ??= {}).add(
+        value is String && value.isNotEmpty ? value : '版本记录异常',
+      );
     }
     return versions.map((id, values) => MapEntry(id, values.join(' / ')));
   }

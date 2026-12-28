@@ -52,7 +52,6 @@ class Review {
   final int? intent;
   final String? receipt;
   String get label => stage.labelFor(source);
-  bool get attention => stage.attention || error.isNotEmpty;
   bool get canRelease =>
       stage == ReviewStage.ready &&
       intent == null &&

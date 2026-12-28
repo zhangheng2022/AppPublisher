@@ -176,7 +176,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
           )
         else ...[
           Text(
-            '${j.input["title"]} · ${j.market.label} ${j.market.platform} · ${j.input["alias"]} #${j.account}\n${j.identifier} · ${j.remote} · ${j.version} (${j.builds})',
+            '${j.title} · ${j.market.label} ${j.market.platform} · ${j.alias} #${j.account}\n${j.identifier} · ${j.remote} · ${j.version} (${j.builds})',
           ),
           if (changed)
             const Text('记录已更新，请返回重新核对。')

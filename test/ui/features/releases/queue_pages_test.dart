@@ -34,6 +34,32 @@ void main() {
     );
   });
   tearDown(() => f.dispose());
+  testWidgets('损坏的确认快照不阻断工作台，详情禁止操作且保留原记录', (t) async {
+    final db = f.store.tasks.db;
+    db.execute("UPDATE mock_confirmations SET payload='{' WHERE id=1");
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [localRepositories.overrideWith((_) => f.local)],
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('发布工作台'), findsWidgets);
+    final damaged = find.textContaining('版本记录异常');
+    await t.ensureVisible(damaged);
+    await t.pumpAndSettle();
+    await t.tap(damaged);
+    await t.pumpAndSettle();
+    expect(find.textContaining('无法读取此批次'), findsOneWidget);
+    expect(find.text('继续提审'), findsNothing);
+    expect(
+      db.select('SELECT payload FROM mock_confirmations').single['payload'],
+      '{',
+    );
+    expect(db.select('SELECT * FROM release_jobs'), hasLength(2));
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('限流阻止提前重试，其他目标仍可操作', (tester) async {
     var now = DateTime(2026, 12, 25);
     final queue = ReleaseQueue(f.store, clock: () => now);
