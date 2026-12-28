@@ -2,6 +2,10 @@
 
 AppPublisher 是面向 Windows 和 macOS 的 Flutter 桌面项目，帮助开发者为同一应用准备多商店版本更新。
 
+[下载 Windows x64 Beta](https://github.com/zhangheng2022/AppPublisher/releases/tag/v0.1.0-beta.1) · [查看已知限制与 SHA-256](docs/m9-results.md)
+
+此预发布版仅供离线试用，程序未进行 Windows 代码签名。使用独立测试用户，核对 ZIP 摘要后完整解压，运行 `app_publisher.exe`。请保留同目录的 DLL 和 `data` 文件夹，使用模拟账号。
+
 M9 默认进入模拟环境。Apple、华为 Android、荣耀、小米、OPPO、vivo 和应用宝已接入商店请求代码，**目前仅完成离线演练，七家均未使用真实账号联调**。真实环境会访问商店，确认后可能直接提审和自动上架。仅支持已上架应用的版本更新。
 
 **升级前先退出应用，备份完整的 `packages` 目录**，包括 SQLite 文件、安装包副本和凭证目录。首次打开自动升级为 v8。已有草稿的安装包和发布方式按独立设置保留，可在批量配置时逐项改用批量设置。原有批次保留环境，升级前已受理的真实版本需先手动刷新。要回退，请退出新版，另存当前完整目录，再用升级前的整份备份和旧版程序恢复。勿混用新旧数据库与副本。Windows 需保留原用户，macOS 需保留原钥匙串。备份无法撤回商店操作，回退后请先到各商店核实最近的请求。
@@ -76,7 +80,7 @@ Windows 副本位于 `%LOCALAPPDATA%\AppPublisher\packages`，macOS 位于沙箱
 
 ## Windows 严格验收
 
-当前为 `0.1.0-beta.1+1` 待验收版本。参见 [M9 复验及回退步骤](docs/m9-acceptance.md)、[验收结果](docs/m9-results.md)和[第二台实体电脑验收单](docs/m9-windows-checklist.md)。同一 ZIP 必须通过开发机及第二台实体机验收，未测项目不算通过。
+当前 `0.1.0-beta.1+1` 仅开放公开 Beta。参见 [M9 复验及回退步骤](docs/m9-acceptance.md)、[验收结果](docs/m9-results.md)和[第二台实体电脑验收单](docs/m9-windows-checklist.md)。正式交付前，同一 ZIP 必须通过开发机及第二台实体机验收，未测项目不算通过。
 
 ## 本地开发
 
@@ -89,7 +93,7 @@ flutter pub get
 dart run tool/check.dart
 ```
 
-[检查脚本](tool/check.dart)依次检查格式、执行严格静态分析和全部测试。失败时立即停止，保留源文件。格式问题可用 `dart format lib test tool` 修复。仅在本地按需运行，无提交钩子或远程 CI。
+[检查脚本](tool/check.dart)依次检查格式、执行严格静态分析和全部测试。失败时立即停止，保留源文件。格式问题可用 `dart format lib test tool` 修复。
 
 | 平台 | 本机运行 | 调试构建 |
 | --- | --- | --- |
@@ -97,6 +101,12 @@ dart run tool/check.dart
 | macOS | `flutter run -d macos` | `flutter build macos --debug --no-pub` |
 
 开发前请阅读[贡献指南](AGENTS.md)和[架构规范](docs/architecture.md)，了解功能目录、状态归属、路由和测试约定。
+
+## GitHub Actions
+
+推送到 `main` 或向其提交、更新 PR 时，[Windows CI](.github/workflows/ci.yml) 使用锁定依赖运行上述检查并构建 Windows Release。提交和标签都不会自动发布。
+
+维护者发布已验收的 Beta 时，先确认 `main` 检查通过，将轻量标签指向候选源码，在同一提交创建预发布草稿，仅附原始 ZIP 与同名 `.sha256`。用 `gh api repos/{owner}/{repo}/releases --jq '.[] | select(.draft) | [.id,.tag_name]'` 查询草稿编号。在 Actions → [Publish Windows Beta](.github/workflows/release.yml) → Run workflow 中选择 `main` 和版本，输入草稿编号。工作流重新检查候选源码并校验附件，保留原包，发布后需复核公开下载。新版本须先更新工作流中已核验的版本、提交、文件名、大小和摘要。
 
 ## 支持范围
 

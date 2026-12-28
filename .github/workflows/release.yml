@@ -1,0 +1,70 @@
+name: Publish Windows Beta
+run-name: Publish ${{ inputs.version }} from draft ${{ inputs.draft_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Verified Windows version
+        required: true
+        type: choice
+        options: [v0.1.0-beta.1]
+      draft_id:
+        description: Numeric GitHub release draft ID
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency: windows-beta-release
+
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main' && inputs.version == 'v0.1.0-beta.1'
+    uses: ./.github/workflows/ci.yml
+    with:
+      candidate: 436d3506e312385bbc00ae16106a010116cc4e93
+
+  publish:
+    needs: candidate
+    runs-on: windows-2022
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify approved draft and publish as pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.draft_id }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $repo = "repos/$env:GITHUB_REPOSITORY"
+          $sha = '436d3506e312385bbc00ae16106a010116cc4e93'
+          $zip = 'AppPublisher-0.1.0-beta.1+1-Windows-x64.zip'
+          $digest = 'df53c19b0e4f5e9f3117614b43a87c4385adbac128a7e3d09467d0f76593e5a6'
+          if ($env:DRAFT_ID -notmatch '^[1-9][0-9]*$') { throw 'Invalid draft ID' }
+          $ci = gh api "$repo/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$env:GITHUB_SHA&status=success" | ConvertFrom-Json
+          if (!$ci.total_count) { throw 'Windows CI has not passed for this main commit' }
+          $tag = gh api "$repo/git/ref/tags/$env:VERSION" | ConvertFrom-Json
+          if ($tag.object.type -ne 'commit' -or $tag.object.sha -ne $sha) { throw 'Wrong tag target' }
+          $path = "$repo/releases/$env:DRAFT_ID"
+          $draft = gh api $path | ConvertFrom-Json
+          if (!$draft.draft -or !$draft.prerelease -or $draft.tag_name -cne $env:VERSION -or
+              $draft.target_commitish -ne $sha -or $draft.assets.Count -ne 2) { throw 'Unexpected release' }
+          foreach ($name in @($zip, "$zip.sha256")) {
+            $asset = @($draft.assets | Where-Object name -CEQ $name)
+            if ($asset.Count -ne 1 -or $asset[0].state -ne 'uploaded') { throw "Missing $name" }
+            gh api "$repo/releases/assets/$($asset[0].id)" -H 'Accept: application/octet-stream' > $name
+          }
+          if ((Get-Item $zip).Length -ne 15679053 -or (Get-FileHash $zip).Hash -ne $digest -or
+              (Get-Content "$zip.sha256" -Raw).TrimEnd() -cne "$digest  $zip") { throw 'Invalid Windows package' }
+          $current = gh api $path | ConvertFrom-Json
+          if (!$current.draft -or $current.updated_at -ne $draft.updated_at -or
+              ($current.assets.id -join ',') -ne ($draft.assets.id -join ',')) { throw 'Draft changed' }
+          $result = gh api $path --method PATCH -F draft=false -F prerelease=true -f make_latest=false | ConvertFrom-Json
+          if ($result.draft -or !$result.prerelease -or $result.tag_name -cne $env:VERSION) { throw 'Check release state' }
+          $result.html_url
