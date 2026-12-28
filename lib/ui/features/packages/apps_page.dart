@@ -1,0 +1,346 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../data/packages.dart';
+import '../../publisher_shell.dart';
+import '../accounts/accounts_view_model.dart';
+import '../releases/releases_page.dart';
+import '../releases/queue_pages.dart';
+import 'import_panel.dart';
+import 'library_view_model.dart';
+
+class AppsPage extends ConsumerWidget {
+  const AppsPage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final library = ref.watch(libraryProvider).value?.library;
+    final theme = context.theme;
+    return PublisherPage(
+      title: '应用列表',
+      children: [
+        const ImportPanel(),
+        const SizedBox(height: 24),
+        if (library != null) ...[
+          Text(
+            '本地应用 · ${library.apps.length}',
+            style: theme.typography.display.lg,
+          ),
+          const SizedBox(height: 8),
+          if (library.apps.isEmpty) const Text('导入安装包后，在这里管理各个版本。'),
+          for (final entry in library.apps.entries)
+            Builder(
+              builder: (context) {
+                final files = library.forApp(entry.key);
+                final identities = files.map((p) => p.info.identity).toSet();
+                final icon = files.map((p) => p.info.icon).nonNulls.firstOrNull;
+                const fallback = Icon(FLucideIcons.package);
+                return FItem(
+                  prefix: icon == null
+                      ? fallback
+                      : Image.memory(
+                          icon,
+                          width: 32,
+                          height: 32,
+                          errorBuilder: (_, _, _) => fallback,
+                        ),
+                  title: Text(entry.value),
+                  subtitle: Text(
+                    '${identities.map((id) => id.platform).toSet().join(' / ')} · ${identities.length} 个包标识 · ${files.length} 个安装包',
+                  ),
+                  suffix: const Icon(FLucideIcons.chevronRight),
+                  onPress: () => context.push('/apps/${entry.key}'),
+                );
+              },
+            ),
+          const SizedBox(height: 32),
+        ],
+        const ReleaseExamples(byApp: true),
+      ],
+    );
+  }
+}
+
+class AppPage extends ConsumerWidget {
+  const AppPage(this.id, {super.key});
+  final int id;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final picking = GoRouterState.of(context).extra == id;
+    final library = ref.watch(libraryProvider).value?.library;
+    final accounts = ref.watch(accountsProvider).value?.data;
+    final items = library?.forApp(id) ?? const <LocalPackage>[];
+    final groups = <Identity, List<LocalPackage>>{};
+    for (final item in items) {
+      (groups[item.info.identity] ??= []).add(item);
+    }
+    final size = items
+        .where((item) => item.cached)
+        .fold(0, (sum, item) => sum + item.size);
+    return PublisherPage(
+      title: library?.apps[id] ?? '应用详情',
+      backTo: '/apps',
+      children: [
+        if (library?.apps[id] == null)
+          const Text('未找到本地应用')
+        else ...[
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '${groups.length} 个包标识',
+                style: context.theme.typography.body.md,
+              ),
+              FButton(
+                size: .sm,
+                mainAxisSize: .min,
+                onPress: () =>
+                    picking ? context.pop() : context.push('/publish/$id'),
+                child: Text(
+                  picking
+                      ? '返回发布配置'
+                      : ref.read(libraryProvider.notifier).hasDraft(id)
+                      ? '继续模拟草稿'
+                      : '准备发布',
+                ),
+              ),
+              if (!picking &&
+                  ref.read(libraryProvider.notifier).hasDraft(id, live: true))
+                FButton(
+                  size: .sm,
+                  mainAxisSize: .min,
+                  variant: .outline,
+                  onPress: () => context.push('/publish/$id', extra: 'live'),
+                  child: const Text('继续真实草稿'),
+                ),
+              FButton(
+                size: .sm,
+                mainAxisSize: .min,
+                variant: .outline,
+                prefix: const Icon(FLucideIcons.link),
+                onPress: () => context.push('/apps/$id/channels'),
+                child: const Text('渠道绑定'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ImportPanel(preferred: id),
+          QueueList(appId: id),
+          const SizedBox(height: 20),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
+            children: [
+              Text('安装包 · ${items.length} 份，缓存 ${fileSize(size)}'),
+              FButton(
+                mainAxisSize: .min,
+                variant: .outline,
+                onPress: () => context.push('/apps/$id/cache'),
+                child: const Text('管理缓存'),
+              ),
+            ],
+          ),
+          for (final entry in groups.entries) ...[
+            const SizedBox(height: 20),
+            Text(
+              '${entry.key.platform}  ·  ${entry.key.identifier}',
+              style: context.theme.typography.body.md.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (accounts != null)
+              for (final link in accounts.links.where(
+                (e) => e.target.appId == id && e.target.identity == entry.key,
+              ))
+                if (accounts.find(link.accountId) case final a?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      '${a.market.label} · ${a.display} · ${link.statusFor(a)}',
+                      style: context.theme.typography.body.sm,
+                    ),
+                  ),
+            for (final item in entry.value) PackageRow(item),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class PackagePage extends ConsumerStatefulWidget {
+  const PackagePage(this.hash, {this.assign = false, super.key});
+  final bool assign;
+  final String hash;
+  @override
+  ConsumerState<PackagePage> createState() => _PackagePageState();
+}
+
+class _PackagePageState extends ConsumerState<PackagePage> {
+  final name = TextEditingController();
+  void Function()? release;
+  int? selected;
+
+  @override
+  void initState() {
+    super.initState();
+    final state = ref.read(libraryProvider).value;
+    final item = state?.library.find(widget.hash);
+    if (item != null) {
+      final vm = ref.read(libraryProvider.notifier);
+      release = vm.retain(item.hash);
+      name.text = item.info.label ?? '';
+      selected = vm.owner(item.info.identity) ?? vm.suggested(item.hash);
+    }
+  }
+
+  @override
+  void dispose() {
+    release?.call();
+    name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(libraryProvider).value;
+    final item = state?.library.find(widget.hash);
+    if (state == null || item == null) {
+      return const PublisherPage(
+        title: '安装包详情',
+        backTo: '/apps',
+        children: [Text('未找到安装包')],
+      );
+    }
+    final info = item.info;
+    final vm = ref.read(libraryProvider.notifier);
+    final owner = vm.owner(info.identity);
+    final theme = context.theme;
+    final status = info.signature.status;
+    final appId = item.appId;
+    final data = {
+      '文件名': item.filename,
+      '所属应用': ?state.library.apps[appId],
+      '应用标识': '${info.identity.platform}  ·  ${info.identity.identifier}',
+      '版本':
+          '${info.version}  ·  ${info.identity.platform == 'Android' ? '版本码' : '构建号'} ${info.build}',
+      '副本':
+          '${fileSize(item.size)}  ·  ${item.cached ? '已缓存' : '副本已清理，可重新导入原文件'}',
+      'SHA-256': item.hash,
+      if (info.signature.signer case final String signer) '签名身份': signer,
+    };
+    return PublisherPage(
+      title: '安装包详情',
+      backTo: '/apps',
+      children: [
+        Text(
+          status.label,
+          style: theme.typography.display.lg.copyWith(
+            color: status.blocked ? theme.colors.error : null,
+          ),
+        ),
+        if (status == Signature.detected) Text('请核对文件来源。发布前需确认签名未验证的风险。'),
+        const SizedBox(height: 16),
+        for (final entry in data.entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 82,
+                  child: Text(
+                    entry.key,
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.mutedForeground,
+                    ),
+                  ),
+                ),
+                Expanded(child: Text(entry.value)),
+              ],
+            ),
+          ),
+        if (state.message case final String message) Text(message),
+        const SizedBox(height: 16),
+        if (appId != null) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              PackageAction(item, enabled: !state.busy),
+              FButton(
+                mainAxisSize: .min,
+                variant: .outline,
+                onPress: () => context.go('/apps/$appId'),
+                child: const Text('查看应用'),
+              ),
+            ],
+          ),
+        ] else if (!status.blocked && item.cached) ...[
+          Text('确认应用归属', style: theme.typography.display.lg),
+          Text(item.conflict ?? '确认后，同平台、同包标识且签名一致的待确认包也会归入这个应用。'),
+          if (state.library.apps.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final entry in state.library.apps.entries)
+                  if (owner == null || entry.key == owner)
+                    FButton(
+                      mainAxisSize: .min,
+                      variant: (selected ?? owner) == entry.key
+                          ? .primary
+                          : .outline,
+                      onPress: () => setState(() => selected = entry.key),
+                      child: Text(entry.value),
+                    ),
+                if (owner == null)
+                  FButton(
+                    mainAxisSize: .min,
+                    variant: selected == null ? .primary : .outline,
+                    onPress: () => setState(() => selected = null),
+                    child: const Text('新建应用'),
+                  ),
+              ],
+            ),
+          ],
+          if (selected == null && owner == null) ...[
+            const SizedBox(height: 12),
+            FTextField(
+              control: .managed(controller: name),
+              label: const Text('应用名称'),
+              hint: '仅在本机显示',
+              maxLength: 80,
+            ),
+          ],
+          const SizedBox(height: 14),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FButton(
+              mainAxisSize: .min,
+              onPress: state.busy
+                  ? null
+                  : () {
+                      final saved = vm.confirm(
+                        item.hash,
+                        appId: owner ?? selected,
+                        name: name.text,
+                      );
+                      if (saved && widget.assign && context.canPop()) {
+                        context.pop();
+                      }
+                    },
+              child: const Text('确认归属'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

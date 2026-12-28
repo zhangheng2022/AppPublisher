@@ -1,0 +1,88 @@
+import 'dart:typed_data';
+
+enum Signature {
+  verified('签名验证通过'),
+  detected('检测到签名，尚未验证'),
+  unsigned('未签名，禁止发布'),
+  invalid('签名验证失败，禁止发布'),
+  unknown('签名结构不明，禁止发布');
+
+  const Signature(this.label);
+  final String label;
+  bool get blocked => this != verified && this != detected;
+}
+
+typedef Verification = ({Signature status, String? signer});
+typedef Identity = ({String platform, String identifier});
+
+enum ApkKind {
+  arm32('32 位 ARM'),
+  arm64('64 位 ARM'),
+  universal('通用 ARM'),
+  portable('未发现原生库'),
+  other('其他或未知架构');
+
+  const ApkKind(this.label);
+  final String label;
+}
+
+class PackageInfo {
+  const PackageInfo({
+    required this.identity,
+    required this.version,
+    required this.build,
+    required this.signature,
+    this.label,
+    this.icon,
+    this.apkKind,
+  });
+  final Identity identity;
+  final String version, build;
+  final String? label;
+  final Verification signature;
+  final Uint8List? icon;
+  final ApkKind? apkKind;
+}
+
+class LocalPackage {
+  const LocalPackage({
+    required this.hash,
+    required this.filename,
+    required this.size,
+    required this.info,
+    required this.appId,
+    required this.cached,
+    required this.used,
+    this.conflict,
+  });
+  final String hash, filename;
+  final int size;
+  final PackageInfo info;
+  final int? appId;
+  final String? conflict;
+  final bool cached;
+  final DateTime used;
+}
+
+enum CleanupMode {
+  manual('手动清理'),
+  versions('保留版本数'),
+  days('按天清理');
+
+  const CleanupMode(this.label);
+  final String label;
+}
+
+typedef Policy = ({CleanupMode mode, int limit});
+
+class Library {
+  const Library(this.apps, this.packages, this.policy);
+  final Map<int, String> apps;
+  final List<LocalPackage> packages;
+  final Policy policy;
+
+  Iterable<LocalPackage> forApp(int id) =>
+      packages.where((item) => item.appId == id);
+  LocalPackage? find(String hash) =>
+      packages.where((item) => item.hash == hash).firstOrNull;
+}

@@ -2,40 +2,38 @@
 
 ## Project Structure
 
-AppPublisher is a Flutter desktop app for Windows and macOS. The current UI explains how to prepare signed packages. Package import, account management, and store uploads are still planned.
+AppPublisher defaults to simulation. Enable live access per account. Isolate drafts and batches by environment. See [architecture](docs/architecture.md) and [store research](docs/store-research.md).
 
-- `lib/main.dart` sets up Forui, Chinese localization, and system light and dark themes.
-- `lib/home_page.dart` contains the interactive package guide. Its widget tests live in `test/home_page_test.dart`.
-- `windows/` and `macos/` contain the native runners. App icons live in `windows/runner/resources/` and `macos/Runner/Assets.xcassets/`. Declare shared Flutter assets in `pubspec.yaml`.
-- Consult `docs/store-research.md` for store permissions, review behavior, and validation plans.
+- `lib/main.dart` starts Riverpod’s root `ProviderScope`. `lib/app/` owns localization, Forui themes and go_router configuration.
+- `lib/ui/publisher_shell.dart` owns navigation and layout. Group pages under `lib/ui/features/`. Keep transient state local. Share state and dependencies through handwritten Riverpod providers. Isolate SQLite and files in `lib/data/services/`. Coordinate imports and retention in `lib/data/repositories/`.
+- Native runners live in `windows/` and `macos/`. Keep icons in `windows/runner/resources/` and `macos/Runner/Assets.xcassets/`. Declare shared assets in `pubspec.yaml`.
 
-## Build, Test, and Development Commands
+## Local Development
 
-Use Flutter 3.50.4 with Dart 3.14.4. Windows builds need Visual Studio with Desktop development with C++. macOS builds need Xcode.
+Run Flutter 3.50.4 and Dart 3.14.4 from the root.
 
-Run these commands from the repository root.
+- `flutter pub get` resolves dependencies. Commit lockfile changes.
+- `flutter run -d windows` or `flutter run -d macos` launches on the matching host.
+- `dart format lib test tool` formats project code.
+- `dart run tool/check.dart` checks formatting, strict `flutter_lints` analysis and tests. Fix the first failure and rerun.
+- `flutter build windows --debug --no-pub` verifies Windows builds. Substitute `macos` on a Mac.
 
-- `flutter pub get` resolves dependencies.
-- `flutter run -d windows` or `flutter run -d macos` launches the app on the corresponding host.
-- `dart format lib test` formats Dart source and tests.
-- `flutter analyze` checks the project against `analysis_options.yaml` and `flutter_lints`.
-- `flutter test` runs the full suite.
-- `flutter build windows` or `flutter build macos` builds a release for the host platform.
+## Style and Tests
 
-## Coding Style and Naming
+Use two spaces, `lower_snake_case.dart` filenames, `UpperCamelCase` types and `lowerCamelCase` members. Prefer `const`, Forui widgets, `context.theme` and Simplified Chinese UI copy.
 
-Use two-space indentation, `lower_snake_case.dart` filenames, `UpperCamelCase` types, and `lowerCamelCase` members. Prefer `const` constructors where possible. Reuse Forui widgets and `context.theme` colors and typography. Keep user-facing copy in Simplified Chinese.
+Mirror source paths under `test/` with `_test.dart`. Run `flutter test test/ui/features/home/home_page_test.dart` for the workbench. Use `flutter_test`, isolated provider scopes and fakes. Use synthetic fixtures under `test/data/` and temporary directories. Never open the real library in tests. Cover failure paths. No coverage threshold is configured.
 
-## Testing Guidelines
+## Agent Tools
 
-Use `flutter_test` and mirror source filenames under `test/` with the `_test.dart` suffix. Run a focused test with `flutter test test/home_page_test.dart`. Cover changed interactions and check dark mode and narrow windows for layout changes. No minimum coverage percentage is configured.
+Use Dart MCP or CLI checks. Follow `.agents/skills/`. Preserve vendor examples.
+
+Use local Graphify on `lib/` for structural changes, Ponytail for simplicity and Impeccable for light, dark, keyboard and narrow-window checks. Otherwise inspect imports, callers, tests and Flutter renders.
 
 ## Commits and Pull Requests
 
-The only existing commit uses an imperative subject beginning with “Document AppPublisher scope”. Follow that pattern with a concise summary such as `Add package selection to the home page`.
+Use short imperatives like `Add package selection`. Describe behavior, link issues, list checks and platforms, and attach UI screenshots.
 
-Describe the change, link relevant issues, and list checks run and platforms tested. Include screenshots for visible UI changes.
+## Publishing Safety
 
-## Security and Publishing
-
-Accept pre-signed packages only. Never build or re-sign users’ apps. Keep real packages, keys, tokens, and sensitive logs out of Git and issues. Explicitly flag any upload that also submits an app for review.
+Accept signed packages only. Never build or re-sign users’ apps. Keep secrets in `CredentialVault`. Test with synthetic accounts and mock HTTP. Keep channel protocols in `lib/data/services/stores/`. Simulation never grants authorization. Protect draft and pending task files. Recheck bindings and hashes on resume. Query uncertain requests without resending. Track reviews separately from uploads. Manual records cannot authorize release. Confirm Apple releases separately, recheck builds and persist intent before sending. Keep real packages, credentials and sensitive logs out of Git, tests and issues. Require explicit confirmation before uploads and flag review submissions.

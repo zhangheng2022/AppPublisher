@@ -1,16 +1,33 @@
 name: app_publisher
 description: "A desktop application for publishing signed app packages to multiple stores."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.0-beta.1+1
 
 environment:
   sdk: ^3.14.4
 
 dependencies:
+  archive: ^4.8.0
+  crypto: ^3.0.8
+  dart_jsonwebtoken: ^3.4.2
+  desktop_drop: ^0.8.4
+  ffi: ^2.2.0
+  file_selector: ^1.1.0
   flutter:
     sdk: flutter
+  flutter_riverpod: ^3.5.0
+  flutter_secure_storage: ^11.2.0
   forui: ^0.28.1
+  go_router: ^18.2.1
+  http: ^1.7.0
   material_ui: ^1.1.0
+  path: ^1.9.1
+  path_provider: ^2.1.7
+  plist_parser: ^0.3.0
+  pointycastle: ^4.0.0
+  sqlite3: ^3.9.4
+  url_launcher: ^6.3.3
+  win32: ^6.4.0
 
 dev_dependencies:
   flutter_test:

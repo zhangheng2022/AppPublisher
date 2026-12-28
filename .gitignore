@@ -31,3 +31,4 @@ credentials.json
 *.keystore
 *.mobileprovision
 key.properties
+/lib/graphify-out/

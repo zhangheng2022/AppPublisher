@@ -1,0 +1,708 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:app_publisher/data/accounts.dart';
+import 'package:app_publisher/data/publishing.dart';
+import 'package:app_publisher/data/release_tasks.dart';
+import 'package:app_publisher/data/repositories/release_queue.dart';
+import 'package:app_publisher/data/services/stores/store_client.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+
+import '../fixtures.dart';
+import '../live_fixture.dart';
+
+void main() {
+  late LiveFixture f;
+  ReleaseQueue queue() => f.packages.queue;
+  ReleaseTask job() => queue().tasks.job(1);
+  void advance() => queue().tasks.db.execute('UPDATE release_jobs SET due=0');
+  setUp(() => f = LiveFixture()..open());
+  tearDown(() {
+    f.dispose();
+    expect(f.unexpected, isEmpty);
+  });
+  Future<void> confirm({int count = 1}) async {
+    final review = await f.repo.check(1, live: true);
+    expect(
+      review.included,
+      hasLength(count),
+      reason: review.results.map((r) => r.errors).toString(),
+    );
+    await f.repo.confirm(
+      review,
+      acceptSignature: true,
+      acceptVersion: true,
+      acceptPartial: true,
+    );
+  }
+
+  Future<void> prepare([
+    Market market = Market.huawei,
+    PublishAction action = PublishAction.automatic,
+  ]) async {
+    final file = market == Market.apple
+        ? await f.add('pine.ipa', ipa())
+        : await f.add('pine.apk', apk());
+    await f.bindOnline(market, file, action: action);
+    await confirm();
+  }
+
+  for (final m in Market.values) {
+    test('${m.label} 已上架版本更新并提审，文件字节、鉴权和请求次数', () async {
+      await prepare(m);
+      final q = queue();
+      for (int i = 0; i < 5 && !job().phase.terminal; i++) {
+        advance();
+        await q.tick();
+        expect(q.error, isNull);
+      }
+      final j = job();
+      expect(
+        j.phase,
+        TaskPhase.submitted,
+        reason:
+            '${j.message} ${f.requests.map((r) => r.url.pathSegments.last)}',
+      );
+      expect(j.live, isTrue);
+      expect(j.files.single.offset, j.files.single.size);
+      final bytes = f.store.copy(j.files.single.hash).readAsBytesSync();
+      final route = switch (m) {
+        Market.apple => 'part',
+        Market.huawei || Market.tencent => 'file',
+        Market.honor => 'file-upload',
+        Market.oppo => 'post',
+        Market.xiaomi => 'push',
+        Market.vivo => 'rest',
+      };
+      final files = f
+          .calls(route)
+          .where(
+            (r) => m != Market.vivo || body(r).contains('app.upload.apk.app'),
+          );
+      expect(files, hasLength(m == Market.apple ? 2 : 1));
+      if ({Market.apple, Market.huawei, Market.tencent}.contains(m)) {
+        expect(files.expand((r) => r.bodyBytes), orderedEquals(bytes));
+        for (final req in files) {
+          expect(req.method, 'PUT');
+          expect(req.headers.containsKey('authorization'), isFalse);
+        }
+      } else {
+        expect(
+          latin1.decode(files.single.bodyBytes),
+          contains(latin1.decode(bytes)),
+        );
+        expect(files.single.method, 'POST');
+      }
+      final endpoint = switch (m) {
+        Market.apple => 'review',
+        Market.huawei => 'app-submit',
+        Market.honor => 'submit-audit',
+        Market.oppo => 'upd',
+        Market.xiaomi => 'push',
+        Market.vivo => 'rest',
+        Market.tencent => 'update_app',
+      };
+      final submit = f
+          .calls(endpoint)
+          .where(
+            (r) => m != Market.vivo || body(r).contains('app.sync.update.app'),
+          )
+          .single;
+      expect(submit.method, m == Market.apple ? 'PATCH' : 'POST');
+      expect(
+        f.requests.indexOf(submit),
+        greaterThanOrEqualTo(f.requests.indexOf(files.last)),
+      );
+      expect(f.requests.every((r) => r.url.scheme == 'https'), isTrue);
+      if ({Market.huawei, Market.honor, Market.oppo}.contains(m)) {
+        expect(f.calls('token'), hasLength(1));
+      }
+      if (m == Market.apple) {
+        expect(submit.headers['authorization'], startsWith('Bearer ey'));
+        expect(q.tasks.steps(1), containsPair('build', 'build'));
+      } else if (m == Market.xiaomi) {
+        expect(body(submit), contains('name="SIG"'));
+        expect(body(submit), isNot(contains(key)));
+      } else if ({Market.huawei, Market.honor}.contains(m)) {
+        expect(submit.headers['authorization'], 'Bearer $token');
+      } else {
+        final fields = Map.of(submit.bodyFields);
+        final signature = fields.remove(m == Market.oppo ? 'api_sign' : 'sign');
+        final keys = fields.keys.toList()..sort();
+        final plain = keys.map((k) => '$k=${fields[k]}').join('&');
+        expect(
+          signature,
+          Hmac(sha256, utf8.encode(key)).convert(utf8.encode(plain)).toString(),
+        );
+      }
+      final db = q.tasks.db;
+      expect(db.select('select * from simulated_calls'), isEmpty);
+      for (final table in [
+        'remote_steps',
+        'release_jobs',
+        'mock_confirmations',
+        'release_files',
+      ]) {
+        final saved = db
+            .select('select * from $table')
+            .map((r) => r.values.join())
+            .join();
+        for (final secret in [token, key, 'private-url']) {
+          expect(saved, isNot(contains(secret)));
+        }
+      }
+    });
+  }
+
+  test('批次隔离，Apple 仅上传，华为等待解析，小米仅上传留在草稿', () async {
+    final p = await f.add('pine.apk', apk());
+    final ios = await f.add('pine.ipa', ipa(), appId: 1);
+    final sim = await f.bind(Market.huawei, p);
+    final draft = f.repo.read(1)..notes = '模拟';
+    draft.rows.add(sim);
+    f.repo.save(draft);
+    await f.bindOnline(Market.apple, ios, action: PublishAction.upload);
+    await f.bindOnline(Market.huawei, p);
+    await f.bindOnline(Market.xiaomi, p, action: PublishAction.upload);
+    final check = await f.repo.check(1, live: true);
+    expect(check.results.last.skip, isTrue);
+    await expectLater(
+      f.repo.confirm(
+        check,
+        acceptSignature: false,
+        acceptVersion: true,
+        acceptPartial: true,
+      ),
+      throwsA(isA<DraftError>()),
+    );
+    await expectLater(
+      f.repo.confirm(
+        check,
+        acceptSignature: true,
+        acceptVersion: true,
+        acceptPartial: false,
+      ),
+      throwsA(isA<DraftError>()),
+    );
+    await confirm(count: 2);
+    expect(f.repo.read(1, live: true).rows.single.market, Market.xiaomi);
+    expect(f.repo.read(1).rows.single.linkId, sim.linkId);
+    final q = queue();
+    await q.tick();
+    await q.tick();
+    expect(q.tasks.job(2).due - q.now, greaterThan(110000));
+    expect(f.calls('app-submit'), isEmpty);
+    f.packages.close();
+    f.open();
+    advance();
+    await queue().tick();
+    expect(job().phase, TaskPhase.staged);
+    expect(queue().tasks.job(2).phase, TaskPhase.submitted);
+    expect(f.calls('app-file-info'), hasLength(1));
+    expect(f.calls('app-submit'), hasLength(1));
+    expect(f.calls('file'), hasLength(1));
+    expect(f.calls('push'), isEmpty);
+    expect(
+      f.calls('appStoreVersions').where((r) => r.method != 'GET'),
+      isEmpty,
+    );
+    expect(f.calls('part'), hasLength(2));
+  });
+
+  test('已送达的 Apple 构建不能用来重放结果未知的版本写入', () async {
+    await prepare(Market.apple);
+    await queue().tick();
+    advance();
+    await queue().tick();
+    f.intercept = (r) async =>
+        r.method == 'POST' && r.url.path.endsWith('appStoreVersions')
+        ? http.Response('{', 200)
+        : null;
+    await queue().tick();
+    expect(job().phase, TaskPhase.unknown);
+    f.packages.close();
+    f.open();
+    await queue().tick();
+    expect(job().phase, TaskPhase.unknown);
+    queue().retry(1);
+    queue().cancel(1);
+    expect(queue().tasks.protected, contains(job().files.first.hash));
+    expect(
+      () => queue().resolveManually(1, pkg, 'wrong', submitted: false),
+      throwsA(isA<DraftError>()),
+    );
+    queue().resolveManually(1, pkg, '42.1', submitted: false);
+    expect(job().phase, TaskPhase.cancelled);
+    expect(
+      f.calls('appStoreVersions').where((r) => r.method == 'POST'),
+      hasLength(1),
+    );
+  });
+
+  test('Apple 关联审核范围变化时不提交，手动放行另需确认', () async {
+    await prepare(Market.apple, PublishAction.manual);
+    f.intercept = (r) async => r.url.path.endsWith('/items')
+        ? reply({
+            'data': [
+              {'id': 'line'},
+              {'id': 'unexpected'},
+            ],
+          })
+        : null;
+    for (int i = 0; i < 3; i++) {
+      advance();
+      await queue().tick();
+    }
+    expect(job().phase, TaskPhase.unknown);
+    expect(f.calls('review'), isEmpty);
+    final api = await f.store.live!.open(f.accounts.state.find(1)!);
+    addTearDown(api.close);
+    api.beforeWrite = () {};
+    await expectLater(
+      api.releaseApple('123', 'version', build: 'build', confirmed: false),
+      throwsA(isA<StoreFailure>()),
+    );
+    expect(
+      await api.releaseApple('123', 'version', build: 'build', confirmed: true),
+      'release',
+    );
+    expect(f.calls('appStoreVersionReleaseRequests'), hasLength(1));
+  });
+
+  test('小米双包与图标一次推送，响应丢失只允许人工核对', () async {
+    final p = await f.add('32.apk', {
+      ...apk(),
+      'lib/armeabi-v7a/a.so': [1],
+    });
+    await f.add('64.apk', {
+      ...apk(),
+      'lib/arm64-v8a/a.so': [2],
+    });
+    await f.bindOnline(Market.xiaomi, p);
+    await confirm();
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('/push')) {
+        throw http.ClientException('fixture-secret');
+      }
+      return null;
+    };
+    await queue().tick();
+    expect(job().phase, TaskPhase.unknown);
+    expect(job().message, isNot(contains(key)));
+    queue().reconcile(1);
+    await queue().tick();
+    expect(job().phase, TaskPhase.unknown);
+    final text = body(f.calls('push').single);
+    for (final part in ['apk', 'secondApk', 'icon']) {
+      expect(text, contains('name="$part"'));
+    }
+    queue().resolveManually(1, pkg, '25', submitted: true);
+    expect(job().phase, TaskPhase.submitted);
+  });
+
+  test('OPPO 异步任务失败不重放更新', () async {
+    await prepare(Market.oppo);
+    await queue().tick();
+    await queue().tick();
+    expect(job().phase, TaskPhase.processing);
+    f.intercept = (r) async => r.url.path.endsWith('/task-state')
+        ? reply({
+            'errno': 0,
+            'data': {'pkg_name': pkg, 'version_code': 25, 'task_state': 3},
+          })
+        : null;
+    advance();
+    await queue().tick();
+    expect(job().phase, TaskPhase.unknown);
+    queue().retry(1);
+    await queue().tick();
+    expect(f.calls('upd'), hasLength(1));
+  });
+
+  test('荣耀返回其他文件名时不传包、不提审', () async {
+    await prepare(Market.honor);
+    f.intercept = (r) async => r.url.path.endsWith('get-file-upload-url')
+        ? reply({
+            'code': 0,
+            'data': [
+              {
+                'fileName': 'other.apk',
+                'objectId': '88',
+                'uploadUrl': 'https://appmarket-openapi-drcn.cloud.honor.com/openapi/v1/publish/file-upload?appId=123&objectId=88',
+              },
+            ],
+          })
+        : null;
+    await queue().tick();
+    expect(job().phase, TaskPhase.unknown);
+    expect(f.calls('file-upload'), isEmpty);
+    expect(f.calls('submit-audit'), isEmpty);
+  });
+  test('真实账号撤销授权后不允许执行已确认任务', () async {
+    await prepare();
+    final before = f.requests.length;
+    f.accounts.connect(f.accounts.state.find(1)!, false);
+    await queue().tick();
+    expect(job().phase, TaskPhase.blocked);
+    expect(f.requests.length, before);
+  });
+
+  test('远端版本变化使旧确认失效，重复点击无法再入队', () async {
+    await f.bindOnline(Market.huawei, await f.add('pine.apk', apk()));
+    final report = await f.repo.check(1, live: true);
+    Future<int> submit() => f.repo.confirm(
+      report,
+      acceptSignature: true,
+      acceptVersion: true,
+      acceptPartial: true,
+    );
+    f.previous = 2;
+    await expectLater(submit(), throwsA(isA<DraftError>()));
+    f.previous = 1;
+    await submit();
+    await expectLater(submit(), throwsA(isA<DraftError>()));
+    expect(queue().tasks.batches(), hasLength(1));
+    expect(f.calls('file'), isEmpty);
+  });
+
+  test('令牌按账号复用，拒绝后再授权；上传地址须匹配渠道', () async {
+    final a = await f.account(Market.huawei);
+    final store = f.store.live!;
+    expect(f.requests, isEmpty);
+    await Future.wait([store.lookup(a, pkg), store.lookup(a, pkg)]);
+    expect(f.calls('token'), hasLength(1));
+    for (final status in [401, 403]) {
+      f.intercept = (r) async => r.url.path.endsWith('/appid-list')
+          ? http.Response(key, status)
+          : null;
+      await expectLater(store.lookup(a, pkg), throwsA(isA<StoreFailure>()));
+      f.intercept = null;
+      await store.lookup(a, pkg);
+    }
+    expect(f.calls('token'), hasLength(3));
+    final api = await store.open(a);
+    addTearDown(api.close);
+    for (final url in [
+      'https://myhuaweicloud.com.example.org',
+      'http://obs.myhuaweicloud.com',
+      'https://user@huawei.com',
+      'https://huawei.com:4000',
+    ]) {
+      expect(() => api.destination(url), throwsA(isA<StoreFailure>()));
+    }
+  });
+
+  test('429 按服务端间隔等待，不绕过限流', () async {
+    await prepare();
+    f.intercept = (r) async => r.method == 'PUT'
+        ? http.Response('', 429, headers: {'retry-after': '180'})
+        : null;
+    await queue().tick();
+    expect(job().phase, TaskPhase.waiting);
+    expect(job().due - queue().now, greaterThan(175000));
+    expect(() => queue().retry(1), throwsA(isA<DraftError>()));
+    await queue().tick();
+    expect(f.calls('file'), hasLength(1));
+  });
+
+  test('vivo 暂存重启需核实，过期确认后仅重传失效文件，再确认才能提审', () async {
+    await prepare(Market.vivo, PublishAction.upload);
+    await queue().tick();
+    expect(job().phase, TaskPhase.staged);
+    f.packages.close();
+    f.open();
+    final q = queue();
+    await q.tick();
+    expect(job().phase, TaskPhase.verifyReceipt);
+    final hash = job().files.single.hash;
+    q.verifyFile(1, hash, valid: false);
+    await q.tick();
+    expect(job().phase, TaskPhase.expired);
+    q.reupload(1);
+    await q.tick();
+    expect(job().phase, TaskPhase.staged);
+    expect(
+      f.calls('rest').where((r) => body(r).contains('app.upload.apk.app')),
+      hasLength(2),
+    );
+    q.submit(
+      1,
+      PublishAction.automatic,
+      '这是新版本说明',
+      details: {'compatibleDevice': '2'},
+    );
+    expect(object(job().input['extras'])['compatibleDevice'], '2');
+    await q.tick();
+    expect(job().phase, TaskPhase.submitted);
+    expect(
+      f.calls('rest').where((r) => body(r).contains('app.sync.update.app')),
+      hasLength(1),
+    );
+  });
+
+  test('应用宝更新响应不明，重启只查，不能取消解锁', () async {
+    await prepare(Market.tencent);
+    f.intercept = (r) async => r.url.path.endsWith('/update_app')
+        ? http.Response('not json', 200)
+        : null;
+    await queue().tick();
+    await queue().tick();
+    expect(job().phase, TaskPhase.unknown);
+    queue().cancel(1);
+    f.packages.close();
+    f.open();
+    await queue().tick();
+    expect(job().phase, TaskPhase.unknown);
+    expect(f.calls('update_app'), hasLength(1));
+    expect(f.calls('file'), hasLength(1));
+  });
+
+  test('大文件按需分块，提前停止读取不汇报整包完成', () async {
+    const size = 64 * 1024 * 1024;
+    final source = File('${f.root.path}/large.bin');
+    final out = source.openSync(mode: FileMode.write);
+    try {
+      out.truncateSync(size);
+    } finally {
+      out.closeSync();
+    }
+    final file = TransferFile('test', 'large.apk', 'single', '1', '1', size);
+    var progress = 0;
+    final stream = PackageBody(file, source, (_, n) => progress = n);
+    final first = await stream.read().take(3).toList();
+    expect(first.expand((b) => b).length, lessThan(size));
+    expect(progress, inInclusiveRange(1, size - 1));
+    expect(
+      await stream.read(size - 10).expand((b) => b).toList(),
+      Uint8List(10),
+    );
+    expect(progress, size);
+  });
+
+  test('传输中暂停并取消只允许查回执，不能意外送审', () async {
+    await prepare(Market.honor);
+    final entered = Completer<void>(), release = Completer<void>();
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('/file-upload')) {
+        entered.complete();
+        await release.future;
+        throw TimeoutException('private-url');
+      }
+      return null;
+    };
+    final q = queue();
+    final pending = q.tick();
+    await entered.future.timeout(const Duration(seconds: 5));
+    expect(job().phase, TaskPhase.sending);
+    q.pause(1, true, target: 1);
+    q.cancel(1);
+    release.complete();
+    await pending;
+    q.reconcile(1);
+    await q.tick();
+    expect(job().phase, TaskPhase.unknown);
+    expect(f.calls('file-upload'), hasLength(1));
+    expect(f.calls('submit-audit'), isEmpty);
+  });
+
+  test('iOS 旧版本阻断，商店处理未完成不能修改版本或提审', () async {
+    await f.bindOnline(Market.apple, await f.add('pine.ipa', ipa()));
+    f.intercept = (r) async =>
+        r.url.queryParameters['filter[appVersionState]'] ==
+            'READY_FOR_DISTRIBUTION'
+        ? reply({
+            'data': [
+              {
+                'id': 'old',
+                'attributes': {'versionString': '2.10'},
+              },
+            ],
+          })
+        : null;
+    expect((await f.repo.check(1, live: true)).included, isEmpty);
+    f.intercept = null;
+    await confirm();
+    await queue().tick();
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('/upload')) {
+        final res = object(f.respond(r));
+        object(object(res['data'])['attributes'])['state'] = {
+          'state': 'PROCESSING',
+        };
+        return reply(res);
+      }
+      return null;
+    };
+    advance();
+    await queue().tick();
+    expect(job().phase, TaskPhase.processing);
+    expect(
+      f.calls('appStoreVersions').where((r) => r.method == 'POST'),
+      isEmpty,
+    );
+  });
+
+  for (final market in Market.values) {
+    test('${market.label} 拒绝授权、限流或响应损坏时不绑定', () async {
+      final account = await f.account(market);
+      for (final resp in [
+        http.Response(key, 403),
+        http.Response('', 429),
+        http.Response('{', 200),
+      ]) {
+        f.intercept = (_) async => resp;
+        await expectLater(
+          f.store.live!.lookup(account, pkg),
+          throwsA(isA<StoreFailure>()),
+        );
+      }
+      expect(f.accounts.state.links, isEmpty);
+      expect(queue().tasks.pending, isEmpty);
+    });
+  }
+
+  test('真实仅上传记录不可改为自动提审', () async {
+    await prepare(Market.honor, PublishAction.upload);
+    final db = queue().tasks.db;
+    db.execute("UPDATE release_jobs SET action='automatic' WHERE id=1");
+    expect(job, throwsA(isA<DraftError>()));
+    expect(f.calls('file-upload'), isEmpty);
+  });
+
+  for (final market in [Market.oppo, Market.tencent, Market.vivo]) {
+    test('${market.label} 双包分别上传并在同一请求引用对应架构', () async {
+      final p = await f.add('32.apk', {
+        ...apk(),
+        'lib/armeabi-v7a/a.so': [1],
+      });
+      final p64 = await f.add('64.apk', {
+        ...apk(),
+        'lib/arm64-v8a/a.so': [2],
+      });
+      final hashes = {'32': p.hash, '64': p64.hash};
+      await f.bindOnline(market, p);
+      final draft = f.repo.read(1, live: true);
+      draft.rows.single
+        ..dual = true
+        ..suggest(f.repo.library, 1);
+      f.repo.save(draft);
+      await confirm();
+      int uploads = 0;
+      f.intercept = (r) async {
+        final route = r.url.pathSegments.last;
+        if (route == 'get-upload-url') {
+          uploads++;
+          return reply({
+            'errno': 0,
+            'data': {
+              'upload_url': 'https://upload.heytap.com/post',
+              'sign': 'ticket-$uploads',
+            },
+          });
+        }
+        if (route == 'post') {
+          return reply({
+            'errno': 0,
+            'data': {'url': 'https://files.heytap.com/$uploads.apk'},
+          });
+        }
+        if (route == 'get_file_upload_info') {
+          uploads++;
+          return reply({
+            'ret': 0,
+            'serial_number': 'file-$uploads',
+            'pre_sign_url': 'https://cos.myqcloud.com/file?sign=$uploads',
+          });
+        }
+        if (route == 'rest') {
+          final text = body(r);
+          if (text.contains('app.upload.apk.app.')) {
+            final role = text.contains('app.upload.apk.app.32') ? '32' : '64';
+            uploads++;
+            final digest = md5.convert(
+              f.store.copy(hashes[role]!).readAsBytesSync(),
+            );
+            return reply({
+              'code': 0,
+              'data': {
+                'packageName': pkg,
+                'versionCode': 25,
+                'fileMd5': digest.toString(),
+                'serialnumber': 'file-$role',
+              },
+            });
+          }
+          if (text.contains('app.sync.update.subpackage.app')) {
+            return reply({'code': 0});
+          }
+        }
+        return null;
+      };
+      for (int i = 0; i < 4; i++) {
+        advance();
+        await queue().tick();
+      }
+      expect(job().phase, TaskPhase.submitted, reason: job().message);
+      expect(uploads, 2);
+      expect(job().files.map((v) => v.role), ['32', '64']);
+      if (market == Market.oppo) {
+        final upload = f.calls('post').toList();
+        expect(body(upload.first), contains('ticket-1'));
+        expect(body(upload.last), contains('ticket-2'));
+        final files = rows(
+          jsonDecode(f.calls('upd').single.bodyFields['apk_url']!),
+        );
+        expect(files.map((v) => v['cpu_code']), [32, 64]);
+        expect(files.first['url'], endsWith('/1.apk'));
+        expect(files.last['url'], endsWith('/2.apk'));
+      } else if (market == Market.tencent) {
+        final fields = f.calls('update_app').single.bodyFields;
+        expect(fields['apk32_file_serial_number'], 'file-1');
+        expect(fields['apk64_file_serial_number'], 'file-2');
+      } else {
+        final fields = f
+            .calls('rest')
+            .where((r) => body(r).contains('app.sync.update.subpackage.app'))
+            .single
+            .bodyFields;
+        expect(fields['apk32'], 'file-32');
+        expect(fields['apk64'], 'file-64');
+      }
+    });
+  }
+
+  test('查询期间撤权使迟到的响应失效，重新启用后旧证据不可用', () async {
+    final p = await f.add('pine.apk', apk());
+    final a = await f.account(Market.huawei);
+    final target = (appId: 1, identity: p.info.identity);
+    final original = await f.accounts.query(a, target, Scenario.unique);
+    final entered = Completer<void>(), resume = Completer<void>();
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('app-info')) {
+        entered.complete();
+        await resume.future;
+      }
+      return null;
+    };
+    final pending = f.accounts.query(a, target, Scenario.unique);
+    await entered.future.timeout(const Duration(seconds: 4));
+    f.accounts.connect(a, false);
+    resume.complete();
+    await expectLater(pending, throwsA(isA<AccountError>()));
+    f.accounts.connect(f.accounts.state.find(1)!, true);
+    expect(
+      () => f.accounts.confirm(
+        f.accounts.state.find(1)!,
+        target,
+        original.candidates.single,
+        evidence: original,
+      ),
+      throwsA(isA<AccountError>()),
+    );
+    expect(f.accounts.state.links, isEmpty);
+  });
+}

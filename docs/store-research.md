@@ -6,6 +6,40 @@
 
 本次阅读了商店官方接口及后台帮助，核对了 Apple OpenAPI 4.6.1、Google Android Publisher v3 Discovery（revision 20261216）和一个 Dart 解析库的源码。下文的能力是文档结论，排期与产品行为是建议。**真实账号联调为零，没有上传、提审或发布任何应用。**
 
+## M7 审核与上架
+
+[状态映射](../lib/data/services/stores/review_status.dart)与[合成回包](../test/data/review_fixture.dart)对应下表。字段组合用于离线验证，真实账号权限、状态码含义及返回字段仍须逐渠道联调。只读查询不能代替用户确认。表中的版本码 25 是测试数据。
+
+| 渠道 | 判定在架所用样例 | 限制及待验证项 |
+| --- | --- | --- |
+| [Apple](https://developer.apple.com/documentation/appstoreconnectapi/review-submissions) | 应用、iOS 版本、构建和审核条目匹配，版本为 `READY_FOR_DISTRIBUTION`，至少一个可售地区返回 `AVAILABLE` | 仅手动模式且条目通过、版本待开发者放行时开放[单目标请求](https://developer.apple.com/documentation/appstoreconnectapi/app-store-version-release-requests)。需验证角色权限和地区分发延迟 |
+| [华为](https://developer.huawei.com/consumer/cn/doc/APPGallery-connect-References/agcapi-app-info-query-0000001158365045/) | 包名查到唯一应用，`releaseState=0` 且 `onShelfVersionCode=25` | 须区分待审版本与旧在架版本，核对驳回原因字段 |
+| [荣耀](https://developer.honor.com/cn/doc/guides/101359) | 当前申请 ID、应用及包名一致，`auditResult=1`，申请及详情版本均为 25 | 当前申请改变后转待核实。须核实详情中在架版本字段及授权 |
+| [小米](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134) | 推送受理后到后台核对，人工填写包名、版本及构建 | 无自动在架结论，停止轮询，允许追加更正 |
+| [OPPO](https://open.oppomobile.com/documentation/page/info?id=11001) | 更新任务成功，详情包名一致、版本码 25、`audit_status=111`，无待更新标识 | 仅异步任务成功不能证明在架。需核对审核组合状态 |
+| [vivo](https://dev.vivo.com.cn/documentCenter/doc/346) | 包名及版本码匹配，`status=3` 且 `saleStatus=1` | 核对上架范围和双包版本依据，单侧匹配不计入在架 |
+| [应用宝](https://wikinew.open.qq.com/index.html#/iwiki/4015262492) | 账号应用 ID、包名及详情版本匹配，更新状态 `audit_status=3`，若带版本码须一致 | 需复核更新状态与在架版本归属，驳回结果必须能归属本次构建 |
+
+[审核队列测试](../test/data/repositories/review_queue_test.dart)逐个模拟六家可查询渠道的成功、无权限、未知状态、错误版本和损坏回包。小米验证无查询和更正历史。联调时按渠道记录账号角色、脱敏版本、查询时间、后台实际状态与接口差异，先用只读请求比对。真实放行须单独明确授权，不保留密钥、签名地址和原始回包。
+
+## M6 接口验收
+
+2026-12-28 核对。下表针对 [M6 请求实现](../lib/data/services/stores/) 和 [HTTP 离线测试](../test/data/repositories/live_store_test.dart)。**七家均未真实联调**。离线通过表示使用合成账号及安装包执行了请求编码、传输和响应解析，传输层返回预设数据。测试无法证明平台接受实际凭证、签名、资料和文件。后文涉及其他平台的内容仍属调研。
+
+| 渠道与依据 | 离线通过 | 限制与待联调项 |
+| --- | --- | --- |
+| [Apple 构建](https://developer.apple.com/videos/play/wwdc2025/324/?time=410) · [审核](https://developer.apple.com/documentation/appstoreconnectapi/review-submissions) | 团队 ES256、数字 App ID、分段 PUT、构建有效后创建版本、更新主语言、核对审核项目再提交。另测手动放行请求和确认拦截 | 已有版本草稿、其他审核项目或分页不完整时停止。个人密钥和团队角色需实测。M7 已接入放行确认 |
+| [华为 Android](https://developer.huawei.com/consumer/cn/doc/appgallery-connect-guides/agcapi-updateapp-0000001111845352/) · [提审](https://developer.huawei.com/consumer/cn/doc/AppGallery-connect-References/agcapi-app-submit-0000001158245061/) | 客户端令牌、按包名查询、OBS 直传。仅上传停在文件回执。提审先关联文件，等两分钟再核对版本、语言资料和待发布状态，重启不重复关联 | 当前仅接入中国区 Connect API 的 APK 路径，需核实区域、角色、异步解析字段与时间 |
+| [荣耀](https://developer.honor.com/cn/doc/guides/101359) | 令牌、应用及当前发布记录查询、按文件申请地址、上传、关联、更新语言、提审并记录申请 ID。模拟传输中断后不送审 | 中国区、单 APK。需核对真实资料完整性、文件绑定及审核状态枚举 |
+| [小米](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134) | RSA 加密签名字段、查询、图标与单包或双包一次推送。仅上传时零次推送，丢失回执转人工 | 无独立上传停点。未确认可用的精确审核回查接口，需核对公钥格式、图标及更新资料 |
+| [OPPO 更新](https://open.oppomobile.com/documentation/page/info?id=10999) · [任务](https://open.oppomobile.com/documentation/page/info?id=11001) | 客户端令牌、签名、资料查询、文件上传、更新和异步任务查询。任务失败不会再次更新 | 需核对 API 权限、素材地址及分类。测试说明需单独填写，不自动复制可能含密码的后台说明 |
+| [vivo 上传](https://dev.vivo.com.cn/documentCenter/doc/332) · [更新](https://dev.vivo.com.cn/documentCenter/doc/343) | 签名、包名、版本码、MD5 和流水号核对、暂存后补资料提审、重启核实及过期重传 | 已验证双包流水号分别引用，分包真实资格和各文件流水号有效期待核实 |
+| [应用宝](https://wikinew.open.qq.com/index.html#/iwiki/4015262492) | 限定主账号及应用 ID、签名、详情和更新状态查询、COS 直传、更新，响应损坏后只查询 | 需核对主账号授权、架构映射和审核状态的版本归属。无确切依据时保持待核实 |
+
+仅 Apple 开放选择审核后手动上架。安卓渠道须明确选择自动上架才可提审。小米、OPPO、vivo、应用宝均已离线验证双包请求，仍需验证实际账号的双包权限、架构和版本规则。上传地址限定 HTTPS 和已列出的商店域名，遇到未知域名时先核对官方配置。支持查询已知版本或任务的状态，不承诺按字节断点续传。缺少可验证回执时必须到后台核查。
+
+有授权后先查询现有应用及线上版本。然后按账号和目标分别批准仅上传、提审和放行。小米须使用获准直接送审的版本。每次联调按操作记录日期、平台、脱敏结果及限制，勿保存真实请求体或完整响应。
+
 ## 1. 首版应该怎样用
 
 一次性为每个产品绑定组织、商店账号、商店应用 ID、包标识和目标轨道或地区。日常发版拖入多个文件，填一份更新说明，核对每行的文件、账号、动作和上线方式，再点一次确认。缺少渠道必填字段时只拦截该渠道，禁止静默漏发。

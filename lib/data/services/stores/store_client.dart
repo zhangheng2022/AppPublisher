@@ -1,0 +1,438 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart' as jwt;
+import 'package:http/http.dart' as http;
+import 'package:pointycastle/export.dart' as pc;
+
+import '../../accounts.dart';
+import '../../publishing.dart';
+import '../../release_tasks.dart';
+import '../../review.dart';
+import '../account_store.dart';
+import '../credential_vault.dart';
+
+part 'apple.dart';
+part 'android.dart';
+part 'xiaomi.dart';
+part 'review_status.dart';
+
+typedef Json = Map<String, dynamic>;
+typedef Fields = Map<String, String>;
+
+class StoreFailure implements Exception {
+  const StoreFailure(this.message, {this.retryAfter, this.refused = false});
+  final String message;
+  final int? retryAfter;
+  final bool refused;
+}
+
+void require(bool ok, [String reason = '商店返回的资料不完整，请到后台核实']) {
+  if (!ok) throw StoreFailure(reason);
+}
+
+String value(Object? x) => x is String || x is int ? x.toString().trim() : '';
+String requiredValue(Object? x) {
+  final v = value(x);
+  require(v.isNotEmpty);
+  return v;
+}
+
+Json object(Object? x) => x as Json;
+List<Json> rows(Object? x) => (x as List<dynamic>).cast<Json>();
+
+class Listing {
+  Listing(
+    this.app,
+    this.version,
+    this.build,
+    this.data, {
+    this.block = '',
+    this.defaults = const {},
+  });
+  final StoreApp app;
+  final String version, build, block;
+  final Json data;
+  final Fields defaults;
+  // Binding an APK changes the draft state and pending version only.
+  String get huaweiMetadata => Listing(app, version, build, {
+    'language': data['language'],
+    'locale': data['locale'],
+  }).stamp;
+
+  // Store only a fingerprint of the material remote fields, never the raw response.
+  String get stamp => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            app.remoteId,
+            app.identifier,
+            app.name,
+            version,
+            build,
+            block,
+            defaults,
+            data,
+          ]),
+        ),
+      )
+      .toString();
+}
+
+class StoreAccess {
+  StoreAccess(this.db, this.vault, {http.Client Function()? transport})
+    : transport = transport ?? http.Client.new;
+  final AccountStore db;
+  final CredentialVault vault;
+  final http.Client Function() transport;
+  final _tokens = <(int, int), Future<({String token, int until})>>{};
+  bool _closed = false;
+  void close() {
+    _closed = true;
+    _tokens.clear();
+  }
+
+  bool valid(Account a) {
+    if (_closed) return false;
+    final current = db.snapshot({}).find(a.id);
+    return current != null &&
+        !current.demo &&
+        current.online &&
+        current.usable &&
+        current.revision == a.revision &&
+        current.market == a.market;
+  }
+
+  Future<StoreClient> open(Account account) async {
+    require(valid(account), '请先允许该账号连接商店并核对凭证');
+    try {
+      final key = db.credentials[account.id]!;
+      final saved = object(jsonDecode((await vault.read(key))!));
+      require(
+        valid(account) &&
+            saved['reference'] == key &&
+            saved['market'] == account.market.name,
+      );
+      final f = Fields.from(object(saved['fields']));
+      account.market.validate(f, account.personal);
+      require(account.scope == null || account.scope == f['应用 app_id']?.trim());
+      return StoreClient._(this, account, f, transport());
+    } catch (_) {
+      throw const StoreFailure('凭证不可用或已变更，请重新核验');
+    }
+  }
+
+  Future<Listing> lookup(Account a, String identifier, {String? remote}) async {
+    final c = await open(a);
+    try {
+      return await c.inspect(identifier, remote: remote);
+    } on StoreFailure {
+      rethrow;
+    } catch (_) {
+      throw const StoreFailure('商店查询失败，请核对密钥格式、权限和应用标识');
+    } finally {
+      c.close();
+    }
+  }
+}
+
+class StoreClient {
+  StoreClient._(this.access, this.account, this._keys, this._http);
+  final StoreAccess access;
+  final Account account;
+  final Fields _keys;
+  final http.Client _http;
+  Market get market => account.market;
+  int get now => DateTime.now().millisecondsSinceEpoch;
+  String get clientId => _keys['Client ID']!.trim();
+  String get secret => _keys['Client Secret']!;
+  final Map<String, String> checkpoints = {};
+  void Function(String key, String id)? save;
+  void remember(String key, String id) {
+    require(RegExp(r'^[a-zA-Z0-9_.:-]{1,200}$').hasMatch(id));
+    checkpoints[key] = id;
+    save?.call(key, id);
+  }
+
+  void Function()? beforeWrite;
+  bool closed = false;
+  int writes = 0;
+  void close() {
+    closed = true;
+    _http.close();
+  }
+
+  void guard() => require(!closed && access.valid(account), '连接已关闭或账号已变更');
+
+  Future<Json> send(
+    http.BaseRequest req, {
+    bool write = false,
+    bool raw = false,
+  }) async {
+    guard();
+    require(
+      req.url.scheme == 'https' &&
+          req.url.userInfo.isEmpty &&
+          req.url.port == 443,
+      '不允许的请求地址',
+    );
+    req.followRedirects = false;
+    if (write) {
+      require(beforeWrite != null, '尚未确认写入');
+      beforeWrite!();
+      writes++;
+    }
+    try {
+      final r = await _http
+          .send(req)
+          .timeout(Duration(minutes: write ? 30 : 1));
+      final buf = BytesBuilder(copy: false);
+      await for (final chunk in r.stream.timeout(const Duration(seconds: 60))) {
+        require(buf.length + chunk.length <= 4194304, '响应超过大小限制');
+        buf.add(chunk);
+      }
+      final status = r.statusCode;
+      if (status == 429) {
+        final retry = r.headers['retry-after'] ?? '';
+        int? seconds = int.tryParse(retry);
+        if (seconds == null && retry.isNotEmpty) {
+          try {
+            seconds =
+                HttpDate.parse(retry).difference(DateTime.now()).inSeconds + 1;
+          } catch (_) {
+            throw const StoreFailure('限流时间不明，请稍后核对');
+          }
+        }
+        throw StoreFailure(
+          '商店限流',
+          retryAfter: max(1, seconds ?? 60),
+          refused: true,
+        );
+      }
+      if (status == 401 || status == 403) {
+        access._tokens.remove((account.id, account.revision));
+        throw const StoreFailure('商店拒绝访问，请检查凭证及角色权限', refused: true);
+      }
+      require(status >= 200 && status < 300, '商店返回 HTTP $status，请核对操作结果');
+      if (raw || status == 204) return {};
+      return object(jsonDecode(utf8.decode(buf.takeBytes())));
+    } on StoreFailure {
+      rethrow;
+    } catch (_) {
+      throw const StoreFailure('网络中断或商店响应无法解析，请核实结果');
+    }
+  }
+
+  Future<Json> request(
+    String url, {
+    String method = 'GET',
+    Fields? query,
+    Fields? headers,
+    Object? json,
+    Fields? form,
+    Map<String, http.MultipartFile>? files,
+    bool write = false,
+  }) {
+    final uri = Uri.parse(url).replace(queryParameters: query);
+    final http.BaseRequest req;
+    if (files != null) {
+      req = http.MultipartRequest(method, uri)
+        ..fields.addAll(form ?? {})
+        ..files.addAll(files.values);
+    } else {
+      final r = http.Request(method, uri);
+      if (json != null) {
+        r.headers['content-type'] = 'application/json';
+        r.bodyBytes = utf8.encode(jsonEncode(json));
+      }
+      if (form != null) r.bodyFields = form;
+      req = r;
+    }
+    req.headers.addAll(headers ?? {});
+    return send(req, write: write);
+  }
+
+  Uri destination(String address) {
+    final u = Uri.parse(address);
+    final hosts = switch (market) {
+      Market.apple => ['apple.com', 'icloud.com', 'apple-cloudkit.com'],
+      Market.tencent => ['myqcloud.com', 'tencentcos.cn'],
+      Market.oppo => [
+        'oppomobile.com',
+        'heytapmobi.com',
+        'oppo.com',
+        'heytap.com',
+      ],
+      Market.huawei => [
+        'huaweicloud.com',
+        'myhuaweicloud.com',
+        'huawei.com',
+        'dbankcloud.com',
+        'dbankcdn.com',
+      ],
+      Market.honor => ['appmarket-openapi-drcn.cloud.honor.com'],
+      _ => <String>[],
+    };
+    require(
+      u.scheme == 'https' &&
+          u.port == 443 &&
+          u.userInfo.isEmpty &&
+          u.fragment.isEmpty &&
+          hosts.any((h) => u.host == h || u.host.endsWith('.$h')),
+      '商店返回了未核实的上传域名',
+    );
+    return u;
+  }
+
+  Future<void> put(
+    String url,
+    Fields headers,
+    Stream<List<int>> stream,
+    int length,
+  ) async {
+    final u = destination(url);
+    final req = _Upload(u, stream, length);
+    for (final e in headers.entries) {
+      final k = e.key.toLowerCase();
+      if (k == 'host') {
+        require(e.value == u.host);
+        continue;
+      }
+      if (k == 'content-length') {
+        require(e.value == '$length');
+        continue;
+      }
+      require(
+        !{
+          'cookie',
+          'proxy-authorization',
+          'transfer-encoding',
+          'connection',
+        }.contains(k),
+      );
+      req.headers[e.key] = e.value;
+    }
+    await send(req, write: true, raw: true);
+  }
+
+  Future<String> token() async {
+    final key = (account.id, account.revision);
+    final tokens = access._tokens;
+    tokens.removeWhere((k, _) => k.$1 == account.id && k != key);
+    while (true) {
+      final future = tokens.putIfAbsent(key, _authorize);
+      try {
+        final result = await future;
+        if (result.until > now) return result.token;
+      } catch (_) {
+        if (tokens[key] == future) tokens.remove(key);
+        rethrow;
+      }
+      if (tokens[key] == future) tokens.remove(key);
+    }
+  }
+
+  Future<({String token, int until})> _authorize() async {
+    if (market == Market.apple) {
+      final issued = now ~/ 1000;
+      final token = jwt
+          .JWT(
+            {
+              'iat': issued,
+              'exp': issued + 900,
+              'aud': 'appstoreconnect-v1',
+              if (account.personal)
+                'sub': 'user'
+              else
+                'iss': _keys['Issuer ID']!.trim(),
+            },
+            header: {'kid': _keys['Key ID']!.trim(), 'typ': 'JWT'},
+          )
+          .sign(
+            jwt.ECPrivateKey(_keys['私钥 .p8']!.trim()),
+            algorithm: jwt.JWTAlgorithm.ES256,
+            noIssueAt: true,
+          );
+      return (token: token, until: now + 840000);
+    }
+    final fields = {'client_id': clientId, 'client_secret': secret};
+    final Json result;
+    if (market == Market.oppo) {
+      final data = await request('$_oppo/developer/v1/token', query: fields);
+      require(data['errno'] == 0, 'OPPO 账号验证失败');
+      result = object(data['data']);
+    } else {
+      fields['grant_type'] = 'client_credentials';
+      result = market == Market.honor
+          ? await request(
+              'https://iam.developer.honor.com/auth/token',
+              method: 'POST',
+              form: fields,
+            )
+          : await request(
+              'https://connect-api.cloud.huawei.com/api/oauth2/v1/token',
+              method: 'POST',
+              json: fields,
+            );
+    }
+    final life =
+        int.tryParse(value(result['expires_in'])) ??
+        (market == Market.oppo ? 172800 : 600);
+    require(life > 0, '访问令牌已过期');
+    return (
+      token: requiredValue(result['access_token']),
+      until: now + max(1, life - 60) * 1000,
+    );
+  }
+
+  Future<Listing> inspect(String identifier, {String? remote}) async {
+    final info = market == Market.apple
+        ? await appleListing(identifier)
+        : await androidListing(identifier);
+    guard();
+    require(
+      info.app.identifier == identifier &&
+          (remote == null || remote == info.app.remoteId),
+      '商店账号、包标识或应用 ID 不一致',
+    );
+    return info;
+  }
+}
+
+class _Upload extends http.BaseRequest {
+  _Upload(Uri url, this.stream, int length) : super('PUT', url) {
+    contentLength = length;
+  }
+  final Stream<List<int>> stream;
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(stream);
+  }
+}
+
+typedef Progress = void Function(TransferFile file, int bytes);
+
+class PackageBody {
+  PackageBody(this.file, this.path, this.progress);
+  final TransferFile file;
+  final File path;
+  final Progress progress;
+  Future<String> digest() async =>
+      (await md5.bind(path.openRead()).single).toString();
+  Stream<List<int>> read([int start = 0, int? end]) async* {
+    var count = start;
+    await for (final chunk in path.openRead(start, end)) {
+      yield chunk;
+      count += chunk.length;
+      progress(file, count);
+    }
+  }
+
+  http.MultipartFile multipart(String field) =>
+      http.MultipartFile(field, read(), file.size, filename: file.name);
+}

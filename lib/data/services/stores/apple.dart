@@ -1,0 +1,322 @@
+part of 'store_client.dart';
+
+String _id(Json record) {
+  final id = requiredValue(record['id']);
+  require(RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id));
+  return id;
+}
+
+Json _attrs(Json record) => object(record['attributes']);
+String _linkedId(Json row, String key) =>
+    _id(object(object(object(row['relationships'])[key])['data']));
+
+Json _relation(String type, String id) => {
+  'data': {'type': type, 'id': id},
+};
+
+extension AppleStore on StoreClient {
+  Future<Json> _apple(
+    String path, {
+    Fields? query,
+    String? type,
+    String? id,
+    Json? attrs,
+    Json? links,
+  }) async {
+    require(market == Market.apple);
+    return request(
+      'https://api.appstoreconnect.apple.com/v1/$path',
+      method: type == null
+          ? 'GET'
+          : id == null
+          ? 'POST'
+          : 'PATCH',
+      headers: {'Authorization': 'Bearer ${await token()}'},
+      query: query,
+      write: type != null,
+      json: type == null
+          ? null
+          : {
+              'data': {
+                'type': type,
+                'id': ?id,
+                'attributes': ?attrs,
+                'relationships': ?links,
+              },
+            },
+    );
+  }
+
+  Future<List<Json>> _list(String path, [Fields? query]) async {
+    final result = await _apple(path, query: query);
+    require(
+      (result['links'] as Json?)?['next'] == null,
+      'Apple 结果未完整返回，请缩小查询范围',
+    );
+    return rows(result['data']);
+  }
+
+  Future<Listing> appleListing(String package) async {
+    final app = (await _list('apps', {'filter[bundleId]': package})).single;
+    final id = _id(app), info = _attrs(app);
+    require(RegExp(r'^[0-9]+$').hasMatch(id), 'Apple 应用 ID 无效');
+    final published = await _list('apps/$id/appStoreVersions', {
+      'filter[platform]': 'IOS',
+      'filter[appVersionState]': 'READY_FOR_DISTRIBUTION',
+    });
+    require(published.length == 1, 'Apple 未找到已上架的 iOS 版本');
+    final active = await _list('reviewSubmissions', {
+      'filter[app]': id,
+      'filter[platform]': 'IOS',
+      'filter[state]': 'READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES,CANCELING,COMPLETING',
+    });
+    final drafts = await _list('apps/$id/appStoreVersions', {
+      'filter[platform]': 'IOS',
+      'filter[appVersionState]': 'PREPARE_FOR_SUBMISSION,READY_FOR_REVIEW,PENDING_DEVELOPER_RELEASE,PENDING_APPLE_RELEASE,PROCESSING_FOR_DISTRIBUTION',
+    });
+    final block = active.isNotEmpty || drafts.isNotEmpty
+        ? 'Apple 已有待处理版本或审核项目，请先在后台核对'
+        : '';
+    return Listing(
+      (
+        identifier: requiredValue(info['bundleId']),
+        remoteId: id,
+        name: requiredValue(info['name']),
+      ),
+      requiredValue(_attrs(published.single)['versionString']),
+      '',
+      {
+        'language': requiredValue(info['primaryLocale']),
+        'versionId': _id(published.single),
+      },
+      block: block,
+    );
+  }
+
+  Future<String> uploadApple(String app, PackageBody body) async {
+    final f = body.file;
+    final upload = _id(
+      object(
+        (await _apple(
+          'buildUploads',
+          type: 'buildUploads',
+          attrs: {
+            'cfBundleShortVersionString': f.version,
+            'cfBundleVersion': f.build,
+            'platform': 'IOS',
+          },
+          links: {'app': _relation('apps', app)},
+        ))['data'],
+      ),
+    );
+    remember('upload', upload);
+    final resource = object(
+      (await _apple(
+        'buildUploadFiles',
+        type: 'buildUploadFiles',
+        attrs: {
+          'fileName': f.name,
+          'fileSize': f.size,
+          'uti': 'com.apple.ipa',
+          'assetType': 'ASSET',
+        },
+        links: {'buildUpload': _relation('buildUploads', upload)},
+      ))['data'],
+    );
+    final fileId = _id(resource);
+    remember('asset', fileId);
+    final ops = rows(_attrs(resource)['uploadOperations']).toList()
+      ..sort((a, b) => (a['offset'] as int).compareTo(b['offset'] as int));
+    var offset = 0;
+    for (final op in ops) {
+      final length = op['length'] as int;
+      require(
+        op['method'] == 'PUT' &&
+            op['offset'] == offset &&
+            length > 0 &&
+            offset + length <= f.size,
+        'Apple 上传分段异常',
+      );
+      final headers = {
+        for (final h in rows(op['requestHeaders']))
+          requiredValue(h['name']): requiredValue(h['value']),
+      };
+      await put(
+        requiredValue(op['url']),
+        headers,
+        body.read(offset, offset + length),
+        length,
+      );
+      offset += length;
+    }
+    require(offset == f.size, 'Apple 文件分段不完整');
+    await _apple(
+      'buildUploadFiles/$fileId',
+      type: 'buildUploadFiles',
+      id: fileId,
+      attrs: {'uploaded': true},
+    );
+    return upload;
+  }
+
+  Future<String?> appleBuild(
+    String upload,
+    String app,
+    TransferFile file,
+  ) async {
+    final record = object(
+      (await _apple(
+        'buildUploads/$upload',
+        query: {'include': 'build'},
+      ))['data'],
+    );
+    final a = _attrs(record);
+    require(
+      _id(record) == upload &&
+          a['cfBundleVersion'] == file.build &&
+          a['cfBundleShortVersionString'] == file.version &&
+          a['platform'] == 'IOS',
+    );
+    final state = object(a['state'])['state'];
+    require(state != 'FAILED', 'Apple 构建上传处理失败，请检查构建');
+    if (state != 'COMPLETE') return null;
+    final build = _linkedId(record, 'build');
+    final matches = await _list('builds', {
+      'filter[app]': app,
+      'filter[id]': build,
+      'filter[version]': file.build,
+      'filter[preReleaseVersion.version]': file.version,
+      'filter[preReleaseVersion.platform]': 'IOS',
+    });
+    if (matches.isEmpty) return null;
+    final b = _attrs(matches.single);
+    require(
+      _id(matches.single) == build &&
+          b['expired'] == false &&
+          !{'FAILED', 'INVALID'}.contains(b['processingState']),
+      'Apple 构建无效或已过期',
+    );
+    return b['processingState'] == 'VALID' ? build : null;
+  }
+
+  Future<String> submitApple(
+    ReleaseTask j,
+    Listing listing,
+    String build,
+  ) async {
+    require(
+      j.action == PublishAction.manual || j.action == PublishAction.automatic,
+    );
+    final app = _relation('apps', j.remote);
+    final version = _id(
+      object(
+        (await _apple(
+          'appStoreVersions',
+          type: 'appStoreVersions',
+          attrs: {
+            'platform': 'IOS',
+            'versionString': j.version,
+            'releaseType': j.action == PublishAction.manual
+                ? 'MANUAL'
+                : 'AFTER_APPROVAL',
+          },
+          links: {'app': app, 'build': _relation('builds', build)},
+        ))['data'],
+      ),
+    );
+    remember('version', version);
+    final locales = await _list(
+      'appStoreVersions/$version/appStoreVersionLocalizations',
+    );
+    final locale = _id(
+      locales.singleWhere(
+        (r) => _attrs(r)['locale'] == listing.data['language'],
+      ),
+    );
+    await _apple(
+      'appStoreVersionLocalizations/$locale',
+      type: 'appStoreVersionLocalizations',
+      id: locale,
+      attrs: {'whatsNew': j.notes},
+    );
+    final review = _id(
+      object(
+        (await _apple(
+          'reviewSubmissions',
+          type: 'reviewSubmissions',
+          attrs: {'platform': 'IOS'},
+          links: {'app': app},
+        ))['data'],
+      ),
+    );
+    remember('review', review);
+    final item = _id(
+      object(
+        (await _apple(
+          'reviewSubmissionItems',
+          type: 'reviewSubmissionItems',
+          links: {
+            'reviewSubmission': _relation('reviewSubmissions', review),
+            'appStoreVersion': _relation('appStoreVersions', version),
+          },
+        ))['data'],
+      ),
+    );
+    remember('item', item);
+    final items = await _list('reviewSubmissions/$review/items');
+    require(items.length == 1 && _id(items.single) == item, 'Apple 审核范围发生变化');
+    final submitted = object(
+      (await _apple(
+        'reviewSubmissions/$review',
+        type: 'reviewSubmissions',
+        id: review,
+        attrs: {'submitted': true},
+      ))['data'],
+    );
+    require(_id(submitted) == review && _accepted(_attrs(submitted)['state']));
+    return review;
+  }
+
+  bool _accepted(Object? state) => {
+    'WAITING_FOR_REVIEW',
+    'IN_REVIEW',
+    'COMPLETING',
+    'COMPLETE',
+    'UNRESOLVED_ISSUES',
+  }.contains(state);
+  Future<bool> appleAccepted(String review) async {
+    final r = object((await _apple('reviewSubmissions/$review'))['data']);
+    return _id(r) == review && _accepted(_attrs(r)['state']);
+  }
+
+  Future<String> releaseApple(
+    String app,
+    String version, {
+    required String build,
+    required bool confirmed,
+  }) async {
+    require(confirmed && RegExp(r'^[0-9]+$').hasMatch(app));
+    final records = await _list('apps/$app/appStoreVersions', {
+      'filter[platform]': 'IOS',
+      'filter[appVersionState]': 'PENDING_DEVELOPER_RELEASE',
+      'include': 'build',
+    });
+    require(
+      records.length == 1 &&
+          _id(records.single) == version &&
+          _linkedId(records.single, 'build') == build &&
+          _attrs(records.single)['releaseType'] == 'MANUAL' &&
+          _attrs(records.single)['appVersionState'] ==
+              'PENDING_DEVELOPER_RELEASE',
+    );
+    return _id(
+      object(
+        (await _apple(
+          'appStoreVersionReleaseRequests',
+          type: 'appStoreVersionReleaseRequests',
+          links: {'appStoreVersion': _relation('appStoreVersions', version)},
+        ))['data'],
+      ),
+    );
+  }
+}

@@ -1,0 +1,92 @@
+import 'dart:async';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../data/accounts.dart';
+import '../../../data/repositories/account_repository.dart';
+import '../../local_repositories.dart';
+
+typedef AccountState = ({Accounts data, bool busy, String? error});
+final accountsProvider = AsyncNotifierProvider<AccountsViewModel, AccountState>(
+  AccountsViewModel.new,
+  retry: (_, _) => null,
+);
+
+class AccountsViewModel extends AsyncNotifier<AccountState> {
+  late AccountRepository _repo;
+  @override
+  Future<AccountState> build() async {
+    _repo = (await ref.watch(localRepositories.future)).accounts;
+    await _repo.initialize();
+    return (data: _repo.state, busy: false, error: null);
+  }
+
+  Future<bool> _change(FutureOr<void> Function() action) async {
+    final current = state.requireValue;
+    if (current.busy) return false;
+    state = AsyncData((data: current.data, busy: true, error: null));
+    String? error;
+    try {
+      await action();
+    } catch (e) {
+      error = e is AccountError ? e.message : '操作未完成，请检查本地库和凭证权限后重试';
+    }
+    if (ref.mounted) {
+      state = AsyncData((data: _repo.state, busy: false, error: error));
+    }
+    return error == null;
+  }
+
+  Future<String?> selectKey() async {
+    final file = await openFile(
+      acceptedTypeGroups: [
+        const XTypeGroup(label: 'Apple API 私钥', extensions: ['p8']),
+      ],
+    );
+    if (file == null) return null;
+    if (await file.length() > 65536) throw const AccountError('密钥文件过大');
+    return (await file.readAsString()).trim();
+  }
+
+  Future<bool> save({
+    Account? old,
+    required Market market,
+    required String alias,
+    required bool demo,
+    required bool personal,
+    Map<String, String>? fields,
+  }) => _change(() async {
+    await _repo.save(
+      old: old,
+      market: market,
+      alias: alias,
+      demo: demo,
+      personal: personal,
+      fields: fields,
+    );
+  });
+  Future<bool> refresh() => _change(_repo.initialize);
+  Future<bool> connect(Account a) => _change(() => _repo.connect(a, !a.online));
+  Future<bool> toggle(Account a) => _change(() => _repo.toggle(a));
+  Future<bool> unlink(AppLink link) => _change(() => _repo.unlink(link));
+  Future<Lookup> query(
+    Account a,
+    AppTarget target,
+    Scenario scenario, {
+    String? remote,
+  }) => _repo.query(a, target, scenario, remote: remote);
+  Future<bool> confirm(
+    Account a,
+    AppTarget target,
+    StoreApp remote, {
+    Lookup? result,
+    int? replace,
+  }) => _change(
+    () => _repo.confirm(a, target, remote, evidence: result, replace: replace),
+  );
+  Future<List<Migration>> preview(Account a, List<Migration> items) =>
+      _repo.preview(a, items);
+  Future<bool> remove(Account a, List<Migration> items) =>
+      _change(() => _repo.remove(a, items));
+}

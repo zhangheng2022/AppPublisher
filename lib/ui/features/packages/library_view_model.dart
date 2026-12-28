@@ -1,0 +1,122 @@
+import 'dart:typed_data';
+
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../data/packages.dart';
+import '../../../data/repositories/package_repository.dart';
+import '../../../data/services/package_reader.dart';
+import '../../local_repositories.dart';
+
+final libraryProvider = AsyncNotifierProvider<LibraryViewModel, LibraryState>(
+  LibraryViewModel.new,
+  retry: (_, _) => null,
+);
+
+class LibraryViewModel extends AsyncNotifier<LibraryState> {
+  late PackageRepository _repo;
+  @override
+  Future<LibraryState> build() async {
+    final repo = (await ref.watch(localRepositories.future)).packages;
+    if (!ref.mounted) {
+      throw StateError('Closed');
+    }
+    _repo = repo;
+    repo.changed = () => state = AsyncData(repo.state);
+    ref.onDispose(() => repo.changed = null);
+    return repo.state;
+  }
+
+  void _error(Object error) {
+    if (!ref.mounted) return;
+    final s = _repo.state;
+    state = AsyncData((
+      library: s.library,
+      batch: s.batch,
+      busy: s.busy,
+      message: error is ImportFailure ? error.message : '操作失败，请检查文件访问权限和存储空间',
+    ));
+  }
+
+  Future<void> choose({int? preferred}) async {
+    try {
+      final files = await openFiles(
+        acceptedTypeGroups: [
+          const XTypeGroup(label: '安装包', extensions: ['ipa', 'apk']),
+        ],
+      );
+      if (ref.mounted) {
+        await _repo.importFiles(
+          files.map((f) => f.path).toList(),
+          preferred: preferred,
+        );
+      }
+    } catch (e) {
+      _error(e);
+    }
+  }
+
+  Future<void> drop(List<DropItem> files, {int? preferred}) async {
+    final scopes = <Uint8List>[];
+    try {
+      for (final file in files) {
+        final bookmark = file.extraAppleBookmark;
+        if (bookmark != null &&
+            await DesktopDrop.instance.startAccessingSecurityScopedResource(
+              bookmark: bookmark,
+            )) {
+          scopes.add(bookmark);
+        }
+      }
+      if (ref.mounted) {
+        await _repo.importFiles(
+          files.map((f) => f.path).toList(),
+          preferred: preferred,
+        );
+      }
+    } catch (e) {
+      _error(e);
+    } finally {
+      for (final bookmark in scopes) {
+        await DesktopDrop.instance.stopAccessingSecurityScopedResource(
+          bookmark: bookmark,
+        );
+      }
+    }
+  }
+
+  Future<void> retry(int i) async {
+    try {
+      await _repo.retry(i);
+    } catch (e) {
+      _error(e);
+    }
+  }
+
+  void cancel() => _repo.cancel();
+  int? get batchTarget => _repo.batchTarget;
+  int? suggested(String hash) => _repo.suggested(hash);
+  int? owner(Identity id) => _repo.owner(id);
+  void Function() retain(String hash) => _repo.retain(hash);
+  Set<String> get protected => _repo.protected;
+  bool hasDraft(int id, {bool live = false}) =>
+      _repo.publishing.has(id, live: live);
+  List<LocalPackage> preview(Policy policy) => _repo.preview(policy);
+
+  bool _apply(void Function() action) {
+    try {
+      action();
+      return true;
+    } catch (e) {
+      _error(e);
+      return false;
+    }
+  }
+
+  bool confirm(String hash, {int? appId, String? name}) =>
+      _apply(() => _repo.confirm(hash, appId: appId, name: name));
+  bool clean(Set<String> hashes) => _apply(() => _repo.clean(hashes));
+  bool save(Policy policy, Set<String> hashes) =>
+      _apply(() => _repo.savePolicy(policy, hashes));
+}
