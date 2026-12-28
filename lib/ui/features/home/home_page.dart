@@ -60,7 +60,7 @@ class HomePage extends ConsumerWidget {
           child: FButton(
             mainAxisSize: .min,
             size: .sm,
-            variant: .ghost,
+            variant: .outline,
             prefix: const Icon(FLucideIcons.bookOpen),
             onPress: () => context.go('/guide'),
             child: const Text('查看准备指南'),

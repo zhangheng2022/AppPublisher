@@ -165,6 +165,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                 FItem(
                   title: Text(error),
                   subtitle: const Text('点击重试'),
+                  suffix: const Icon(FLucideIcons.refreshCw),
                   onPress: q.restart,
                 ),
               if (total == 0)

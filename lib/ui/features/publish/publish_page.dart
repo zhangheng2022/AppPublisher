@@ -392,7 +392,7 @@ class _EditorState extends State<_Editor> {
                             if (selected.isNotEmpty || draft.notes.isNotEmpty)
                               FButton(
                                 mainAxisSize: .min,
-                                variant: .ghost,
+                                variant: .destructive,
                                 onPress: () => setState(() => clearing = true),
                                 child: const Text('清空草稿'),
                               ),

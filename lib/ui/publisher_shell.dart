@@ -232,7 +232,7 @@ class PublisherPage extends StatelessWidget {
                       if (backTo != null || onBack != null)
                         FButton(
                           size: .sm,
-                          variant: .ghost,
+                          variant: .outline,
                           mainAxisSize: .min,
                           prefix: const Icon(FLucideIcons.arrowLeft),
                           onPress:

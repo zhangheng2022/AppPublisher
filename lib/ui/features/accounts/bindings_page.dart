@@ -45,28 +45,76 @@ class _BindingsState extends ConsumerState<BindingsPage> {
       final active = options.where((a) => a.id == account).firstOrNull;
       final links = data.links.where((link) => link.target == target);
       final pending = data.waiting.where((p) => p.identity == selected);
+      final theme = context.theme;
+      final heading = theme.typography.display.lg.copyWith(fontWeight: .w600);
+      final icon = library!
+          .forApp(appId)
+          .where((p) => p.info.identity == selected)
+          .map((p) => p.info.icon)
+          .nonNulls
+          .firstOrNull;
+      const fallback = Icon(FLucideIcons.package, size: 22);
+      final manage = FButton(
+        mainAxisSize: .min,
+        variant: options.isEmpty ? .primary : .outline,
+        prefix: const Icon(FLucideIcons.userRoundCog),
+        onPress: () => context.push('/accounts'),
+        child: const Text('管理渠道账号'),
+      );
       return [
-        Text(library!.apps[appId]!, style: context.theme.typography.display.xl),
-        const SizedBox(height: 12),
-        for (final id in ids)
-          FItem(
-            title: Text(id.identifier, maxLines: 6),
-            subtitle: Text(id.platform),
-            prefix: Icon(
-              id == selected ? FLucideIcons.circleCheck : FLucideIcons.circle,
+        FCard(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DetailRow(
+                  icon: icon == null
+                      ? fallback
+                      : Image.memory(
+                          icon,
+                          width: 40,
+                          height: 40,
+                          errorBuilder: (_, _, _) => fallback,
+                        ),
+                  title: library.apps[appId]!,
+                  description: ids.length == 1
+                      ? '${selected.platform}  ·  ${selected.identifier}'
+                      : '选择要绑定的包标识',
+                  action: FBadge(
+                    variant: .secondary,
+                    child: Text(
+                      links.isEmpty ? '未绑定渠道' : '已绑定 ${links.length} 个渠道',
+                    ),
+                  ),
+                ),
+                if (ids.length > 1) ...[
+                  const FDivider(),
+                  for (final id in ids)
+                    FItem(
+                      selected: id == selected,
+                      title: Text(id.identifier, maxLines: 6),
+                      subtitle: Text(id.platform),
+                      prefix: Icon(
+                        id == selected
+                            ? FLucideIcons.circleCheck
+                            : FLucideIcons.circle,
+                      ),
+                      onPress: () => setState(() {
+                        identity = id;
+                        account = null;
+                        removing = null;
+                      }),
+                    ),
+                ],
+              ],
             ),
-            onPress: () => setState(() {
-              identity = id;
-              account = null;
-              removing = null;
-            }),
           ),
-        const SizedBox(height: 18),
+        ),
         if (pending.isNotEmpty) ...[
-          Text(
-            '待恢复绑定 · ${pending.length}',
-            style: context.theme.typography.display.lg,
-          ),
+          const SizedBox(height: 24),
+          Text('待恢复绑定 · ${pending.length}', style: heading),
+          const SizedBox(height: 10),
           for (final p in pending)
             Builder(
               builder: (context) {
@@ -80,6 +128,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                   padding: const EdgeInsets.only(bottom: 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 8,
                     children: [
                       Text(
                         '${a.market.label} · ${a.display}\n${p.remote.name} · ${p.remote.remoteId}',
@@ -106,11 +155,11 @@ class _BindingsState extends ConsumerState<BindingsPage> {
               },
             ),
         ],
-        Text(
-          '当前绑定 · ${links.length}',
-          style: context.theme.typography.display.lg,
-        ),
-        if (links.isEmpty) const Text('尚未绑定，请在下方选择账号。'),
+        if (links.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text('当前绑定', style: heading),
+          const SizedBox(height: 8),
+        ],
         for (final link in links)
           Builder(
             builder: (context) {
@@ -138,9 +187,11 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                   if (removing == link.id)
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
                         FButton(
                           mainAxisSize: .min,
+                          variant: .destructive,
                           onPress: state.busy
                               ? null
                               : () async {
@@ -152,7 +203,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                         ),
                         FButton(
                           mainAxisSize: .min,
-                          variant: .ghost,
+                          variant: .outline,
                           onPress: () => setState(() => removing = null),
                           child: const Text('取消'),
                         ),
@@ -162,34 +213,44 @@ class _BindingsState extends ConsumerState<BindingsPage> {
               );
             },
           ),
-        const SizedBox(height: 20),
-        Text('选择渠道账号', style: context.theme.typography.display.lg),
-        const SizedBox(height: 10),
-        for (final a in options)
-          FItem(
-            prefix: Icon(
-              a.id == account ? FLucideIcons.circleCheck : FLucideIcons.circle,
-            ),
-            title: Text(
-              '${a.market.label} · ${a.display}（${a.environment}）',
-              maxLines: 6,
-            ),
-            onPress: () => setState(() {
-              account = a.id;
-              removing = null;
-            }),
+        if (options.isEmpty)
+          BindingEmptyState(
+            icon: FLucideIcons.keyRound,
+            title: '暂无可用的 ${selected.platform} 账号',
+            description: '请先添加或启用对应平台的渠道账号，再返回这里绑定。',
+            action: manage,
+          )
+        else ...[
+          const SizedBox(height: 24),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
+            children: [
+              Text('选择渠道账号', style: heading),
+              manage,
+            ],
           ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FButton(
-            mainAxisSize: .min,
-            variant: .ghost,
-            size: .sm,
-            onPress: () => context.push('/accounts'),
-            child: const Text('管理渠道账号'),
-          ),
-        ),
-        if (options.isEmpty) const Text('暂无可用账号，请先添加或启用账号。'),
+          const SizedBox(height: 10),
+          for (final a in options)
+            FItem(
+              selected: a.id == account,
+              prefix: Icon(
+                a.id == account
+                    ? FLucideIcons.circleCheck
+                    : FLucideIcons.circle,
+              ),
+              title: Text(
+                '${a.market.label} · ${a.display}（${a.environment}）',
+                maxLines: 6,
+              ),
+              subtitle: Text(a.online ? '查询商店并核验应用' : '手动填写，保存后仍需核验'),
+              onPress: () => setState(() {
+                account = a.id;
+                removing = null;
+              }),
+            ),
+        ],
         if (active != null)
           _MatchForm(
             key: ValueKey((target, active.id, active.revision)),
@@ -299,7 +360,7 @@ class _MatchState extends State<_MatchForm> {
             ),
             FButton(
               mainAxisSize: .min,
-              variant: .outline,
+              variant: result == null ? .primary : .outline,
               onPress: looking ? null : query,
               child: Text(
                 looking

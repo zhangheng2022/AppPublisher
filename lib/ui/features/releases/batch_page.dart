@@ -70,6 +70,7 @@ class BatchPage extends ConsumerWidget {
               FItem(
                 title: Text(error),
                 subtitle: const Text('点击重试'),
+                suffix: const Icon(FLucideIcons.refreshCw),
                 onPress: queue.restart,
               ),
             const SizedBox(height: 14),
