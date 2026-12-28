@@ -68,7 +68,7 @@ void main() {
       final api = UpdateService(
         dir,
         '0.1.0-beta.1+1',
-        MockClient((_) async => throw StateError('unexpected network request')),
+        MockClient((_) async => throw const HandshakeException()),
       );
       api.save(false, null);
       container.read(updatesProvider).start(api);
@@ -131,6 +131,15 @@ void main() {
         if (path == '/releases/batch/1') expect(title, contains('#1'));
         if (path == '/updates') {
           expect(find.text('检查更新'), findsOneWidget);
+          await tester.tap(find.text('检查更新'));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          await tester.pumpAndSettle();
+          expect(find.text('重新检查'), findsOneWidget);
+          final releases = find.text('打开 GitHub 发布页');
+          await tester.ensureVisible(releases);
+          await tester.pumpAndSettle();
+          expect(releases.hitTestable(), findsOneWidget);
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pumpAndSettle();
           expect(FocusManager.instance.primaryFocus, isNotNull);

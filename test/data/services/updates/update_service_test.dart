@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -23,6 +24,7 @@ void main() {
   late UpdateService api;
   late int requests;
   late bool validated;
+  late bool interruptDownload;
   const bytes = [1, 2, 3];
   late List<int> payload;
   late Map<String, Object> manifest;
@@ -30,6 +32,7 @@ void main() {
     dir = Directory.systemTemp.createTempSync();
     requests = 0;
     validated = false;
+    interruptDownload = false;
     payload = bytes;
     manifest = {
       'product': 'AppPublisher',
@@ -69,6 +72,7 @@ void main() {
       if (request.url.path.endsWith('.p7m')) {
         return http.Response('signed', 200);
       }
+      if (interruptDownload) throw const SocketException('closed');
       return http.Response.bytes(payload, 200);
     });
     api = UpdateService(
@@ -183,6 +187,106 @@ void main() {
     expect(controller.message, contains('限流'));
   });
 
+  test('GitHub 接口连接中断时通过订阅找到更新，仍核验清单且不自动下载', () async {
+    const releases = 'https://github.com/zhangheng2022/AppPublisher/releases';
+    for (final error in [
+      const HandshakeException(),
+      const SocketException('offline'),
+      TimeoutException('timeout'),
+      http.ClientException('closed'),
+      const HttpException('503'),
+    ]) {
+      final service = UpdateService(
+        dir,
+        '0.1.0-beta.5+5',
+        MockClient((request) async {
+          if (request.url.host == 'api.github.com') throw error;
+          if (request.url.toString() == '$releases.atom') {
+            return http.Response(
+              '<feed><entry><link href="$releases/tag/v0.2.0"/></entry></feed>',
+              200,
+            );
+          }
+          if (request.method == 'HEAD') return http.Response('', 200);
+          expect(
+            request.url.toString(),
+            '$releases/download/v0.2.0/windows-x64.p7m',
+          );
+          return http.Response('signed', 200);
+        }),
+        verify: api.verify,
+      );
+      addTearDown(service.client.close);
+      expect((await service.check())?.version, manifest['version']);
+      expect(service.checkedFeed, isTrue);
+      expect(service.setup.existsSync(), isFalse);
+    }
+  });
+
+  test('接口和订阅都无法建立安全连接时提供发布页，恢复后可重新检查', () async {
+    var offline = true;
+    final service = UpdateService(
+      dir,
+      api.current,
+      MockClient((r) async {
+        requests++;
+        if (offline) throw const HandshakeException();
+        return http.Response('[]', 200);
+      }),
+    )..save(false, null);
+    final controller = ProviderContainer.test().read(updatesProvider)
+      ..start(service);
+    await controller.check();
+    expect(requests, 3);
+    expect(controller.phase, UpdatePhase.failed);
+    expect(controller.message, contains('安全连接'));
+    expect(controller.networkFailure, isTrue);
+    offline = false;
+    await controller.check();
+    expect(requests, 4);
+    expect(controller.phase, UpdatePhase.idle);
+    expect(controller.networkFailure, isFalse);
+  });
+
+  test('读取更新清单时握手中断只重试该请求，不重复检查或自动下载安装包', () async {
+    final service = UpdateService(
+      dir,
+      api.current,
+      MockClient((r) async {
+        if (r.url.path.endsWith('.p7m') && requests == 1) {
+          requests++;
+          throw const HandshakeException();
+        }
+        return api.client.get(r.url);
+      }),
+      verify: api.verify,
+    );
+    addTearDown(service.client.close);
+    expect((await service.check())?.version, manifest['version']);
+    expect(requests, 3);
+    expect(service.setup.existsSync(), isFalse);
+  });
+
+  test('下载中断可使用已核验的清单重试，校验失败必须重新检查', () async {
+    api.save(false, null);
+    final controller = ProviderContainer.test().read(updatesProvider)
+      ..start(api);
+    await controller.check();
+    interruptDownload = true;
+    await controller.download();
+    expect(controller.canDownload, isTrue);
+    expect(controller.networkFailure, isTrue);
+    expect(File('${api.setup.path}.part').existsSync(), isFalse);
+    interruptDownload = false;
+    payload = [1, 2, 4];
+    await controller.download();
+    expect(requests, 5);
+    expect(controller.canDownload, isFalse);
+    expect(controller.networkFailure, isFalse);
+    expect(controller.phase, UpdatePhase.failed);
+    expect(validated, isFalse);
+  });
+
   test('安装包被替换或截断时不进入安装', () async {
     final offer = (await api.check())!;
     for (final data in [
@@ -216,9 +320,13 @@ void main() {
       api.current,
       MockClient((_) async => http.Response('', 503)),
     );
-    final controller = ProviderContainer.test().read(updatesProvider)
-      ..start(offline);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final controller = ProviderContainer.test().read(updatesProvider);
+    final done = Completer<void>();
+    controller.addListener(() {
+      if (controller.phase == UpdatePhase.failed) done.complete();
+    });
+    controller.start(offline);
+    await done.future.timeout(const Duration(seconds: 5));
     expect(controller.phase, UpdatePhase.failed);
     expect(offline.due(DateTime.now()), isFalse);
     expect(offline.setup.existsSync(), isFalse);

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../data/services/updates/update_service.dart';
 import '../../../data/services/updates/windows_update.dart';
@@ -35,6 +36,9 @@ class UpdateController extends ChangeNotifier {
   UpdatePhase phase = UpdatePhase.idle;
   String message = '请使用 Windows 安装版获取自动更新。';
   UpdateOffer? offer;
+  bool networkFailure = false;
+  bool get canDownload =>
+      offer != null && (phase == UpdatePhase.available || networkFailure);
   double progress = 0;
   Timer? _timer;
   bool _disposed = false;
@@ -66,11 +70,24 @@ class UpdateController extends ChangeNotifier {
     }
   }
 
-  void _show(UpdatePhase next, String text) {
+  void _show(UpdatePhase next, String text, {bool networkFailure = false}) {
     if (_disposed) return;
     phase = next;
     message = text;
+    this.networkFailure = networkFailure;
     notifyListeners();
+  }
+
+  Future<void> openReleases() async {
+    final url = UpdateService.releases;
+    try {
+      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+    } on Exception {
+      // Show the URL if Windows has no usable browser.
+    }
+    if (networkFailure) {
+      _show(UpdatePhase.failed, '请在浏览器中打开 $url', networkFailure: true);
+    }
   }
 
   void toggle() {
@@ -94,7 +111,7 @@ class UpdateController extends ChangeNotifier {
       if (offer == null) {
         _show(
           UpdatePhase.idle,
-          api.checkedFeed ? 'GitHub 接口限流，已检查近期发布，未发现适用的新版本。' : '已是当前渠道的最新版本。',
+          api.checkedFeed ? '已检查 GitHub 近期发布，未发现适用的新版本。' : '已是当前渠道的最新版本。',
         );
       } else {
         _show(UpdatePhase.available, '下载并校验后，应用将在空闲时自动安装并重启。');
@@ -103,18 +120,18 @@ class UpdateController extends ChangeNotifier {
       _show(UpdatePhase.failed, '无法写入更新文件，请检查更新目录的权限和可用空间。');
     } on FormatException {
       _show(UpdatePhase.failed, '更新清单校验失败，已停止更新。');
-    } catch (_) {
-      _show(
-        UpdatePhase.failed,
-        api.checkedFeed
-            ? 'GitHub 接口限流，近期发布也无法读取，请稍后重试。'
-            : '无法读取 GitHub 发布信息，请检查网络后重试。',
-      );
+    } catch (error) {
+      _show(UpdatePhase.failed, switch (error) {
+        TlsException() => '无法与 GitHub 建立安全连接，请检查网络或代理设置后重试。',
+        TimeoutException() => '连接 GitHub 超时，请检查网络后重试。',
+        _ when api.rateLimited => 'GitHub 接口限流，近期发布也无法读取，请稍后重试。',
+        _ => '无法读取 GitHub 更新信息，请检查网络后重试。',
+      }, networkFailure: true);
     }
   }
 
   Future<void> download() async {
-    if (phase != UpdatePhase.available) return;
+    if (!canDownload) return;
     final target = offer!;
     progress = 0;
     _show(UpdatePhase.downloading, '正在下载安装包…');
@@ -134,8 +151,10 @@ class UpdateController extends ChangeNotifier {
       );
     } on FormatException {
       _show(UpdatePhase.failed, '安装包校验失败，已停止安装。请重新检查更新。');
+    } on FileSystemException {
+      _show(UpdatePhase.failed, '无法保存安装包，请检查更新目录的权限和可用空间。');
     } catch (_) {
-      _show(UpdatePhase.failed, '下载失败，请检查网络和可用空间后重试。');
+      _show(UpdatePhase.failed, '下载中断，请检查网络后重新下载。', networkFailure: true);
     }
   }
 

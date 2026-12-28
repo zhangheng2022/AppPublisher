@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/retry.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
@@ -65,6 +66,8 @@ class UpdateOffer {
 }
 
 class UpdateService {
+  static final releases = Uri.https('github.com', '/$_repo/releases');
+
   UpdateService(
     this.root,
     this.current,
@@ -75,6 +78,13 @@ class UpdateService {
   final Directory root;
   final String current;
   final http.Client client;
+  // Release downloads can lose the connection during the redirect to GitHub storage.
+  late final _downloads = RetryClient(
+    client,
+    retries: 1,
+    whenError: (error, _) =>
+        error is IOException || error is http.ClientException,
+  );
   final Future<String> Function(File) verify;
   final Future<void> Function(File, String) checkFile;
 
@@ -102,6 +112,7 @@ class UpdateService {
   bool enabled = true;
   DateTime? checked;
   DateTime? _retryAt;
+  bool get rateLimited => _retryAt?.isAfter(DateTime.now()) ?? false;
   bool checkedFeed = false;
 
   void load() {
@@ -145,7 +156,8 @@ class UpdateService {
 
   Stream<List<int>> _get(Uri uri, int limit) async* {
     final request = http.Request('GET', uri)..headers.addAll(_headers);
-    final response = await client
+    final source = uri.host == 'api.github.com' ? client : _downloads;
+    final response = await source
         .send(request)
         .timeout(const Duration(seconds: 20));
     if (response.statusCode != 200 || (response.contentLength ?? 0) > limit) {
@@ -244,7 +256,7 @@ class UpdateService {
   }
 
   Future<bool> _exists(String tag, String name) async {
-    final response = await client
+    final response = await _downloads
         .head(_asset(tag, name), headers: _headers)
         .timeout(const Duration(seconds: 20));
     if (response.statusCode == 404) return false;
@@ -252,15 +264,26 @@ class UpdateService {
     return true;
   }
 
-  Future<UpdateOffer?> check() async {
-    checkedFeed = _retryAt?.isAfter(DateTime.now()) ?? false;
-    String best;
-    try {
-      best = checkedFeed ? await _feedVersion() : await _apiVersion();
-    } on _RateLimited {
-      checkedFeed = true;
-      best = await _feedVersion();
+  Future<String> _latestVersion() async {
+    checkedFeed = false;
+    if (!rateLimited) {
+      try {
+        return await _apiVersion();
+      } on Exception catch (error) {
+        if (error is! _RateLimited &&
+            error is! IOException &&
+            error is! http.ClientException &&
+            error is! TimeoutException) {
+          rethrow;
+        }
+      }
     }
+    checkedFeed = true;
+    return _feedVersion();
+  }
+
+  Future<UpdateOffer?> check() async {
+    final best = await _latestVersion();
     if (best == current) return null;
     final file = File(p.join(root.path, _manifest));
     await _get(_asset(best, _manifest), 65536).pipe(file.openWrite());

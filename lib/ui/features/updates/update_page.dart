@@ -73,7 +73,7 @@ class UpdatePage extends ConsumerWidget {
                     : null,
               ),
             ),
-            if (offer != null && updates.phase == UpdatePhase.available)
+            if (offer != null && updates.canDownload)
               Padding(
                 padding: const EdgeInsets.only(top: 14),
                 child: Align(
@@ -81,7 +81,23 @@ class UpdatePage extends ConsumerWidget {
                   child: FButton(
                     mainAxisSize: .min,
                     onPress: updates.download,
-                    child: Text('确认下载 · ${fileSize(offer.size)}'),
+                    child: Text(
+                      '${updates.networkFailure ? "重新下载" : "确认下载"} · ${fileSize(offer.size)}',
+                    ),
+                  ),
+                ),
+              ),
+            if (updates.networkFailure)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FButton(
+                    variant: .outline,
+                    mainAxisSize: .min,
+                    onPress: updates.openReleases,
+                    prefix: const Icon(FLucideIcons.externalLink),
+                    child: const Text('打开 GitHub 发布页'),
                   ),
                 ),
               ),
