@@ -98,6 +98,18 @@ void main() {
         router.go(path);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: path);
+        expect(
+          canInstallUpdate(router),
+          const {
+            '/',
+            '/apps',
+            '/updates',
+            '/guide',
+            '/releases',
+            '/accounts',
+          }.contains(path),
+          reason: path,
+        );
         final page = find.byType(PublisherPage);
         final title = tester.widget<PublisherPage>(page).title;
         expect(

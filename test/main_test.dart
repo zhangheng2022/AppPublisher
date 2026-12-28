@@ -4,6 +4,7 @@ import 'package:app_publisher/main.dart';
 import 'package:app_publisher/app/router.dart';
 import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
 import 'package:app_publisher/ui/local_repositories.dart';
+import 'package:app_publisher/ui/features/updates/update_controller.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +33,23 @@ void main() {
     );
     await t.pumpAndSettle();
     final router = c.read(routerProvider);
+    final ready = c.read(updatesProvider).navigationReady!;
+    expect(ready(), isTrue);
+    final navigator = router.routerDelegate.navigatorKey.currentState!;
+    navigator.push<void>(
+      RawDialogRoute<void>(
+        barrierDismissible: false,
+        pageBuilder: (_, _, _) => const SizedBox(),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(ready(), isFalse);
+    navigator.pop();
+    await t.pumpAndSettle();
+    expect(ready(), isTrue);
+    router.push<void>('/guide');
+    await t.pumpAndSettle();
+    expect(ready(), isFalse);
     router.go('/publish/1');
     await t.pumpAndSettle();
     final one = c.read(publishProvider(1));

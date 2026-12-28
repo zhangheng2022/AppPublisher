@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../app/router.dart';
 import '../../../data/services/update_service.dart';
 import '../../../data/services/windows_update.dart';
 import '../../local_repositories.dart';
@@ -32,6 +31,7 @@ class UpdateController extends ChangeNotifier {
   UpdateController(this.ref);
   final Ref ref;
   UpdateService? service;
+  bool Function()? navigationReady;
   UpdatePhase phase = UpdatePhase.idle;
   String message = '请使用 Windows 安装版获取自动更新。';
   UpdateOffer? offer;
@@ -131,17 +131,7 @@ class UpdateController extends ChangeNotifier {
 
   String? _obstacle() {
     if (_idle.elapsed < const Duration(seconds: 30)) return '停止操作 30 秒后自动更新。';
-    final router = ref.read(routerProvider);
-    // Editors, dialogs and nested routes may own input not yet in a repository.
-    if (router.canPop() ||
-        !const {
-          '/',
-          '/updates',
-          '/guide',
-          '/releases',
-          '/apps',
-          '/accounts',
-        }.contains(router.routerDelegate.currentConfiguration.uri.path)) {
+    if (navigationReady?.call() != true) {
       return '请先完成当前操作并返回工作台。';
     }
     final local = ref.read(localRepositories).value;

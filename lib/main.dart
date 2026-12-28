@@ -38,7 +38,10 @@ class _SessionState extends ConsumerState<DesktopSession> {
   @override
   void initState() {
     super.initState();
-    updates = ref.read(updatesProvider)..start();
+    updates = ref.read(updatesProvider);
+    updates.navigationReady = () =>
+        mounted && canInstallUpdate(ref.read(routerProvider));
+    updates.start();
     lifecycle = AppLifecycleListener(
       onExitRequested: () async {
         final blocked = saveOpenDrafts(ref.read(openDrafts));
@@ -61,6 +64,7 @@ class _SessionState extends ConsumerState<DesktopSession> {
 
   @override
   void dispose() {
+    updates.navigationReady = null;
     lifecycle.dispose();
     HardwareKeyboard.instance.removeHandler(_key);
     super.dispose();

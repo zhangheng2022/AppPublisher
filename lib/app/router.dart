@@ -17,6 +17,19 @@ import '../ui/features/releases/queue_pages.dart';
 import '../ui/publisher_shell.dart';
 import '../ui/features/updates/update_page.dart';
 
+// Editors, dialogs and nested routes can hold input outside a repository.
+bool canInstallUpdate(GoRouter router) =>
+    router.routerDelegate.navigatorKey.currentState != null &&
+    !router.canPop() &&
+    const {
+      '/',
+      '/updates',
+      '/guide',
+      '/releases',
+      '/apps',
+      '/accounts',
+    }.contains(router.routerDelegate.currentConfiguration.uri.path);
+
 final routerProvider = Provider<GoRouter>((ref) {
   int id(GoRouterState state) =>
       int.tryParse(state.pathParameters['id']!) ?? -1;
