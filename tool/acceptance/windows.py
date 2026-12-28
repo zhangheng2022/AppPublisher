@@ -233,13 +233,16 @@ def main():
             files.add("dartjni.dll")
         unexpected = {p.name for p in RELEASE.glob("*.dll")} - files
         assert not unexpected, f"Review unexpected runtime libraries: {unexpected}"
-        for path in (RELEASE / "data/flutter_assets").rglob("*"):
+        assets = RELEASE / "data/flutter_assets"
+        logo = assets / "assets/logo.png"
+        assert logo.read_bytes() == Path("assets/logo.png").read_bytes(), "Unexpected app logo"
+        for path in assets.rglob("*"):
             if not path.is_file():
                 continue
             assert path.resolve().is_relative_to(RELEASE)
-            assert path.suffix in {".ttf", ".otf", ".frag"} or path.name in {
+            assert path == logo or path.suffix in {".ttf", ".otf", ".frag"} or path.name in {
                 "AssetManifest.bin", "FontManifest.json", "NativeAssetsManifest.json", "NOTICES.Z"
-            }, "Review unexpected Flutter asset before packaging"
+            }, f"Review unexpected Flutter asset before packaging: {path.relative_to(assets)}"
             files.add(path.relative_to(RELEASE).as_posix())
         with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
             for name in sorted(files):
