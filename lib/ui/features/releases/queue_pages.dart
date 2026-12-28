@@ -7,15 +7,15 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../data/accounts.dart';
-import '../../../data/review.dart';
 import '../../../data/publishing.dart';
 import '../../../data/release_tasks.dart';
 import '../../../data/repositories/release_queue.dart';
+import '../../../data/review.dart';
 import '../../../data/services/stores/validation.dart';
 import '../../local_repositories.dart';
 import '../../publisher_shell.dart';
-import '../accounts/accounts_page.dart';
-import '../packages/import_panel.dart';
+import '../../shared/file_size.dart';
+import '../../shared/option_button.dart';
 import '../publish/publish_view_model.dart';
 
 part 'review_panel.dart';

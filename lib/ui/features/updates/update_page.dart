@@ -4,7 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart' show LinearProgressIndicator;
 
 import '../../publisher_shell.dart';
-import '../packages/import_panel.dart';
+import '../../shared/file_size.dart';
 import 'update_controller.dart';
 
 class UpdatePage extends ConsumerWidget {

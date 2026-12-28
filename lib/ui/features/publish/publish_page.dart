@@ -10,8 +10,8 @@ import '../../../data/repositories/publish_repository.dart';
 import '../../../data/services/stores/validation.dart';
 import '../../local_repositories.dart';
 import '../../publisher_shell.dart';
-import '../accounts/accounts_page.dart';
-import '../packages/import_panel.dart';
+import '../../shared/file_size.dart';
+import '../../shared/option_button.dart';
 import 'preflight_panel.dart';
 import 'publish_view_model.dart';
 

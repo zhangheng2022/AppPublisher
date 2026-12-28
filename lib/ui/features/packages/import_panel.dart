@@ -6,13 +6,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/packages.dart';
 import '../../local_repositories.dart';
+import '../../shared/file_size.dart';
 import 'library_view_model.dart';
-
-String fileSize(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  return '${(bytes / 1048576).toStringAsFixed(1)} MB';
-}
 
 // When adding a package from an editor, return the hash to that editor.
 Future<void> _details(BuildContext context, LocalPackage package) async {

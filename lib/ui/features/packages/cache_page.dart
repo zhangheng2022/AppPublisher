@@ -5,8 +5,8 @@ import 'package:forui/forui.dart';
 import '../../../data/packages.dart';
 import '../../publisher_shell.dart';
 
-import 'import_panel.dart';
 import 'library_view_model.dart';
+import '../../shared/file_size.dart';
 
 String _policyLabel(Policy policy) => switch (policy.mode) {
   CleanupMode.manual => '仅手动清理',
