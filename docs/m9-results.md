@@ -1,13 +1,14 @@
 # AppPublisher M9 开发机验收记录
 
-**开发机已通过，仅开放 Windows x64 Beta 离线试用。** 本轮原始 ZIP 可作为 `v0.1.0-beta.1` 公开预发布，EXE 未进行 Windows 代码签名。仍缺与发行 IPA 摘要对应的发行端验签记录、第二台实体 Windows 电脑的完整回传结果，以及同机两个普通用户的凭证隔离证据。补齐并核对所有证据后才能决定正式交付。
+**开发机已通过，仅开放 Windows x64 Beta 离线试用。** 本轮自签名 ZIP 可作为 `v0.1.0-beta.1` 公开预发布。仍缺与发行 IPA 摘要对应的发行端验签记录、第二台实体 Windows 电脑的完整回传结果，以及同机两个普通用户的凭证隔离证据。补齐并核对所有证据后才能决定正式交付。
 
 ## 本轮候选包
 
 - 版本 `0.1.0-beta.1+1`，候选源码提交 `436d3506e312385bbc00ae16106a010116cc4e93`。在独立目录构建，核对源码、依赖锁及 EXE 版本。
-- 文件 `AppPublisher-0.1.0-beta.1+1-Windows-x64.zip`，SHA-256 为 `df53c19b0e4f5e9f3117614b43a87c4385adbac128a7e3d09467d0f76593e5a6`。
+- 文件 `AppPublisher-0.1.0-beta.1+1-Windows-x64.zip`，15,680,643 字节，SHA-256 为 `16e310c634e2714015c13025d942aa1045724f18f4666928b7c2edad41847cc1`。
+- `app_publisher.exe` 使用 `CN=AppPublisher` 自签名证书，证书 SHA-256 为 `DC52974F87D8DEE0B27566DE6A6BA800518A716743D0BA35A471B7B9F1730FE5`。已核对嵌入签名和文件摘要。Windows 默认不信任该证书，无法据此确认发布者的真实身份。
 - 平台为 Windows 11 x64，Flutter 3.50.4、Dart 3.14.4、Python 3.13.14、Android Build Tools 36.0.0、JDK 25。仅在构建与验收进程中指定 JDK。
-- 本机日志位于被 Git 忽略的 build 目录，不随包发放。仅以 `m9-final-release.log`、`m9-stable-win.log` 对应的 ZIP 为准。首轮解压检查通过后发现编译产物引用本机用户目录，已撤下该 ZIP，换用干净路径重建并复测。对照 Release 目录补齐 dartjni.dll。最终 ZIP 重跑全部解压验收，归档中 21 个文件逐一比对通过。根目录 native_assets.json 仅含构建机绝对路径，未打包。运行时使用的 NativeAssetsManifest.json 已包含在内。
+- 原始构建已使用干净路径重建，补齐 dartjni.dll，排除含绝对路径的 native_assets.json，保留 NativeAssetsManifest.json。与签名前的 21 个文件逐一比对，只有 EXE 新增 Authenticode 签名及对应的 PE 元数据，其他 20 个文件字节一致。签名后重新运行 `windows.py --sdk`，解压、启动、空库、v5–v8 升级、中断恢复、整库恢复、合成 APK 和跨进程凭证测试通过。日志 `build/gh-beta/signed-check.log` 不随包发放。
 
 ## 验收矩阵
 

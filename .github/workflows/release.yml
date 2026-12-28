@@ -45,7 +45,7 @@ jobs:
           $repo = "repos/$env:GITHUB_REPOSITORY"
           $sha = '436d3506e312385bbc00ae16106a010116cc4e93'
           $zip = 'AppPublisher-0.1.0-beta.1+1-Windows-x64.zip'
-          $digest = 'df53c19b0e4f5e9f3117614b43a87c4385adbac128a7e3d09467d0f76593e5a6'
+          $digest = '16e310c634e2714015c13025d942aa1045724f18f4666928b7c2edad41847cc1'
           if ($env:DRAFT_ID -notmatch '^[1-9][0-9]*$') { throw 'Invalid draft ID' }
           $ci = gh api "$repo/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$env:GITHUB_SHA&status=success" | ConvertFrom-Json
           if (!$ci.total_count) { throw 'Windows CI has not passed for this main commit' }
@@ -60,7 +60,7 @@ jobs:
             if ($asset.Count -ne 1 -or $asset[0].state -ne 'uploaded') { throw "Missing $name" }
             gh api "$repo/releases/assets/$($asset[0].id)" -H 'Accept: application/octet-stream' > $name
           }
-          if ((Get-Item $zip).Length -ne 15679053 -or (Get-FileHash $zip).Hash -ne $digest -or
+          if ((Get-Item $zip).Length -ne 15680643 -or (Get-FileHash $zip).Hash -ne $digest -or
               (Get-Content "$zip.sha256" -Raw).TrimEnd() -cne "$digest  $zip") { throw 'Invalid Windows package' }
           $current = gh api $path | ConvertFrom-Json
           if (!$current.draft -or $current.updated_at -ne $draft.updated_at -or

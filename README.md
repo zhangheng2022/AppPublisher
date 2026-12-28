@@ -4,7 +4,7 @@ AppPublisher 是面向 Windows 和 macOS 的 Flutter 桌面项目，帮助开发
 
 [下载 Windows x64 Beta](https://github.com/zhangheng2022/AppPublisher/releases/tag/v0.1.0-beta.1) · [查看已知限制与 SHA-256](docs/m9-results.md)
 
-此预发布版仅供离线试用，程序未进行 Windows 代码签名。使用独立测试用户，核对 ZIP 摘要后完整解压，运行 `app_publisher.exe`。请保留同目录的 DLL 和 `data` 文件夹，使用模拟账号。
+此预发布版仅供离线试用。`app_publisher.exe` 使用 AppPublisher 自签名证书，Windows 可能提示未知发布者。请使用独立测试用户，核对 ZIP 摘要后完整解压，保留同目录的 DLL 和 `data` 文件夹，使用模拟账号。无需将证书加入系统信任库。
 
 M9 默认进入模拟环境。Apple、华为 Android、荣耀、小米、OPPO、vivo 和应用宝已接入商店请求代码，**目前仅完成离线演练，七家均未使用真实账号联调**。真实环境会访问商店，确认后可能直接提审和自动上架。仅支持已上架应用的版本更新。
 

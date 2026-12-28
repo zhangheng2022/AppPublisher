@@ -26,6 +26,8 @@ credentials.json
 *service-account*.json
 *.p8
 *.p12
+*.pfx
+*.dpapi
 *.pem
 *.jks
 *.keystore
