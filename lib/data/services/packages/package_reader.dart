@@ -32,6 +32,9 @@ ApkKind classifyApk(Iterable<String> entries) {
     if (abis.single == 'armeabi-v7a') return ApkKind.arm32;
     if (abis.single == 'arm64-v8a') return ApkKind.arm64;
   }
+  if (abis.every(const {'arm64-v8a', 'x86_64', 'mips64'}.contains)) {
+    return ApkKind.only64;
+  }
   return ApkKind.other;
 }
 

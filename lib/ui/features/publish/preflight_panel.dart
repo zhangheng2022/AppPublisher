@@ -78,13 +78,15 @@ class PreflightPanel extends StatelessWidget {
           ],
           if (no.isEmpty && report.resumesDraft)
             _Risk(
-              '确认接管所列 Apple 草稿并绑定本次构建',
+              yes.any((r) => r.reuseBuild != null)
+                  ? '确认接管草稿并复用所列 Apple 后台构建'
+                  : '确认接管所列 Apple 草稿并绑定本次构建',
               vm.resumeDraft,
               () => vm.acknowledge(draftRisk: !vm.resumeDraft),
             ),
           if (no.isEmpty && report.versionRisk)
             _Risk(
-              '确认渠道版本差异 · ${yes.map((r) => r.files.first.info.version).toSet().join(" / ")}',
+              '确认渠道版本或构建号差异',
               vm.versions,
               () => vm.acknowledge(versionRisk: !vm.versions),
             ),
@@ -109,6 +111,8 @@ class PreflightPanel extends StatelessWidget {
                 child: Text(
                   vm.busy
                       ? '正在复核…'
+                      : yes.every((r) => r.reuseBuild != null)
+                      ? '确认使用已有构建提审'
                       : reviews > 0
                       ? '确认真实上传并提审'
                       : '确认真实上传',
@@ -155,7 +159,14 @@ class _Result extends StatelessWidget {
       children: [
         SectionHeading(
           row.market.label,
-          action: FBadge(variant: .secondary, child: Text(row.action.label)),
+          action: FBadge(
+            variant: .secondary,
+            child: Text(
+              r.reuseBuild == null
+                  ? row.action.label
+                  : row.action.label.replaceFirst('上传并', '复用构建并'),
+            ),
+          ),
         ),
         Text('${r.account?.display ?? "原账号已删除"} · ${row.identifier}'),
         Text(
@@ -167,6 +178,8 @@ class _Result extends StatelessWidget {
             '线上版本 · ${info.onlineVersion}${info.onlineBuild.isEmpty ? (info.onlineVersion.isEmpty ? "待核实" : "") : " (${info.onlineBuild})"}${info.app.name == r.link?.remote.name ? "" : " · ${info.app.name}"}',
             style: muted,
           ),
+          if (r.reuseBuild != null)
+            const Text('复用已绑定的有效构建，不再上传 IPA。请核对后台构建来源，无法比对远端文件摘要。'),
           if (info.data['draftId'] != null)
             Text(
               '接管 Apple 草稿 ${info.data["draftId"]} · ${info.data["draftVersion"]} · 原构建 ID ${info.data["draftBuild"] == "" ? "未绑定" : info.data["draftBuild"]}',

@@ -170,6 +170,22 @@ class LiveFixture extends PublishFixture {
         ]);
       case 'appStoreVersions':
         if (r.method == 'POST') return data(item('version'));
+        if (q['filter[id]'] case final String id) {
+          final sent = requests.lastWhere(
+            (r) =>
+                r.method == 'PATCH' && r.url.path.endsWith('/$id') ||
+                r.method == 'POST' && r.url.path.endsWith('/appStoreVersions'),
+          );
+          final attrs =
+              object(object(jsonDecode(body(sent)))['data'])['attributes']
+                  as Json;
+          return data([
+            {
+              ...item(id, {'platform': 'IOS', ...attrs}),
+              'relationships': {'build': data(item('build'))},
+            },
+          ]);
+        }
         return data(switch (q['filter[appVersionState]']) {
           'READY_FOR_DISTRIBUTION' => [
             item('prior', {
@@ -239,7 +255,19 @@ class LiveFixture extends PublishFixture {
       case 'reviewSubmissionItems':
         return data(item('line'));
       case 'items':
-        return data([item('line')]);
+        final target =
+            object(
+                  object(
+                    jsonDecode(body(calls('reviewSubmissionItems').last)),
+                  )['data'],
+                )['relationships']
+                as Json;
+        return data([
+          {
+            ...item('line'),
+            'relationships': {'appStoreVersion': target['appStoreVersion']},
+          },
+        ]);
       case 'review':
         return data(item('review', {'state': 'WAITING_FOR_REVIEW'}));
       case 'appStoreVersionReleaseRequests':

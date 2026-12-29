@@ -85,7 +85,9 @@ class _JobState extends State<JobPanel> {
         ),
         Text('${j.identifier}  ·  ${j.title}  ·  ID ${j.remote}', style: quiet),
         Text(
-          j.action.label,
+          j.input['reuseBuild'] == null
+              ? j.action.label
+              : j.action.label.replaceFirst('上传并', '复用构建并'),
           style: theme.typography.body.md.copyWith(fontWeight: .w600),
         ),
         if (j.action == PublishAction.scheduled) ...[
@@ -105,7 +107,9 @@ class _JobState extends State<JobPanel> {
           Text(
             '${f.role == "single" ? "" : "${f.role} 位 · "}${f.name} · ${f.version} (${f.build})',
           ),
-          if (j.review == null) ...[
+          if (j.input['reuseBuild'] != null)
+            Text('复用 Apple 构建 ID ${j.input["reuseBuild"]}，本地文件仅用于核对')
+          else if (j.review == null) ...[
             FDeterminateProgress(value: f.offset / f.size),
             Text(
               '${fileSize(f.offset)} / ${fileSize(f.size)} · ${(100 * f.offset / f.size).floor()}%${f.receipt == null ? "" : " · 商店已接收"}${f.expires == null ? "" : " · ${f.expired(q.now) ? "已过期" : "有效至 ${releaseDate(f.expires!)}"}"}',

@@ -226,7 +226,7 @@ class PublishViewModel extends ChangeNotifier {
             packageOverride: old?.packageOverride ?? false,
             actionOverride: old?.actionOverride ?? false,
             action: unified?.action ?? PublishAction.upload,
-            extras: old?.extras,
+            extras: {...?old?.extras}..remove(scheduleVerifiedKey),
             notes: old?.notes,
             origin: old?.origin,
           ),

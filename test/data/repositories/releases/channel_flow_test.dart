@@ -325,6 +325,13 @@ void main() {
       'lib/arm64-v8a/a.so': [2],
     });
     await f.bindOnline(Market.oppo, a);
+    var upload = 0;
+    f.intercept = (r) async => r.url.path.endsWith('/post')
+        ? reply({
+            'errno': 0,
+            'data': {'url': 'https://assets.heytap.com/${++upload}.apk'},
+          })
+        : null;
     final d = f.repo.read(1);
     d.rows.single
       ..dual = true

@@ -64,8 +64,9 @@ class Listing {
       Map<String, String>.from(data['translations'] as Map? ?? const {});
   Fields notesByLocale(String primary, Fields extra, int limit) {
     final language = requiredValue(data['language']);
-    final notes = {language: primary};
     final available = translations;
+    require(available.containsKey(language), '商店缺少主语言资料，请先在后台补齐');
+    final notes = {language: primary};
     for (final line in (extra[localizedNotes] ?? '').split('\n')) {
       if (line.trim().isEmpty) continue;
       final split = line.indexOf('=');
@@ -85,8 +86,19 @@ class Listing {
     return notes;
   }
 
-  String get onlineBuild =>
-      data.containsKey('online') ? value(data['online']) : build;
+  String get onlineBuild {
+    if (data.containsKey('online')) {
+      final online = value(data['online']);
+      return (int.tryParse(online) ?? 0) > 0 ? online : '';
+    }
+    if (data.containsKey('sale') && value(data['sale']) != '1') return '';
+    if (block.isNotEmpty &&
+        (data.containsKey('status') || data.containsKey('audit'))) {
+      return '';
+    }
+    return build;
+  }
+
   String get onlineVersion => onlineBuild == build ? version : '';
   // Binding an APK changes the draft state and pending version only.
   String get huaweiMetadata => Listing(app, version, build, {
@@ -202,6 +214,7 @@ class StoreClient {
   void Function()? beforeWrite;
   bool closed = false;
   int writes = 0;
+  bool submitting = false;
   void close() {
     if (closed) return;
     closed = true;
@@ -411,7 +424,7 @@ class StoreClient {
     final Json result;
     if (market == Market.oppo) {
       final data = await request('$_oppo/developer/v1/token', query: fields);
-      require(data['errno'] == 0, 'OPPO 账号验证失败');
+      business(data['errno'], 'OPPO 账号验证失败');
       result = object(data['data']);
     } else {
       fields['grant_type'] = 'client_credentials';
@@ -427,6 +440,10 @@ class StoreClient {
               json: fields,
             );
     }
+    if (market == Market.huawei && result['ret'] is Json) {
+      business(object(result['ret'])['code'], '华为令牌申请失败，请检查凭证和授权');
+    }
+    require(value(result['access_token']).isNotEmpty, '商店未签发访问令牌，请检查凭证和接口权限');
     final life =
         int.tryParse(value(result['expires_in'])) ??
         (market == Market.oppo ? 172800 : 600);

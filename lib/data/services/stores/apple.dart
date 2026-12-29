@@ -163,7 +163,7 @@ extension AppleStore on StoreClient {
     });
     final drafts = await _list('apps/$id/appStoreVersions', {
       'filter[platform]': 'IOS',
-      'filter[appVersionState]': 'PREPARE_FOR_SUBMISSION,READY_FOR_REVIEW,PENDING_DEVELOPER_RELEASE,PENDING_APPLE_RELEASE,PROCESSING_FOR_DISTRIBUTION,WAITING_FOR_EXPORT_COMPLIANCE,REJECTED,METADATA_REJECTED,DEVELOPER_REJECTED',
+      'filter[appVersionState]': 'PREPARE_FOR_SUBMISSION,READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,ACCEPTED,INVALID_BINARY,PENDING_DEVELOPER_RELEASE,PENDING_APPLE_RELEASE,PROCESSING_FOR_DISTRIBUTION,WAITING_FOR_EXPORT_COMPLIANCE,REJECTED,METADATA_REJECTED,DEVELOPER_REJECTED',
       'include': 'build',
     });
     final draft = drafts.length == 1 && active.isEmpty ? drafts.single : null;
@@ -176,9 +176,35 @@ extension AppleStore on StoreClient {
           'METADATA_REJECTED',
           'DEVELOPER_REJECTED',
         }.contains(_attrs(draft)['appVersionState']);
-    final block = active.isNotEmpty || drafts.isNotEmpty && !editable
+    final blockedByCompliance = drafts.any(
+      (d) => _attrs(d)['appVersionState'] == 'WAITING_FOR_EXPORT_COMPLIANCE',
+    );
+    final block = blockedByCompliance
+        ? 'Apple 等待出口合规声明，请先在 App Store Connect 核实'
+        : active.isNotEmpty || drafts.isNotEmpty && !editable
         ? 'Apple 已有待处理版本或审核项目，请先在后台核对'
         : '';
+    final linked =
+        editable &&
+            object(object(draft['relationships'])['build'])['data'] != null
+        ? _linkedId(draft, 'build')
+        : '';
+    Json? linkedAttributes;
+    if (linked.isNotEmpty) {
+      final builds = await _list('builds', {
+        'filter[app]': id,
+        'filter[id]': linked,
+        'filter[preReleaseVersion.version]': requiredValue(
+          _attrs(draft!)['versionString'],
+        ),
+        'filter[preReleaseVersion.platform]': 'IOS',
+      });
+      require(
+        builds.length == 1 && _id(builds.single) == linked,
+        'Apple 草稿构建归属无法核实',
+      );
+      linkedAttributes = _attrs(builds.single);
+    }
     final localeVersion = editable ? _id(draft) : _id(published);
     final locales = await _list(
       'appStoreVersions/$localeVersion/appStoreVersionLocalizations',
@@ -198,10 +224,13 @@ extension AppleStore on StoreClient {
           'draftId': _id(draft),
           'draftVersion': requiredValue(_attrs(draft)['versionString']),
           'draftState': _attrs(draft)['appVersionState'],
-          'draftBuild':
-              object(object(draft['relationships'])['build'])['data'] == null
-              ? ''
-              : _linkedId(draft, 'build'),
+          'draftBuild': linked,
+          if (linkedAttributes != null) ...{
+            'draftNumber': requiredValue(linkedAttributes['version']),
+            'draftUsable':
+                linkedAttributes['expired'] == false &&
+                linkedAttributes['processingState'] == 'VALID',
+          },
         },
       },
       block: block,
@@ -401,8 +430,9 @@ extension AppleStore on StoreClient {
       ),
     );
     remember('item', item);
-    final items = await _list('reviewSubmissions/$review/items');
-    require(items.length == 1 && _id(items.single) == item, 'Apple 审核范围发生变化');
+    require(await _reviewMatches(review, item, version), 'Apple 审核范围发生变化');
+    await _verifyAppleTarget(j, version, build);
+    submitting = true;
     final submitted = object(
       (await _apple(
         'reviewSubmissions/$review',
@@ -415,6 +445,40 @@ extension AppleStore on StoreClient {
     return review;
   }
 
+  Future<void> _verifyAppleTarget(
+    ReleaseTask j,
+    String version,
+    String build,
+  ) async {
+    final latest = await _list('apps/${j.remote}/appStoreVersions', {
+      'filter[id]': version,
+      'filter[platform]': 'IOS',
+      'include': 'build',
+    });
+    require(
+      latest.length == 1 &&
+          _id(latest.single) == version &&
+          _linkedId(latest.single, 'build') == build,
+      'Apple 送审前构建已变化',
+    );
+    final attrs = _attrs(latest.single);
+    final releaseType = switch (j.action) {
+      PublishAction.manual => 'MANUAL',
+      PublishAction.scheduled => 'SCHEDULED',
+      PublishAction.automatic => 'AFTER_APPROVAL',
+      _ => '',
+    };
+    require(
+      attrs['versionString'] == j.version &&
+          attrs['platform'] == 'IOS' &&
+          attrs['releaseType'] == releaseType &&
+          (j.action != PublishAction.scheduled ||
+              DateTime.tryParse(value(attrs['earliestReleaseDate']))?.toUtc() ==
+                  releaseInstant(j.extras[releaseTimeKey])),
+      'Apple 版本、发布方式或预约时间与确认不符，已停止提审',
+    );
+  }
+
   bool _accepted(Object? state) => {
     'WAITING_FOR_REVIEW',
     'IN_REVIEW',
@@ -422,7 +486,29 @@ extension AppleStore on StoreClient {
     'COMPLETE',
     'UNRESOLVED_ISSUES',
   }.contains(state);
-  Future<bool> appleAccepted(String review) async {
+  Future<bool> _reviewMatches(
+    String review,
+    String item,
+    String version,
+  ) async {
+    final items = await _list('reviewSubmissions/$review/items', {
+      'include': 'appStoreVersion',
+    });
+    return items.length == 1 &&
+        _id(items.single) == item &&
+        _linkedId(items.single, 'appStoreVersion') == version;
+  }
+
+  Future<bool> appleAccepted(ReleaseTask j, String review) async {
+    final build = checkpoints['build'];
+    final item = checkpoints['item'], version = checkpoints['version'];
+    if (build == null ||
+        item == null ||
+        version == null ||
+        !await _reviewMatches(review, item, version)) {
+      return false;
+    }
+    await _verifyAppleTarget(j, version, build);
     final r = object((await _apple('reviewSubmissions/$review'))['data']);
     return _id(r) == review && _accepted(_attrs(r)['state']);
   }

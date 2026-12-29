@@ -40,7 +40,7 @@ extension AndroidStore on StoreClient {
     final r = await request(
       '$_huawei/$path',
       method: method,
-      query: query,
+      query: {if (path != 'appid-list') 'releaseType': '1', ...query},
       headers: {
         'Authorization': 'Bearer ${await token()}',
         'client_id': clientId,
@@ -48,7 +48,11 @@ extension AndroidStore on StoreClient {
       json: body,
       write: method != 'GET',
     );
-    business(object(r['ret'])['code'], '华为返回业务错误，请核对应用状态');
+    final ret = r['ret'];
+    business(
+      object(ret is String ? jsonDecode(ret) : ret)['code'],
+      '华为返回业务错误，请核对应用状态',
+    );
     return r;
   }
 
@@ -137,6 +141,17 @@ extension AndroidStore on StoreClient {
       write: api == 'update_app',
     );
     business(r['ret'], '应用宝拒绝请求，请核对主账号及应用权限');
+    require(
+      (r['pkg_name'] == null || r['pkg_name'] == package) &&
+          (r['app_id'] == null || value(r['app_id']) == account.scope),
+      '应用宝返回了其他应用的信息',
+    );
+    require(
+      r['VersionCode'] == null ||
+          r['version_code'] == null ||
+          value(r['VersionCode']) == value(r['version_code']),
+      '应用宝返回的版本码不一致',
+    );
     return r;
   }
 
@@ -265,12 +280,13 @@ extension AndroidStore on StoreClient {
           info['version_name'],
           {
             'status': info['audit_status'],
-            if (value(info['update_info_check']) == '1') 'busy': true,
+            if (value(info['update_info_check']) == '1' ||
+                value(info['audit_status']) == '444' &&
+                    _oppoStatus(info).stage != ReviewStage.rejected)
+              'busy': true,
           },
           defaults: defaults,
-          block:
-              value(info['audit_status']) == '111' &&
-                  value(info['update_info_check']) != '1'
+          block: _oppoStatus(info).stage == ReviewStage.listed
               ? ''
               : 'OPPO 未上线或资料正在审核',
         );
@@ -281,7 +297,9 @@ extension AndroidStore on StoreClient {
         return result(
           info['packageName'],
           package,
-          info['mainTitle'],
+          value(info['mainTitle']).isEmpty
+              ? info['appName']
+              : info['mainTitle'],
           info['versionCode'],
           info['versionName'],
           {
@@ -299,17 +317,20 @@ extension AndroidStore on StoreClient {
       case Market.tencent:
         final info = await _qq('query_app_detail', package);
         final state = await _qq('query_app_update_status', package);
+        final build = info['VersionCode'] ?? info['version_code'];
+        final pending = state['version_code'] ?? state['VersionCode'];
         return result(
           info['pkg_name'],
           account.scope,
           info['app_name'],
-          info['VersionCode'],
-          info['VersionName'],
-          {
-            'audit': state['audit_status'],
-            if (state['version_code'] != null) 'pending': state['version_code'],
-          },
-          block: value(state['audit_status']) == '3' ? '' : '应用宝上次更新状态需核对',
+          build,
+          info['VersionName'] ?? info['version_name'],
+          {'audit': state['audit_status'], 'pending': ?pending},
+          block:
+              value(state['audit_status']) == '3' &&
+                  (pending == null || value(pending) == value(build))
+              ? ''
+              : '应用宝上次更新状态或版本归属需核对',
         );
       case Market.xiaomi:
         return xiaomiListing(package);
@@ -367,7 +388,7 @@ extension AndroidStore on StoreClient {
           files: {'file': body.multipart('file')},
           write: true,
         );
-        require(r['code'] == 0);
+        business(r['code'], '荣耀上传失败');
         return oid;
       case Market.oppo:
         final params = object((await _op('upload/get-upload-url', {}))['data']);
@@ -379,7 +400,7 @@ extension AndroidStore on StoreClient {
           files: {'file': body.multipart('file')},
           write: true,
         );
-        require(r['errno'] == 0);
+        business(r['errno'], 'OPPO 上传失败');
         final resource = Uri.parse(requiredValue(object(r['data'])['url']));
         require(
           resource.hasAuthority &&
@@ -463,6 +484,7 @@ extension AndroidStore on StoreClient {
             body: {'lang': e.key, 'newFeatures': e.value},
           );
         }
+        submitting = true;
         await _hw(
           'app-submit',
           {
@@ -490,6 +512,7 @@ extension AndroidStore on StoreClient {
             },
           ],
         });
+        submitting = true;
         final receipt = requiredValue(
           (await _hon('submit-audit', id, {
             'releaseType': scheduled ? 2 : 1,
@@ -573,7 +596,7 @@ extension AndroidStore on StoreClient {
   }
 
   // A generic app-level "approved" cannot acknowledge a specific write.
-  Future<bool> checkAndroid(ReleaseTask j) async {
+  Future<bool> checkAndroid(ReleaseTask j, {required bool timedOut}) async {
     final pkg = j.identifier, version = j.files.first.build;
     require(j.files.every((f) => f.build == version), '请在后台逐一核实两个构建的受理结果');
     switch (market) {
@@ -585,10 +608,25 @@ extension AndroidStore on StoreClient {
           }, post: true))['data'],
         );
         require(
-          task['pkg_name'] == pkg && value(task['version_code']) == version,
+          (task['pkg_name'] == null || task['pkg_name'] == pkg) &&
+              (task['version_code'] == null ||
+                  value(task['version_code']) == version),
+          'OPPO 返回其他应用或版本的任务',
         );
-        require(value(task['task_state']) != '3', 'OPPO 任务处理失败，请核对后台');
-        return value(task['task_state']) == '2';
+        final state = value(task['task_state']);
+        require(state != '3', 'OPPO 任务处理失败，请核对后台');
+        if (state == '2' &&
+            task['pkg_name'] != null &&
+            task['version_code'] != null) {
+          return true;
+        }
+        if (state != '2' && !timedOut) return false;
+        final observation = await reviewStatus(j);
+        return {
+          ReviewStage.reviewing,
+          ReviewStage.processing,
+          ReviewStage.listed,
+        }.contains(observation.stage);
       case Market.honor:
         final r = object(
           (await _hon('get-app-current-release', {'appId': j.remote}))['data'],
@@ -611,7 +649,8 @@ extension AndroidStore on StoreClient {
         return info.build == version &&
             (market == Market.vivo
                 ? {'2', '3'}.contains(value(info.data['status']))
-                : {'1', '3'}.contains(value(info.data['audit'])));
+                : value(info.data['pending']) == version &&
+                      {'1', '3'}.contains(value(info.data['audit'])));
       default:
         return false;
     }

@@ -13,6 +13,34 @@ Observation _rejected([Object? reason]) {
   );
 }
 
+Observation _oppoStatus(Json info) {
+  final label = value(info['audit_status_name']);
+  final refusal = value(info['refuse_reason']);
+  final status = value(info['audit_status']);
+  if ({'撤销审核', '撤回审核', '已撤回', '已撤销'}.contains(label) ||
+      (status == '444' || label.contains('不通过')) &&
+          (refusal.contains('撤销审核') || refusal.contains('撤回审核'))) {
+    return const Observation(ReviewStage.withdrawn);
+  }
+  if ({'下架', '已下架', '冻结', '已冻结'}.contains(label)) {
+    return const Observation(ReviewStage.offline);
+  }
+  if (['下架', '冻结', '撤销', '撤回'].any(label.contains)) return _unclear;
+  if (status == '444' || ['不通过', '驳回', '拒绝', '打回', '失败'].any(label.contains)) {
+    return _rejected(refusal);
+  }
+  if (['待上架', '待上线', '预约发布', '定时发布', '审核通过'].any(label.contains)) {
+    return _processing;
+  }
+  if (['审核中', '待审核', '送审中', '审查中'].any(label.contains)) return _reviewing;
+  if (status == '111' &&
+      value(info['update_info_check']) != '1' &&
+      {'', '上线', '已上线', '已发布', '已上架'}.contains(label)) {
+    return _listed;
+  }
+  return _unclear;
+}
+
 extension StoreReview on StoreClient {
   Future<Observation> reviewStatus(ReleaseTask job) async {
     require(account.id == job.account && market == job.market);
@@ -31,7 +59,8 @@ extension StoreReview on StoreClient {
         if (apps.length != 1 || value(apps.single['value']) != job.remote) {
           return _unclear;
         }
-        final data = object((await _hw('app-info', app))['appInfo']);
+        final response = await _hw('app-info', app);
+        final data = object(response['appInfo']);
         final state = value(data['releaseState']);
         if (same(data['onShelfVersionCode']) && state == '0') return _listed;
         if (!same(data['versionCode'])) return _unclear;
@@ -39,7 +68,10 @@ extension StoreReview on StoreClient {
           '4' || '5' || '12' => _reviewing,
           '11' => const Observation(ReviewStage.withdrawn),
           '2' || '10' => const Observation(ReviewStage.offline),
-          '1' || '8' || '13' => _rejected(data['auditReason']),
+          '1' || '8' || '13' => _rejected(
+            data['auditReason'] ??
+                (response['auditInfo'] as Json?)?['auditOpinion'],
+          ),
           '3' => _processing,
           _ => _unclear,
         };
@@ -64,6 +96,10 @@ extension StoreReview on StoreClient {
         ).where((e) => value(e['releaseId']) == id);
         if (matches.length != 1) return _unclear;
         final audit = matches.single;
+        if ((audit['appId'] != null && value(audit['appId']) != job.remote) ||
+            (audit['versionCode'] != null && !same(audit['versionCode']))) {
+          return _unclear;
+        }
         final verdict = value(audit['auditResult']);
         if (current &&
             value(release['auditResult']) != verdict &&
@@ -92,29 +128,11 @@ extension StoreReview on StoreClient {
           _ => _unclear,
         };
       case Market.oppo:
-        if (!same(job.files.first.build) || !await checkAndroid(job)) {
-          return _unclear;
-        }
         final info = object((await _op('app/info', {'pkg_name': pkg}))['data']);
         if (info['pkg_name'] != pkg || !same(info['version_code'])) {
           return _unclear;
         }
-        final label = value(info['audit_status_name']);
-        final refusal = value(info['refuse_reason']);
-        if ({'撤销审核', '已撤回'}.contains(label) || refusal.contains('开发者申请撤销审核')) {
-          return const Observation(ReviewStage.withdrawn);
-        }
-        if (value(info['audit_status']) == '444' ||
-            {'审核不通过', '已驳回'}.contains(label)) {
-          return _rejected(refusal);
-        }
-        if ({'审核中', '待审核', '送审中'}.contains(label)) return _reviewing;
-        if (label == '已下架') return const Observation(ReviewStage.offline);
-        if (value(info['audit_status']) == '111' &&
-            value(info['update_info_check']) != '1') {
-          return _listed;
-        }
-        return _unclear;
+        return _oppoStatus(info);
       case Market.vivo:
         final info = object(
           (await _vivo('app.query.details', {'packageName': pkg}))['data'],
@@ -144,7 +162,8 @@ extension StoreReview on StoreClient {
         }
         final code = state['version_code'] ?? state['VersionCode'];
         if (code != null && !same(code)) return _unclear;
-        if (value(state['audit_status']) == '3' && same(info['VersionCode'])) {
+        if (value(state['audit_status']) == '3' &&
+            same(info['VersionCode'] ?? info['version_code'])) {
           return _listed;
         }
         final reason = state['audit_reason'] ?? state['audit_msg'];
@@ -250,7 +269,9 @@ extension StoreReview on StoreClient {
           : _unclear;
     }
     if (state == 'READY_FOR_DISTRIBUTION') {
-      if (attrs['downloadable'] == false) return _unclear;
+      if (itemState != 'APPROVED' || attrs['downloadable'] != true) {
+        return _unclear;
+      }
       final availability = await _apple(
         'apps/${j.remote}/appAvailabilityV2',
         query: {'include': 'territoryAvailabilities'},

@@ -1,0 +1,441 @@
+import 'dart:convert';
+
+import 'package:app_publisher/data/models/accounts.dart';
+import 'package:app_publisher/data/repositories/releases/release_queue.dart';
+import 'package:app_publisher/data/models/release_tasks.dart';
+import 'package:app_publisher/data/models/publishing.dart';
+import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
+import 'package:app_publisher/data/models/review.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+
+import '../../fixtures/live_fixture.dart';
+import '../../fixtures/package_fixtures.dart';
+import '../../fixtures/review_fixture.dart';
+
+void main() {
+  late ReviewFixture f;
+  setUp(() => f = ReviewFixture()..open());
+  tearDown(() async {
+    await f.dispose();
+    expect(f.unexpected, isEmpty);
+  });
+  Future<void> confirm() async {
+    final p = await f.repo.check(1);
+    expect(
+      p.included,
+      isNotEmpty,
+      reason: p.results.map((r) => r.errors).toString(),
+    );
+    await f.repo.confirm(
+      p,
+      acceptSignature: true,
+      acceptVersion: true,
+      acceptDraft: true,
+    );
+  }
+
+  Future<void> tick(int count) async {
+    for (int i = 0; i < count; i++) {
+      f.local.queue.tasks.db.execute('UPDATE release_jobs SET due=0');
+      await f.local.queue.tick();
+    }
+  }
+
+  ReleaseTask job() => f.local.queue.tasks.job(1);
+  test('华为读取全网版本及预审意见', () async {
+    await f.submit(Market.huawei);
+    f.intercept = (r) async => r.url.path.endsWith('/app-info')
+        ? reply({
+            ...hw,
+            'appInfo': {'versionCode': '25', 'releaseState': 13},
+            'auditInfo': {'auditOpinion': '补充资质'},
+          })
+        : f.status(r);
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.detail, '补充资质');
+    expect(f.calls('app-info').single.url.queryParameters['releaseType'], '1');
+  });
+  test('荣耀申请对应的构建不一致时不认领驳回', () async {
+    await f.submit(Market.honor);
+    f.intercept = (r) async => r.url.path.endsWith('get-audit-result')
+        ? reply({
+            'code': 0,
+            'data': [
+              {'releaseId': 'review', 'auditResult': 2, 'versionCode': 26},
+            ],
+          })
+        : f.status(r);
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.stage, ReviewStage.unknown);
+  });
+  test('小米在架构建高于最新包时不得覆盖或降级', () async {
+    await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
+    f.intercept = (r) async => r.url.path.endsWith('/query')
+        ? reply({
+            'result': 0,
+            'updateVersion': true,
+            'packageInfo': {
+              'packageName': pkg,
+              'appName': name,
+              'versionCode': 24,
+              'onlineVersionCode': 26,
+              'versionName': '2.4',
+            },
+          })
+        : null;
+    expect((await f.repo.check(1)).included, isEmpty);
+  });
+  test('OPPO 异步任务不回显包名时按详情核对，受理后不依赖临时任务', () async {
+    await f.bindOnline(Market.oppo, await f.add('app.apk', apk()));
+    await confirm();
+    await tick(2);
+    f.intercept = (r) async => switch (r.url.pathSegments.last) {
+      'task-state' => reply({
+        'errno': 0,
+        'data': {'task_state': '2'},
+      }),
+      'info' => reply({
+        'errno': 0,
+        'data': {
+          'pkg_name': pkg,
+          'version_code': 25,
+          'audit_status_name': '审核中',
+        },
+      }),
+      _ => null,
+    };
+    await tick(1);
+    expect(job().phase, TaskPhase.submitted);
+    f.intercept = (r) async => r.url.path.endsWith('/task-state')
+        ? http.Response('', 404)
+        : f.status(r);
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.stage, ReviewStage.listed);
+    expect(f.calls('upd'), hasLength(1));
+  });
+  test('OPPO 下架审核中不能提前结束跟踪', () async {
+    await f.submit(Market.oppo);
+    f.intercept = (r) async => r.url.path.endsWith('/info')
+        ? reply({
+            'errno': 0,
+            'data': {
+              'pkg_name': pkg,
+              'version_code': 25,
+              'audit_status_name': '下架审核中',
+            },
+          })
+        : f.status(r);
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.stage, ReviewStage.unknown);
+  });
+  test('OPPO 待上架不按旧上线状态认领', () async {
+    await f.submit(Market.oppo);
+    f.intercept = (r) async => r.url.path.endsWith('/info')
+        ? reply({
+            'errno': 0,
+            'data': {
+              'pkg_name': pkg,
+              'version_code': 25,
+              'audit_status': '111',
+              'audit_status_name': '待上架',
+            },
+          })
+        : f.status(r);
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.stage, ReviewStage.processing);
+  });
+  test('vivo 兼容 appName 和数字字符串，待上架不展示为在架', () async {
+    await f.bindOnline(Market.vivo, await f.add('app.apk', apk()));
+    f.intercept = (r) async => reply({
+      'code': '0',
+      'subCode': '0',
+      'data': {
+        'appName': name,
+        'versionCode': '24',
+        'packageName': pkg,
+        'compatibleDevice': 1,
+        'status': '3',
+        'saleStatus': '0',
+      },
+    });
+    final lookup = await f.live.lookup(f.accounts.state.accounts.single, pkg);
+    expect(lookup.onlineBuild, isEmpty);
+    expect(lookup.block, isNotEmpty);
+  });
+  test('应用宝查询其他应用或冲突版本时拦截写入', () async {
+    await f.bindOnline(Market.tencent, await f.add('app.apk', apk()));
+    f.intercept = (r) async => r.url.path.endsWith('query_app_update_status')
+        ? reply({
+            'ret': 0,
+            'audit_status': 3,
+            'pkg_name': 'cn.other.app',
+            'version_code': 27,
+          })
+        : null;
+    expect((await f.repo.check(1)).included, isEmpty);
+  });
+  test('纯 64 位多架构不能作为 32 位兼容包发送', () async {
+    await f.bindOnline(
+      Market.tencent,
+      await f.add('only64.apk', {
+        ...apk(),
+        'lib/arm64-v8a/a.so': [1],
+        'lib/x86_64/a.so': [2],
+      }),
+    );
+    await confirm();
+    await tick(3);
+    final fields = f.calls('update_app').single.bodyFields;
+    expect(fields['apk32_flag'], '2');
+    expect(fields['apk64_flag'], '1');
+  });
+  test('更换同渠道绑定不沿用原账号已核实的预约条件', () async {
+    final file = await f.add('app.apk', apk());
+    await f.bindOnline(Market.huawei, file, action: PublishAction.scheduled);
+    final vm = PublishViewModel(f.repo, 1, () {});
+    addTearDown(vm.dispose);
+    final row = vm.draft.rows.single;
+    row.extras.addAll({
+      releaseTimeKey: '2099-01-01 10:00',
+      scheduleVerifiedKey: '2099-01-01 10:00',
+    });
+    final acc = f.accounts.state.accounts.single;
+    f.accounts.connect(acc, false);
+    f.accounts.connect(f.accounts.state.accounts.single, true);
+    final updated = f.accounts.state.accounts.single;
+    final target = f.accounts.state.links.single.target;
+    final lookup = await f.accounts.query(updated, target);
+    f.accounts.confirm(
+      updated,
+      target,
+      lookup.candidates.single,
+      evidence: lookup,
+      replace: row.linkId,
+    );
+    vm.useVerified(f.accounts.state.links.toList());
+    expect(
+      vm.draft.rows.single.extras.containsKey(scheduleVerifiedKey),
+      isFalse,
+    );
+    expect((await f.repo.check(1)).included, isEmpty);
+  });
+  test('OPPO 查回执被限流后等到期再查，重启不重复提交', () async {
+    await f.bindOnline(Market.oppo, await f.add('app.apk', apk()));
+    await confirm();
+    await tick(2);
+    f.intercept = (r) async => r.url.path.endsWith('/task-state')
+        ? http.Response('', 429, headers: {'retry-after': '180'})
+        : null;
+    await tick(1);
+    expect(job().phase, TaskPhase.processing);
+    expect(job().due - f.local.queue.now, greaterThan(175000));
+    await f.local.close();
+    f.open();
+    await f.local.queue.tick();
+    expect(f.calls('task-state'), hasLength(1));
+    f.intercept = null;
+    await tick(1);
+    expect(job().phase, TaskPhase.submitted);
+    expect(f.calls('upd'), hasLength(1));
+  });
+  test('华为已绑定后长期未解析应停止轮询，不能重复关联', () async {
+    await f.bindOnline(Market.huawei, await f.add('app.apk', apk()));
+    await confirm();
+    await tick(2);
+    f.local.queue.tasks.checkpoint(1, 'pollStart', '1');
+    f.intercept = (r) async => r.url.path.endsWith('app-info')
+        ? reply({
+            ...hw,
+            'appInfo': {
+              'defaultLang': 'zh-CN',
+              'onShelfVersionCode': 1,
+              'onShelfVersionNumber': '1.0',
+              'releaseState': 7,
+            },
+            'languages': [
+              {'lang': 'zh-CN'},
+            ],
+          })
+        : null;
+    await tick(2);
+    expect(job().phase, TaskPhase.blocked);
+    expect(f.calls('app-file-info'), hasLength(1));
+    expect(f.calls('app-submit'), isEmpty);
+  });
+  test('Apple 预约被后台改为立即上架时不提交审核', () async {
+    await f.bindOnline(
+      Market.apple,
+      await f.add('app.ipa', ipa()),
+      action: PublishAction.scheduled,
+    );
+    final d = f.repo.read(1);
+    d.rows.single.extras.addAll({
+      releaseTimeKey: '2099-01-01 10:00',
+      scheduleVerifiedKey: '2099-01-01 10:00',
+    });
+    f.repo.save(d);
+    await confirm();
+    f.intercept = (r) async =>
+        r.url.path.endsWith('appStoreVersions') &&
+            r.url.queryParameters['filter[id]'] != null
+        ? reply({
+            'data': [
+              {
+                'id': 'version',
+                'attributes': {
+                  'versionString': '2.5',
+                  'platform': 'IOS',
+                  'releaseType': 'AFTER_APPROVAL',
+                },
+                'relationships': {
+                  'build': {
+                    'data': {'id': 'build'},
+                  },
+                },
+              },
+            ],
+          })
+        : null;
+    await tick(3);
+    expect(job().phase, TaskPhase.unknown);
+    await f.local.close();
+    f.open();
+    await tick(1);
+    expect(job().phase, TaskPhase.unknown);
+    expect(job().message, contains('未发起提审'));
+    expect(f.local.queue.canConfirmSubmission(1), isFalse);
+    expect(f.calls('review').where((r) => r.method == 'PATCH'), isEmpty);
+    expect(f.calls('buildUploads'), hasLength(1));
+  });
+  for (final changed in [true, false]) {
+    test('Apple 提交响应丢失后重启，${changed ? '换绑构建不可认领' : '原构建可认领'}', () async {
+      await f.bindOnline(
+        Market.apple,
+        await f.add('app.ipa', ipa()),
+        action: PublishAction.manual,
+      );
+      await confirm();
+      f.intercept = (r) async =>
+          r.url.path.endsWith('/review') && r.method == 'PATCH'
+          ? http.Response('', 503)
+          : null;
+      await tick(3);
+      expect(job().phase, TaskPhase.unknown);
+      expect(f.local.queue.canConfirmSubmission(1), isTrue);
+      await f.local.close();
+      f.open();
+      if (changed) f.build = 'another';
+      f.intercept = f.status;
+      await tick(1);
+      expect(job().phase, changed ? TaskPhase.unknown : TaskPhase.submitted);
+      expect(f.calls('review').where((r) => r.method == 'PATCH'), hasLength(1));
+    });
+  }
+
+  test('Apple 可分发但审核项目仍待提交时不能认定已在架', () async {
+    await f.submit(Market.apple);
+    f.state = 'READY_FOR_DISTRIBUTION';
+    f.item = 'READY_FOR_REVIEW';
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.stage, isNot(ReviewStage.listed));
+  });
+
+  test('OPPO 任务长时间处理中按同包同构建的详情确认', () async {
+    await f.bindOnline(Market.oppo, await f.add('app.apk', apk()));
+    await confirm();
+    await tick(2);
+    f.local.queue.tasks.checkpoint(1, 'pollStart', '1');
+    f.intercept = (r) async => r.url.path.endsWith('/task-state')
+        ? reply({
+            'errno': 0,
+            'data': {'task_state': '1'},
+          })
+        : f.status(r);
+    await tick(1);
+    expect(job().phase, TaskPhase.submitted);
+    expect(f.calls('upd'), hasLength(1));
+  });
+
+  test('双包共用同一串回执禁止提审', () async {
+    final p = await f.add('32.apk', {
+      ...apk(),
+      'lib/armeabi-v7a/a.so': [1],
+    });
+    await f.add('64.apk', {
+      ...apk(),
+      'lib/arm64-v8a/a.so': [2],
+    });
+    await f.bindOnline(Market.tencent, p);
+    await confirm();
+    await tick(4);
+    expect(job().files, hasLength(2));
+    expect(f.calls('update_app'), isEmpty);
+    expect(job().phase, TaskPhase.unknown);
+  });
+  test('同一版本名称的不同安卓构建必须在确认前提示', () async {
+    final p = await f.add('25.apk', apk());
+    await f.bindOnline(Market.huawei, p);
+    final b = await f.add('26.apk', apk(code: 26));
+    await f.bindOnline(Market.honor, b);
+    final d = f.repo.read(1);
+    d.rows.last.first = b.hash;
+    f.repo.save(d);
+    expect((await f.repo.check(1)).versionRisk, isTrue);
+  });
+  test('Apple 显式接管已绑定有效构建的草稿，不重复上传', () async {
+    await f.bindOnline(Market.apple, await f.add('app.ipa', ipa()));
+    f.intercept = (r) async {
+      if (r.url.queryParameters['filter[appVersionState]']?.startsWith(
+            'PREPARE',
+          ) ==
+          true) {
+        return reply({
+          'data': [
+            {
+              'id': 'draft',
+              'attributes': {
+                'versionString': '2.5',
+                'platform': 'IOS',
+                'appVersionState': 'PREPARE_FOR_SUBMISSION',
+              },
+              'relationships': {
+                'build': {
+                  'data': {'id': 'build'},
+                },
+              },
+            },
+          ],
+        });
+      }
+      if (r.url.path.endsWith('/builds')) {
+        return reply({
+          'data': [
+            {
+              'id': 'build',
+              'attributes': {
+                'version': '42.1',
+                'expired': false,
+                'processingState': 'VALID',
+              },
+            },
+          ],
+        });
+      }
+      if (r.url.path.endsWith('/draft')) {
+        return reply({
+          'data': {'id': 'draft'},
+        });
+      }
+      return null;
+    };
+    await confirm();
+    await tick(4);
+    expect(f.calls('buildUploads'), isEmpty);
+    expect(job().phase, TaskPhase.submitted);
+    expect(
+      jsonDecode(body(f.calls('draft').single)),
+      isA<Map<String, dynamic>>(),
+    );
+  });
+}

@@ -46,10 +46,15 @@ extension LiveQueue on ReleaseQueue {
 
   Future<void> _poll(ReleaseTask j) async {
     final steps = tasks.steps(j.id);
+    if (steps['intent'] == 'prepare' || steps['intent'] == 'bind') {
+      j.due = 0x1fffffffffffff;
+      _move(j, TaskPhase.unknown, '商店草稿可能已修改，本次未发起提审，请在后台核实');
+      return;
+    }
     try {
       final api = await _session(j);
       if (j.market == Market.apple &&
-          steps['intent'] != 'review' &&
+          steps['intent'] == 'single' &&
           steps['review'] == null &&
           steps['upload'] != null) {
         final build = await api.appleBuild(
@@ -81,10 +86,13 @@ extension LiveQueue on ReleaseQueue {
           return;
         }
       } else if (steps['intent'] == 'review') {
+        final since = int.tryParse(steps['pollStart'] ?? '') ?? now;
+        final timedOut =
+            now - since >= const Duration(minutes: 15).inMilliseconds;
         final accepted = j.market == Market.apple
             ? steps['review'] != null &&
-                  await api.appleAccepted(steps['review']!)
-            : await api.checkAndroid(j);
+                  await api.appleAccepted(j, steps['review']!)
+            : await api.checkAndroid(j, timedOut: timedOut);
         if (_closed) return;
         final latest = tasks.job(j.id);
         if (accepted) {
@@ -93,9 +101,8 @@ extension LiveQueue on ReleaseQueue {
           return;
         }
         if (latest.phase == TaskPhase.processing) {
-          final since = int.tryParse(steps['pollStart'] ?? '') ?? now;
           if (steps['pollStart'] == null) api.remember('pollStart', '$now');
-          if (now - since >= const Duration(minutes: 15).inMilliseconds) {
+          if (timedOut) {
             _uncertain(latest, '处理超时，请核对应用详情');
             return;
           }
@@ -108,6 +115,13 @@ extension LiveQueue on ReleaseQueue {
       if (_closed) return;
       final latest = tasks.job(j.id);
       if (latest.phase.terminal) return;
+      if (e is StoreFailure &&
+          e.retryAfter != null &&
+          latest.phase == TaskPhase.processing) {
+        latest.due = now + 1000 * e.retryAfter!;
+        _move(latest, TaskPhase.processing, '商店查询限流，将按要求稍后只读核对');
+        return;
+      }
       if (e is StoreFailure &&
           latest.phase == TaskPhase.processing &&
           e.message.contains('处理失败')) {
@@ -179,8 +193,11 @@ extension LiveQueue on ReleaseQueue {
   Future<void> _deliver(ReleaseTask j) async {
     StoreClient? client;
     final combined = j.market == Market.xiaomi;
+    final reuse = j.input['reuseBuild'] as String?;
     final review =
-        combined || j.next == null && j.action != PublishAction.upload;
+        reuse != null ||
+        combined ||
+        j.next == null && j.action != PublishAction.upload;
     try {
       checkSchedule(j.action, j.extras, now);
       final api = client = await _session(j);
@@ -189,6 +206,17 @@ extension LiveQueue on ReleaseQueue {
       final initial = tasks.job(j.id);
       if (initial.revision != j.revision || initial.held || initial.stopped) {
         return;
+      }
+      if (reuse != null) {
+        require(
+          j.market == Market.apple &&
+              j.action != PublishAction.upload &&
+              j.input['resumeDraft'] != null &&
+              info.data['draftBuild'] == reuse &&
+              info.data['draftNumber'] == j.files.single.build &&
+              info.data['draftUsable'] == true,
+          'Apple 原构建已变化或失效，需重新核对',
+        );
       }
       final bound = api.checkpoints['bound'];
       if (j.market == Market.huawei && bound != null) {
@@ -200,6 +228,14 @@ extension LiveQueue on ReleaseQueue {
         );
         final pending = value(info.data['pending']);
         if (pending.isEmpty || pending == info.build) {
+          final since = int.tryParse(api.checkpoints['pollStart'] ?? '') ?? now;
+          if (api.checkpoints['pollStart'] == null) {
+            api.remember('pollStart', '$now');
+          }
+          require(
+            now - since < const Duration(minutes: 15).inMilliseconds,
+            '华为已绑定文件，解析超时，请在后台核实后重查',
+          );
           initial.due = now + 30000;
           _move(initial, TaskPhase.processing, '华为已关联文件，等待解析版本');
           return;
@@ -215,6 +251,12 @@ extension LiveQueue on ReleaseQueue {
           j.extras,
         );
         require(info.stamp == j.input['stamp'], '商店版本或资料变化，请重新预检');
+      }
+      if (!combined && j.files.length == 2 && j.next == null) {
+        require(
+          j.files.map((f) => f.receipt).toSet().length == 2,
+          '双包回执重复，请逐一核对架构和文件',
+        );
       }
       final binding = j.market == Market.huawei && review && bound == null;
       if (j.next == null && !review) {
@@ -248,6 +290,11 @@ extension LiveQueue on ReleaseQueue {
         for (final file in j.files)
           PackageBody(file, _store.copy(file.hash), progress),
       ];
+      // A metadata write cannot serve as evidence of review submission.
+      final preparesReview =
+          review &&
+          !binding &&
+          {Market.honor, Market.huawei, Market.apple}.contains(j.market);
       api.beforeWrite = () {
         checkSchedule(j.action, extra, now);
         require(!_closed);
@@ -270,6 +317,8 @@ extension LiveQueue on ReleaseQueue {
             'intent',
             binding
                 ? 'bind'
+                : preparesReview
+                ? 'prepare'
                 : review
                 ? 'review'
                 : j.step,
@@ -281,12 +330,16 @@ extension LiveQueue on ReleaseQueue {
           );
         } else {
           require(current.phase == TaskPhase.sending);
+          if (preparesReview && api.submitting) {
+            tasks.checkpoint(j.id, 'intent', 'review');
+          }
         }
       };
       if (binding) {
         await api.bindHuawei(j);
         if (_closed) return;
         api.remember('bound', info.huaweiMetadata);
+        api.remember('pollStart', '$now');
         final latest = tasks.job(j.id);
         latest.due = now + 120000;
         _move(
@@ -299,11 +352,14 @@ extension LiveQueue on ReleaseQueue {
       if (review) {
         final String? receipt;
         if (j.market == Market.apple) {
-          final build = await api.appleBuild(
-            j.files.single.receipt!,
-            j.remote,
-            j.files.single,
-          );
+          if (reuse != null) api.remember('build', reuse);
+          final build =
+              reuse ??
+              await api.appleBuild(
+                j.files.single.receipt!,
+                j.remote,
+                j.files.single,
+              );
           require(
             build != null && build == api.checkpoints['build'],
             'Apple 构建未就绪或已变化',
@@ -321,6 +377,7 @@ extension LiveQueue on ReleaseQueue {
           }
         }
         if (j.market == Market.oppo) {
+          api.remember('pollStart', '$now');
           latest.due = now + 10000;
           _move(latest, TaskPhase.processing, 'OPPO 已创建任务，等待处理结果');
         } else {
@@ -338,6 +395,10 @@ extension LiveQueue on ReleaseQueue {
               !receipt.contains(RegExp(r'[\r\n]')),
         );
         final latest = tasks.job(j.id);
+        require(
+          !latest.files.any((f) => f.receipt == receipt),
+          '不同架构返回相同的上传回执，请在商店核实',
+        );
         _verified.add((j.id, body.file.hash));
         latest.next!
           ..receipt = receipt

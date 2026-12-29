@@ -40,6 +40,11 @@ class TargetCheck {
     }
   }
 
+  String? get reuseBuild =>
+      listing?.data['draftNumber'] != null &&
+          listing!.data['draftNumber'] == files.first.info.build
+      ? listing!.data['draftBuild'] as String
+      : null;
   bool get eligible => errors.isEmpty && !skip;
 
   Map<String, Object?> toJson() => {
@@ -58,10 +63,14 @@ class TargetCheck {
     'signatureRisk': unverified,
     if (listing != null) ...{
       'stamp': listing!.stamp,
+      'reuseBuild': ?reuseBuild,
       if (listing!.data['draftId'] != null)
         'resumeDraft': listing!.data['draftId'],
       'extras': extras,
-      'arm64': files.first.info.apkKind == ApkKind.arm64,
+      'arm64': const {
+        ApkKind.arm64,
+        ApkKind.only64,
+      }.contains(files.first.info.apkKind),
       'onlineBuild': listing!.onlineBuild,
       'onlineVersion': listing!.onlineVersion,
       if (target.market == Market.xiaomi && listing!.onlineBuild.isNotEmpty)
@@ -94,8 +103,16 @@ class Preflight {
       included.any((r) => r.listing?.data['draftId'] != null);
   bool get signatureRisk => included.any((r) => r.unverified);
   bool get versionRisk {
-    final targets = included.map((r) => r.files.first.info);
-    return targets.map((i) => i.version).toSet().length > 1;
+    final versions = <String>{};
+    final builds = <String, String>{};
+    for (final r in included) {
+      final info = r.files.first.info;
+      versions.add(info.version);
+      final platform = info.identity.platform;
+      final codes = r.files.map((file) => file.info.build).join(' / ');
+      if (builds.putIfAbsent(platform, () => codes) != codes) return true;
+    }
+    return versions.length > 1;
   }
 
   final String _fingerprint;
@@ -347,6 +364,11 @@ class PublishRepository {
                   listing.data['draftVersion'] == first.version,
               'Apple 有可编辑草稿，请选择对应版本并明确提审，或先在后台处理',
             );
+            require(
+              listing.data['draftNumber'] != first.build ||
+                  listing.data['draftUsable'] == true,
+              'Apple 同号构建正在处理、已失效或过期，请核对后再提审',
+            );
           }
           final local = iosVersion(first.version),
               published = iosVersion(listing.version);
@@ -359,8 +381,10 @@ class PublishRepository {
         } else {
           for (final file in r.files) {
             require(
-              (int.tryParse(file.info.build) ?? 0) > int.parse(listing.build),
-              '版本码须大于商店现有构建 ${listing.build}',
+              (int.tryParse(file.info.build) ?? 0) > int.parse(listing.build) &&
+                  (int.tryParse(file.info.build) ?? 0) >
+                      (int.tryParse(listing.onlineBuild) ?? 0),
+              '版本码须大于商店现有构建 ${listing.build}${listing.onlineBuild.isNotEmpty && listing.onlineBuild != listing.build ? " 和在架构建 ${listing.onlineBuild}" : ""}',
             );
           }
         }
@@ -372,7 +396,8 @@ class PublishRepository {
           DateTime.now().millisecondsSinceEpoch,
         );
         if (t.extras.containsKey('electronic_cert_url') &&
-            !t.extras.containsKey('copyright_url')) {
+            !t.extras.containsKey('copyright_url') &&
+            (listing.defaults['copyright_url'] ?? '').isEmpty) {
           r.extras['copyright_url'] = t.extras['electronic_cert_url']!;
         }
         if (t.action != PublishAction.upload) {

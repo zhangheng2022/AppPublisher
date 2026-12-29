@@ -45,6 +45,7 @@ int compareParts(List<int> a, List<int> b) {
 enum ApkKind {
   arm32('32 位 ARM'),
   arm64('64 位 ARM'),
+  only64('仅 64 位架构'),
   universal('通用 ARM'),
   portable('未发现原生库'),
   other('其他或未知架构');
