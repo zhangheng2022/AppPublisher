@@ -409,6 +409,63 @@ void onlineTests() {
     fixture.requests.clear();
   });
   tearDown(() => fixture.dispose());
+  testWidgets('单渠道先核对安装包和发布方式，窄窗滚动仍可预检，取消清空保留草稿', (tester) async {
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => fixture.local)],
+    );
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1264, 681));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('继续草稿'));
+    await tester.pumpAndSettle();
+
+    final file = find.text('pine.apk');
+    final upload = find.text('仅上传');
+    final check = find.text('开始预检（1）');
+    expect(file.hitTestable(), findsOneWidget);
+    expect(upload.hitTestable(), findsOneWidget);
+    expect(check.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(file).dx, lessThan(tester.getCenter(upload).dx));
+    expect(
+      tester.getTopLeft(find.text('通用更新说明')).dy,
+      greaterThan(tester.getBottomLeft(file).dy),
+    );
+    await tester.tap(upload);
+    await tester.pumpAndSettle();
+    final draft = container.read(publishProvider(1)).draft;
+    expect(draft.rows.single.action, PublishAction.upload);
+
+    await tester.binding.setSurfaceSize(const Size(320, 600));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· 仅上传').hitTestable(), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(320, 420));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(upload).dy,
+      greaterThan(tester.getBottomLeft(file).dy),
+    );
+    final position = tester.getCenter(check);
+    await tester.ensureVisible(find.text('通用更新说明'));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(check), position);
+    expect(check.hitTestable(), findsOneWidget);
+    await tester.tap(find.text('清空草稿'));
+    await tester.pumpAndSettle();
+    expect(find.text('确定清空').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(draft.rows.single.action, PublishAction.upload);
+    expect(draft.notes, '修复已知问题');
+    expect(fixture.requests, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('真实发布需单独确认风险，深色窄窗显示目标与动作，返回后保留草稿', (tester) async {
     final container = ProviderContainer(
       overrides: [localRepositories.overrideWith((_) => fixture.local)],

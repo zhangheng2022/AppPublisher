@@ -37,31 +37,40 @@ class TargetOptions extends StatelessWidget {
       row.action = a;
       row.actionOverride = true;
     });
-    return Column(
+    final label = theme.typography.body.md.copyWith(fontWeight: .w600);
+    final muted = theme.typography.body.sm.copyWith(
+      color: theme.colors.mutedForeground,
+    );
+    final warning = theme.colors.brightness == .dark
+        ? const Color(0xffffbd75)
+        : const Color(0xff924000);
+    Widget choice(String text, bool selected, VoidCallback choose) => FButton(
+      selected: selected,
+      variant: selected ? .secondary : .outline,
+      size: .sm,
+      mainAxisSize: .min,
+      prefix: Icon(selected ? FLucideIcons.circleCheck : FLucideIcons.circle),
+      onPress: choose,
+      child: Text(text),
+    );
+    final packages = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
+      spacing: 8,
       children: [
-        if (row.packageOverride || row.actionOverride)
-          Text(
-            '独立设置 · ${[if (row.packageOverride) "安装包", if (row.actionOverride) "发布方式"].join("、")}。批量修改时默认保留。',
-            style: theme.typography.body.sm,
-          ),
         if (market.liveDual)
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
-              OptionButton('单包', !row.dual, () => mode(false)),
-              OptionButton('32 位 + 64 位双包', row.dual, () => mode(true)),
+              choice('单包', !row.dual, () => mode(false)),
+              choice('32 位 + 64 位双包', row.dual, () => mode(true)),
             ],
           ),
         if (options.isEmpty) const Text('没有可用的安装包，请重新导入。'),
         for (final (index, hash) in row.hashes.indexed) ...[
           Text(
             row.dual ? (index == 0 ? '选择 32 位包' : '选择 64 位包') : '安装包',
-            style: theme.typography.body.sm.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+            style: label,
           ),
           if (options.isNotEmpty &&
               hash != null &&
@@ -74,12 +83,47 @@ class TargetOptions extends StatelessWidget {
             const Text('没有匹配架构的 APK'),
           for (final p in options.where((p) => matches(p, index)))
             FItem(
+              selected: hash == p.hash,
+              style: .delta(
+                backgroundColor: FVariants(null, variants: const {}),
+                padding: .value(EdgeInsets.zero),
+              ),
               prefix: Icon(
                 hash == p.hash ? FLucideIcons.circleCheck : FLucideIcons.circle,
               ),
-              title: Text(p.filename, maxLines: 8),
-              subtitle: Text(
-                '${p.info.version} (${p.info.build}) · ${p.info.apkKind?.label ?? "IPA"} · ${fileSize(p.size)}\n${p.info.signature.status.label} · SHA-256 ${p.hash.substring(0, 12)}…',
+              title: Text(p.filename, maxLines: 8, style: label),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3,
+                children: [
+                  Text(
+                    '${p.info.version} (${p.info.build}) · ${p.info.apkKind?.label ?? "IPA"} · ${fileSize(p.size)}',
+                    maxLines: 3,
+                  ),
+                  Wrap(
+                    spacing: 5,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Icon(
+                        p.info.signature.status == Signature.verified
+                            ? FLucideIcons.shieldCheck
+                            : FLucideIcons.triangleAlert,
+                        size: 14,
+                        color: p.info.signature.status == Signature.verified
+                            ? null
+                            : warning,
+                      ),
+                      Text(
+                        p.info.signature.status.label,
+                        maxLines: 3,
+                        style: p.info.signature.status == Signature.verified
+                            ? muted
+                            : muted.copyWith(color: warning),
+                      ),
+                    ],
+                  ),
+                  Text('SHA-256 ${p.hash.substring(0, 12)}…', maxLines: 2),
+                ],
               ),
               onPress: () => vm.edit(() {
                 row.packageOverride = true;
@@ -91,6 +135,13 @@ class TargetOptions extends StatelessWidget {
               }),
             ),
         ],
+      ],
+    );
+    final modes = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Text('发布方式', style: label),
         Focus(
           focusNode: actionFocus,
           canRequestFocus: false,
@@ -98,8 +149,8 @@ class TargetOptions extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              OptionButton('仅上传', upload, () => action(PublishAction.upload)),
-              OptionButton('上传并提审', !upload, () {
+              choice('仅上传', upload, () => action(PublishAction.upload)),
+              choice('上传并提审', !upload, () {
                 if (upload) {
                   action(manual ? PublishAction.manual : PublishAction.review);
                 }
@@ -107,20 +158,25 @@ class TargetOptions extends StatelessWidget {
             ],
           ),
         ),
-        if (upload && market == Market.xiaomi)
-          const Text('小米上传后会自动提审。选“仅上传”将跳过小米。'),
-        if (!upload) ...[
+        if (upload)
+          Text(
+            market == Market.xiaomi
+                ? '小米上传后会自动提审。选“仅上传”将跳过小米。'
+                : '仅上传安装包，不提交审核。',
+            style: muted,
+          )
+        else ...[
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
               if (manual)
-                OptionButton(
+                choice(
                   '手动上架',
                   row.action == PublishAction.manual,
                   () => action(PublishAction.manual),
                 ),
-              OptionButton(
+              choice(
                 '审核通过后自动上架',
                 row.action == PublishAction.automatic,
                 () => action(PublishAction.automatic),
@@ -130,17 +186,65 @@ class TargetOptions extends StatelessWidget {
           if (!manual && row.action == PublishAction.review)
             const Text('此渠道只支持自动上架，请确认上架方式。'),
         ],
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        LayoutBuilder(
+          builder: (context, size) => size.maxWidth < 650
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 16,
+                  children: [packages, modes],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 32,
+                  children: [
+                    Expanded(flex: 6, child: packages),
+                    Expanded(flex: 5, child: modes),
+                  ],
+                ),
+        ),
+        if (row.packageOverride || row.actionOverride)
+          Text(
+            '独立设置 · ${[if (row.packageOverride) "安装包", if (row.actionOverride) "发布方式"].join("、")}。批量修改时默认保留。',
+            style: muted,
+          ),
+        FDivider(
+          style: .delta(
+            padding: .value(const EdgeInsets.symmetric(vertical: 6)),
+          ),
+        ),
         Wrap(
-          spacing: 6,
+          alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 6,
           children: [
-            Text(row.notes == null ? '使用通用说明' : '独立更新说明'),
-            OptionButton(
-              row.notes == null ? '单独编辑' : '改用通用说明',
-              false,
-              () => vm.edit(
-                () => row.notes = row.notes == null ? vm.draft.notes : null,
-              ),
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(row.notes == null ? '使用通用说明' : '独立更新说明', style: muted),
+                OptionButton(
+                  row.notes == null ? '单独编辑' : '改用通用说明',
+                  false,
+                  () => vm.edit(
+                    () => row.notes = row.notes == null ? vm.draft.notes : null,
+                  ),
+                ),
+              ],
+            ),
+            FButton(
+              variant: .ghost,
+              size: .sm,
+              mainAxisSize: .min,
+              prefix: const Icon(FLucideIcons.minus),
+              onPress: () => vm.remove(row),
+              child: const Text('从草稿移除'),
             ),
           ],
         ),

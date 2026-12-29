@@ -1,10 +1,17 @@
 part of 'publish_page.dart';
 
 class _BatchPanel extends StatefulWidget {
-  const _BatchPanel(this.vm, this.incoming, this.bind, {super.key});
+  const _BatchPanel(
+    this.vm,
+    this.incoming,
+    this.bind, {
+    required this.addPackage,
+    super.key,
+  });
   final PublishViewModel vm;
   final String? incoming;
   final ValueChanged<String?> bind;
+  final VoidCallback addPackage;
 
   @override
   State<_BatchPanel> createState() => _BatchPanelState();
@@ -65,7 +72,7 @@ class _BatchPanelState extends State<_BatchPanel> {
       ...files.map((p) => p.info.identity),
       ...links.map((l) => l.target.identity),
     };
-    if (ids.isEmpty && first == null) return const SizedBox.shrink();
+
     final picked = files.where((p) => p.hash == first).firstOrNull;
     final id = group ?? picked?.info.identity ?? ids.firstOrNull;
     final choices = files.where((p) => p.info.identity == id);
@@ -83,22 +90,127 @@ class _BatchPanelState extends State<_BatchPanel> {
         (first == null || choices.any((p) => p.hash == first)) &&
         (second == null || choices.any((p) => p.hash == second));
     final theme = context.theme;
+    final draft = vm.draft;
+    final muted = theme.typography.body.sm.copyWith(
+      color: theme.colors.mutedForeground,
+    );
+    final icon = files.map((p) => p.info.icon).nonNulls.firstOrNull;
+    const fallback = Icon(FLucideIcons.package, size: 24);
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
+        spacing: 12,
         children: [
-          FItem(
-            prefix: const Icon(FLucideIcons.layers),
-            title: const Text('批量配置'),
-            subtitle: Text(open ? '勾选渠道，应用后写入草稿' : '批量选包、渠道和发布方式'),
-            suffix: Icon(
-              open ? FLucideIcons.chevronUp : FLucideIcons.chevronDown,
-            ),
-            onPress: () => setState(() => open = !open),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 16,
+            runSpacing: 12,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: theme.colors.secondary,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: icon == null
+                        ? fallback
+                        : Image.memory(
+                            icon,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => fallback,
+                          ),
+                  ),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 3,
+                      children: [
+                        Text(
+                          vm.library.apps[vm.appId]!,
+                          style: theme.typography.display.xl.copyWith(
+                            fontWeight: .w700,
+                          ),
+                        ),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          children: [
+                            Text('已选 ${draft.rows.length} 个发布目标', style: muted),
+                            if (vm.unsaved || draft.revision > 0) ...[
+                              Icon(
+                                vm.unsaved
+                                    ? FLucideIcons.clock
+                                    : FLucideIcons.checkCheck,
+                                size: 15,
+                                color: theme.colors.mutedForeground,
+                              ),
+                              Text(
+                                vm.unsaved
+                                    ? (vm.error == null ? '正在保存…' : '尚未保存')
+                                    : '草稿已保存',
+                                style: muted,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FButton(
+                    variant: .outline,
+                    size: .sm,
+                    mainAxisSize: .min,
+                    prefix: const Icon(FLucideIcons.plus),
+                    onPress: widget.addPackage,
+                    child: const Text('添加安装包'),
+                  ),
+                  FButton(
+                    variant: .outline,
+                    size: .sm,
+                    mainAxisSize: .min,
+                    prefix: const Icon(FLucideIcons.link),
+                    onPress: () => widget.bind(null),
+                    child: const Text('渠道绑定'),
+                  ),
+                  if (ids.isNotEmpty || first != null)
+                    FButton(
+                      variant: .outline,
+                      size: .sm,
+                      mainAxisSize: .min,
+                      prefix: const Icon(FLucideIcons.layers),
+                      suffix: Icon(
+                        open
+                            ? FLucideIcons.chevronUp
+                            : FLucideIcons.chevronDown,
+                      ),
+                      onPress: () => setState(() => open = !open),
+                      child: Text(!open && unapplied ? '批量配置 · 待应用' : '批量配置'),
+                    ),
+                ],
+              ),
+            ],
           ),
           if (open) ...[
+            const FDivider(),
+            Text(
+              '批量配置',
+              style: theme.typography.display.lg.copyWith(fontWeight: .w600),
+            ),
+            Text('选好安装包和渠道后，点击“应用到所选渠道”写入草稿。', style: muted),
             if (warn && unapplied)
               Align(
                 alignment: Alignment.centerLeft,

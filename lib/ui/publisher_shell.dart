@@ -189,6 +189,7 @@ class PublisherPage extends StatelessWidget {
     this.backLabel = '返回',
     this.onBack,
     this.maxWidth = 960,
+    this.footer,
     super.key,
   });
 
@@ -199,6 +200,7 @@ class PublisherPage extends StatelessWidget {
   final String backLabel;
   final VoidCallback? onBack;
   final double maxWidth;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -263,13 +265,26 @@ class PublisherPage extends StatelessWidget {
                 ),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(inset, 2, inset, inset),
+                    padding: EdgeInsets.fromLTRB(
+                      inset,
+                      2,
+                      inset,
+                      footer == null ? inset : 16,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
+                      children: [
+                        ...children,
+                        if (short && footer != null) footer!,
+                      ],
                     ),
                   ),
                 ),
+                if (!short && footer != null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: footer,
+                  ),
               ],
             ),
           ),

@@ -157,6 +157,8 @@ class _EditorState extends State<_Editor> {
       return PublisherPage(
         key: ValueKey(review),
         publishing: true,
+        maxWidth: review ? 960 : 1056,
+        footer: review || name == null ? null : _footer(context),
         title: review ? '发布预检' : '准备发布',
         backLabel: review ? '返回修改' : '返回',
         onBack: vm.busy
@@ -178,35 +180,15 @@ class _EditorState extends State<_Editor> {
           if (name == null)
             const Text('未找到此应用，请返回工作台。')
           else ...[
-            Wrap(
-              spacing: 12,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                Text(
-                  name,
-                  style: theme.typography.display.lg.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (!review && (vm.unsaved || draft.revision > 0))
-                  Text(
-                    vm.unsaved
-                        ? (vm.error == null ? '正在保存…' : '尚未保存')
-                        : '草稿已保存',
-                    style: theme.typography.body.sm.copyWith(
-                      color: theme.colors.mutedForeground,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              review ? '确认后将上传到商店。选择提审的版本会同时送审。' : '预检将查询商店，确认后才上传。尚未用真实账号验证。',
-              style: theme.typography.body.sm,
-            ),
-            const SizedBox(height: 18),
+            if (review) ...[
+              Text(
+                name,
+                style: theme.typography.display.lg.copyWith(fontWeight: .w600),
+              ),
+              const SizedBox(height: 6),
+              const Text('确认后将上传到商店。选择提审的版本会同时送审。'),
+              const SizedBox(height: 18),
+            ],
             if (vm.message case final String message) ...[
               Text(
                 message,
@@ -236,8 +218,7 @@ class _EditorState extends State<_Editor> {
             ],
             if (review)
               PreflightPanel(vm, fix)
-            else ...[
-              if (vm.busy) const Text('正在检查安装包和渠道…'),
+            else
               ExcludeFocus(
                 excluding: vm.busy,
                 child: AbsorbPointer(
@@ -249,51 +230,8 @@ class _EditorState extends State<_Editor> {
                         vm,
                         incoming,
                         (hash) => navigate('/apps/$id/channels', hash: hash),
+                        addPackage: () => navigate('/apps/$id'),
                         key: batchKey,
-                      ),
-                      FTextField(
-                        key: ValueKey(generation),
-                        focusNode: commonFocus,
-                        label: const Text('通用更新说明'),
-                        hint: '填写更新内容，各渠道可单独修改',
-                        minLines: 2,
-                        maxLines: 5,
-                        control: .managed(
-                          initial: TextEditingValue(text: draft.notes),
-                          onChange: (v) {
-                            if (v.text != draft.notes) {
-                              vm.edit(() => draft.notes = v.text, typing: true);
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            '发布目标 · 已选 ${selected.length}',
-                            style: theme.typography.display.lg,
-                          ),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              OptionButton(
-                                '添加安装包',
-                                false,
-                                () => navigate('/apps/$id'),
-                              ),
-                              OptionButton(
-                                '渠道绑定',
-                                false,
-                                () => navigate('/apps/$id/channels'),
-                              ),
-                            ],
-                          ),
-                        ],
                       ),
                       if (groups.isEmpty)
                         const Padding(
@@ -301,13 +239,6 @@ class _EditorState extends State<_Editor> {
                           child: Text('还没有绑定渠道，请先点击“渠道绑定”。'),
                         ),
                       for (final market in groups) ...[
-                        const SizedBox(height: 18),
-                        Text(
-                          market.label,
-                          style: theme.typography.body.md.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
                         for (final row in selected.where(
                           (r) => r.market == market,
                         ))
@@ -328,7 +259,7 @@ class _EditorState extends State<_Editor> {
                                     : FLucideIcons.lock,
                               ),
                               title: Text(
-                                link.target.identity.identifier,
+                                '${market.label} · ${link.target.identity.identifier}',
                                 maxLines: 6,
                               ),
                               subtitle: Text(
@@ -347,68 +278,148 @@ class _EditorState extends State<_Editor> {
                                     },
                             ),
                       ],
-                      const SizedBox(height: 24),
-
-                      if (clearing) const Text('确定清空当前草稿？安装包与渠道绑定会保留。'),
                       const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
-                        children: [
-                          if (clearing) ...[
-                            OptionButton('确定清空', true, () {
-                              clearing = false;
-                              generation++;
-                              batchKey = GlobalKey<_BatchPanelState>();
-                              incoming = null;
-                              expanded = null;
-                              repairIssue = null;
-                              vm.clear();
-                            }),
-                            OptionButton(
-                              '取消',
-                              false,
-                              () => setState(() => clearing = false),
-                            ),
-                          ] else ...[
-                            FButton(
-                              mainAxisSize: .min,
-                              onPress: selected.isEmpty || vm.busy
-                                  ? null
-                                  : () {
-                                      final batch = batchKey.currentState;
-                                      if (batch != null && batch.unapplied) {
-                                        batch.showPending();
-                                        return;
-                                      }
-                                      incoming = null;
-                                      repairIssue = null;
-                                      vm.check();
-                                    },
-                              child: Text(
-                                vm.busy ? '预检中…' : '开始预检（${selected.length}）',
-                              ),
-                            ),
-                            if (selected.isNotEmpty || draft.notes.isNotEmpty)
-                              FButton(
-                                mainAxisSize: .min,
-                                variant: .destructive,
-                                onPress: () => setState(() => clearing = true),
-                                child: const Text('清空草稿'),
-                              ),
-                          ],
-                        ],
+                      FTextField(
+                        key: ValueKey(generation),
+                        focusNode: commonFocus,
+                        label: Text(
+                          '通用更新说明',
+                          style: theme.typography.body.md.copyWith(
+                            fontWeight: .w600,
+                          ),
+                        ),
+                        hint: '填写更新内容，各渠道可单独修改',
+                        minLines: 2,
+                        maxLines: 5,
+                        control: .managed(
+                          initial: TextEditingValue(text: draft.notes),
+                          onChange: (v) {
+                            if (v.text != draft.notes) {
+                              vm.edit(() => draft.notes = v.text, typing: true);
+                            }
+                          },
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ],
           ],
         ],
       );
     },
   );
+
+  Widget _footer(BuildContext context) {
+    final theme = context.theme;
+    final draft = vm.draft;
+    final selected = draft.rows;
+    final clearable = selected.isNotEmpty || draft.notes.isNotEmpty;
+    final reviews = selected
+        .where((r) => r.action != PublishAction.upload)
+        .length;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: theme.colors.border)),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: LayoutBuilder(
+        builder: (context, size) {
+          final compact = size.maxWidth < 590;
+          final actions = Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.end,
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              if (clearing) ...[
+                OptionButton(
+                  '取消',
+                  false,
+                  () => setState(() => clearing = false),
+                ),
+                FButton(
+                  variant: .destructive,
+                  mainAxisSize: .min,
+                  onPress: vm.busy
+                      ? null
+                      : () {
+                          clearing = false;
+                          generation++;
+                          batchKey = GlobalKey<_BatchPanelState>();
+                          incoming = null;
+                          expanded = null;
+                          repairIssue = null;
+                          vm.clear();
+                        },
+                  child: const Text('确定清空'),
+                ),
+              ] else ...[
+                if (clearable)
+                  FButton(
+                    size: .sm,
+                    variant: .ghost,
+                    mainAxisSize: .min,
+                    prefix: const Icon(FLucideIcons.trash2),
+                    onPress: vm.busy
+                        ? null
+                        : () => setState(() => clearing = true),
+                    child: const Text('清空草稿'),
+                  ),
+                FButton(
+                  mainAxisSize: .min,
+                  suffix: const Icon(FLucideIcons.arrowRight),
+                  onPress: selected.isEmpty || vm.busy
+                      ? null
+                      : () {
+                          final batch = batchKey.currentState;
+                          if (batch != null && batch.unapplied) {
+                            batch.showPending();
+                            return;
+                          }
+                          incoming = null;
+                          repairIssue = null;
+                          vm.check();
+                        },
+                  child: Text(vm.busy ? '预检中…' : '开始预检（${selected.length}）'),
+                ),
+              ],
+            ],
+          );
+          final help = Text(
+            clearing
+                ? '确定清空当前草稿？安装包与渠道绑定会保留。'
+                : vm.busy
+                ? '正在检查安装包和渠道…'
+                : selected.isEmpty
+                ? '选择发布目标后即可预检。'
+                : reviews > 0
+                ? '已选 $reviews 个提审目标。预检只查询商店，确认后才上传并提审。'
+                : '预检只查询商店，确认后才上传。',
+            style: theme.typography.body.sm.copyWith(
+              color: clearing
+                  ? theme.colors.error
+                  : theme.colors.mutedForeground,
+            ),
+          );
+          if (compact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [help, actions],
+            );
+          }
+          return Row(
+            spacing: 16,
+            children: [
+              Expanded(child: help),
+              actions,
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   Widget _selected(BuildContext context, DraftTarget row) {
     final open = expanded == row.linkId;
@@ -425,81 +436,113 @@ class _EditorState extends State<_Editor> {
         .map((p) => p?.cached == true ? p!.info.version : '待选包')
         .toSet()
         .join(' / ');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FItem(
-          prefix: const Icon(FLucideIcons.squareCheck),
-          title: Text(row.identifier, maxLines: 6),
-          subtitle: Text(
-            '${account?.display ?? "原账号已删除"} · $version · ${row.action.label}',
-            maxLines: 6,
-          ),
-          suffix: Icon(
-            open ? FLucideIcons.chevronUp : FLucideIcons.chevronDown,
-          ),
-          onPress: () => setState(() {
-            repairIssue = null;
-            expanded = open ? null : row.linkId;
-          }),
-        ),
-        if (open)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 10,
-              children: [
-                if (repairIssue != null)
-                  Focus(
-                    autofocus: true,
-                    child: Text(
-                      repairIssue!,
-                      key: repairKey,
-                      style: TextStyle(color: context.theme.colors.error),
-                    ),
-                  ),
-                if (stale)
-                  Text(
-                    '账号或绑定已更改，请移除后重新选择。',
-                    style: TextStyle(color: context.theme.colors.error),
-                  )
-                else
-                  Text('${link.remote.name} · ${link.remote.remoteId}'),
-                if (row.origin case final int origin)
-                  Text('修复任务 #$origin · 请换用新构建并重新预检。'),
-                TargetOptions(
-                  vm,
-                  row,
-                  notesFocus,
-                  actionFocus,
-                  key: ValueKey(row.linkId),
-                ),
-                if (repairIssue != null)
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      OptionButton(
-                        '补充安装包',
-                        false,
-                        () => navigate('/apps/${vm.appId}'),
+    final theme = context.theme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: FCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FItem(
+              style: .delta(
+                backgroundColor: FVariants(null, variants: const {}),
+                contentDecoration: .delta([
+                  .base(.shapeDelta(color: theme.colors.card)),
+                ]),
+                padding: .value(const EdgeInsets.all(6)),
+              ),
+              prefix: const Icon(FLucideIcons.squareCheck),
+              title: Text(
+                '${row.market.label}  ·  ${account?.display ?? "原账号已删除"}',
+                maxLines: 6,
+                style: theme.typography.display.lg.copyWith(fontWeight: .w600),
+              ),
+              subtitle: LayoutBuilder(
+                builder: (context, size) => Wrap(
+                  spacing: 10,
+                  runSpacing: 2,
+                  children: [
+                    Text(row.identifier, maxLines: 6),
+                    if (open && !stale)
+                      Text(
+                        '${link.remote.name} · ${link.remote.remoteId}',
+                        maxLines: 6,
                       ),
-                      OptionButton(
-                        '检查绑定',
-                        false,
-                        () => navigate(
-                          '/apps/${vm.appId}/channels',
-                          hash: row.first,
+                    if (!open || size.maxWidth < 650)
+                      Text(
+                        '$version · ${row.action.label}',
+                        maxLines: 6,
+                        style: TextStyle(color: theme.colors.foreground),
+                      ),
+                  ],
+                ),
+              ),
+              suffix: Icon(
+                open ? FLucideIcons.chevronUp : FLucideIcons.chevronDown,
+              ),
+              onPress: () => setState(() {
+                repairIssue = null;
+                expanded = open ? null : row.linkId;
+              }),
+            ),
+            if (open) ...[
+              FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    if (repairIssue != null)
+                      Focus(
+                        autofocus: true,
+                        child: Text(
+                          repairIssue!,
+                          key: repairKey,
+                          style: TextStyle(color: context.theme.colors.error),
                         ),
                       ),
-                    ],
-                  ),
-                OptionButton('从草稿移除', false, () => vm.remove(row)),
-              ],
-            ),
-          ),
-      ],
+                    if (stale)
+                      Text(
+                        '账号或绑定已更改，请移除后重新选择。',
+                        style: TextStyle(color: context.theme.colors.error),
+                      ),
+                    if (row.origin case final int origin)
+                      Text('修复任务 #$origin · 请换用新构建并重新预检。'),
+                    TargetOptions(
+                      vm,
+                      row,
+                      notesFocus,
+                      actionFocus,
+                      key: ValueKey(row.linkId),
+                    ),
+                    if (repairIssue != null)
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          OptionButton(
+                            '补充安装包',
+                            false,
+                            () => navigate('/apps/${vm.appId}'),
+                          ),
+                          OptionButton(
+                            '检查绑定',
+                            false,
+                            () => navigate(
+                              '/apps/${vm.appId}/channels',
+                              hash: row.first,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
