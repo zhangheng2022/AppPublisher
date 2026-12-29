@@ -208,6 +208,7 @@ extension AndroidStore on StoreClient {
             'locale': locale,
             'pending': info['versionCode'],
           },
+          defaults: _available(locale, ['briefInfo', 'appDesc']),
           block: value(info['releaseState']) == '0' ? '' : '华为已有草稿或版本未处于已发布状态',
         );
       case Market.honor:
@@ -316,7 +317,10 @@ extension AndroidStore on StoreClient {
             for (final key in ['simpleDesc', 'detailDesc'])
               if (info[key] != null) key: value(info[key]),
           },
-          defaults: {'compatibleDevice': value(info['compatibleDevice'])},
+          defaults: {
+            'compatibleDevice': value(info['compatibleDevice']),
+            ..._available(info, ['simpleDesc', 'detailDesc']),
+          },
           block:
               value(info['saleStatus']) == '1' && value(info['status']) == '3'
               ? ''
@@ -334,6 +338,7 @@ extension AndroidStore on StoreClient {
           build,
           info['VersionName'] ?? info['version_name'],
           {'audit': state['audit_status'], 'pending': ?pending},
+          defaults: _available(info, ['one_word_summary', 'introduce']),
           block:
               value(state['audit_status']) == '3' &&
                   (pending == null || value(pending) == value(build))
@@ -508,7 +513,12 @@ extension AndroidStore on StoreClient {
             'app-language-info',
             id,
             method: 'PUT',
-            body: {'lang': e.key, 'newFeatures': e.value},
+            body: {
+              'lang': e.key,
+              'newFeatures': e.value,
+              if (e.key == info.data['language'])
+                ...info.changes(extra, ['briefInfo', 'appDesc']),
+            },
           );
         }
         submitting = true;
@@ -582,8 +592,7 @@ extension AndroidStore on StoreClient {
             'onlineType': scheduled ? '2' : '1',
             if (scheduled) 'scheOnlineTime': '$time:00',
             'compatibleDevice': extra['compatibleDevice']!,
-            for (final k in ['simpleDesc', 'detailDesc'])
-              if (extra[k]?.isNotEmpty == true) k: extra[k]!,
+            ...info.changes(extra, ['simpleDesc', 'detailDesc']),
             'updateDesc': j.notes,
             if (dual) ...{
               for (final item in j.files) 'apk${item.role}': item.receipt!,
@@ -598,6 +607,7 @@ extension AndroidStore on StoreClient {
       case Market.tencent:
         final fields = {
           'feature': j.notes,
+          ...info.changes(extra, ['one_word_summary', 'introduce']),
           'deploy_type': scheduled ? '2' : '1',
           if (scheduled)
             'deploy_time':

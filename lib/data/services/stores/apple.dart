@@ -239,6 +239,11 @@ extension AppleStore on StoreClient {
           },
         },
       },
+      defaults: {
+        for (final l in locales)
+          if (_attrs(l)['locale'] == info['primaryLocale'])
+            ..._available(_attrs(l), ['description']),
+      },
       block: block,
     );
   }
@@ -422,7 +427,11 @@ extension AppleStore on StoreClient {
         'appStoreVersionLocalizations/$locale',
         type: 'appStoreVersionLocalizations',
         id: locale,
-        attrs: {'whatsNew': e.value},
+        attrs: {
+          'whatsNew': e.value,
+          if (e.key == listing.data['language'])
+            ...listing.changes(j.extras, ['description']),
+        },
       );
     }
     final review = _id(

@@ -47,6 +47,11 @@ String requiredValue(Object? x) {
 Json object(Object? x) => x as Json;
 List<Json> rows(Object? x) => (x as List<dynamic>).cast<Json>();
 
+Fields _available(Json source, List<String> keys) => {
+  for (final key in keys)
+    if (value(source[key]).isNotEmpty) key: value(source[key]),
+};
+
 class Listing {
   Listing(
     this.app,
@@ -60,6 +65,12 @@ class Listing {
   final String version, build, block;
   final Json data;
   final Fields defaults;
+  Fields changes(Fields extra, List<String> keys) => {
+    for (final key in keys)
+      if (value(extra[key]).isNotEmpty && extra[key] != defaults[key])
+        key: extra[key]!,
+  };
+
   Fields get translations =>
       Map<String, String>.from(data['translations'] as Map? ?? const {});
   Fields notesByLocale(String primary, Fields extra, int limit) {

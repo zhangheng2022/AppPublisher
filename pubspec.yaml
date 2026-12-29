@@ -9,6 +9,7 @@ environment:
 dependencies:
   archive: ^4.8.0
   crypto: ^3.0.8
+  image: ^4.15.0
   dart_jsonwebtoken: ^3.4.2
   desktop_drop: ^0.8.4
   ffi: ^2.2.0

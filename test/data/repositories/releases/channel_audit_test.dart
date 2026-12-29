@@ -479,6 +479,7 @@ void main() {
     row.extras.addAll({
       releaseTimeKey: '2099-01-01 10:00',
       scheduleVerifiedKey: '2099-01-01 10:00',
+      'appDesc': '原账号资料',
     });
     final acc = f.accounts.state.accounts.single;
     f.accounts.connect(acc, false);
@@ -494,6 +495,7 @@ void main() {
       replace: row.linkId,
     );
     vm.useVerified(f.accounts.state.links.toList());
+    expect(vm.draft.rows.single.extras, isNot(contains('appDesc')));
     expect(
       vm.draft.rows.single.extras.containsKey(scheduleVerifiedKey),
       isFalse,

@@ -283,6 +283,9 @@ class TaskStore {
     }
     final changed =
         r['action'] != data['action'] || r['notes'] != data['notes'];
+    if (data['apkIcon'] == true && batch['acceptedApkIcon'] != true) {
+      throw const DraftError('缺少小米 APK 图标确认');
+    }
     if (data['resumeDraft'] != null && batch['acceptedDraft'] != true) {
       throw const DraftError('缺少 Apple 草稿确认');
     }
@@ -300,6 +303,12 @@ class TaskStore {
           consent[1] != r['notes'] ||
           consent.last is! Map<String, dynamic>) {
         throw const DraftError('任务与真实发布确认不匹配');
+      }
+      if (data['manualKeys'] case final List<dynamic> keys) {
+        final original = data['extras'] as Map<String, dynamic>;
+        for (final e in (consent.last as Map<String, dynamic>).entries) {
+          if (original[e.key] != e.value) keys.add(e.key);
+        }
       }
       data['extras'] = consent.last;
     }
@@ -404,6 +413,43 @@ class TaskStore {
       for (final row in records)
         _read(row, fileRows: files[row['id']] ?? const []),
     ];
+  }
+
+  Map<String, String> lastMaterials(int app, DraftTarget row, String language) {
+    final match = db.select(
+      '''
+      SELECT j.id FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch $_history
+      WHERE $_owner=? AND c.live=1 AND j.market=? AND j.identifier=? AND j.remote=?
+        AND j.action<>'upload' AND j.phase<>'cancelled'
+      ORDER BY j.id DESC LIMIT 1
+    ''',
+      [app, row.market.name, row.identifier, row.remoteId],
+    );
+    if (match.isEmpty) return {};
+    try {
+      final previous = job(match.single['id'] as int);
+      final input = previous.input;
+      if (previous.account != row.accountId ||
+          input['binding'] != row.linkId ||
+          input['revision'] != row.accountRevision ||
+          (input['language'] ?? '') != language) {
+        return {};
+      }
+      return {
+        for (final e in previous.extras.entries)
+          if (row.market.fieldsForUpdate.containsKey(e.key) &&
+              e.key != localizedNotes &&
+              !screenshots.containsKey(e.key) &&
+              e.value.trim().isNotEmpty &&
+              (e.key != 'test_desc' || e.value == '无需测试账号') &&
+              (!(e.key.endsWith('_url') || e.key == 'privacyUrl') ||
+                  !e.value.contains(RegExp('[?@#]'))))
+            e.key: e.value,
+      };
+    } catch (_) {
+      // An unreadable confirmation must not supply defaults to a new release.
+      return {};
+    }
   }
 
   ReleaseTask job(int id) =>

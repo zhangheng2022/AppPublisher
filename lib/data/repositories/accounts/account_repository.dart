@@ -194,6 +194,9 @@ class AccountRepository {
           version: info.onlineVersion,
           build: info.onlineBuild,
           issue: info.block,
+          defaults: Map.unmodifiable(info.defaults),
+          translations: Map.unmodifiable(info.translations),
+          language: value(info.data['language']),
         );
         _proof[result] = true;
         return result;

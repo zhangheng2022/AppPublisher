@@ -215,7 +215,10 @@ void main() {
           })
         : null;
     final d = f.repo.read(1);
-    expect((await f.repo.materials(1, d.rows.single)).values, contains('old'));
+    expect(
+      (await f.repo.materials(1, d.rows.single)).translations.values,
+      contains('old'),
+    );
     for (final bad in ['zh-CN=重复', 'ab=缺失', 'en-US=', 'en-US=a\nen-US=b']) {
       d.rows.single.extras[localizedNotes] = bad;
       f.repo.save(d);

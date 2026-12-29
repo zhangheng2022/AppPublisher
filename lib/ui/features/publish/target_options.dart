@@ -26,6 +26,41 @@ class TargetOptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final market = row.market;
+    final materials = vm.materials[row];
+    String? fallback(String key) =>
+        materials?.store[key] ?? materials?.history[key];
+    String source(String key) =>
+        materials?.store.containsKey(key) == true ? '商店' : '本地历史';
+    final missing = {
+      for (final key in market.fieldsForUpdate.keys)
+        if (fallback(key) == null &&
+            market.requiresField(key) &&
+            !isListingImage(key))
+          key,
+    };
+    Widget textField(String key) => FTextField(
+      readOnly: vm.busy,
+      key: ValueKey((row.linkId, key)),
+      label: Text(
+        '${market.fieldsForUpdate[key]}${missing.contains(key)
+            ? " · 必填"
+            : fallback(key) == null
+            ? ""
+            : " · ${source(key)}"}',
+      ),
+      hint: fallback(key),
+      maxLines: key == localizedNotes ? 6 : 3,
+      control: .managed(
+        initial: TextEditingValue(text: row.extras[key] ?? ''),
+        onChange: (v) => vm.edit(() {
+          if (v.text.trim().isEmpty) {
+            row.extras.remove(key);
+          } else {
+            row.extras[key] = v.text.trim();
+          }
+        }, typing: true),
+      ),
+    );
     final options = row.candidates(vm.library, vm.appId);
     final theme = context.theme;
     final manual = market.liveManual;
@@ -298,62 +333,72 @@ class TargetOptions extends StatelessWidget {
               hint: '填写此目标的更新说明',
             ),
           if (market.fieldsForUpdate.isNotEmpty) ...[
-            const Text('留空时沿用商店资料。请补齐必填项，勿填写密钥或密码。'),
-            OptionButton(
-              '读取商店资料',
-              false,
-              vm.busy ? null : () => vm.loadMaterials(row),
-            ),
-            if (vm.materials[row] case final fields?) ...[
-              if (fields.isEmpty) const Text('商店未返回可复用资料'),
-              for (final e in fields.entries) Text('${e.key} · ${e.value}'),
-            ],
             if (market == Market.xiaomi)
-              const Text(
-                '图标为 512×512 PNG。替换截图时按顺序选择 3 至 5 张相同方向的 1080×1920 或 1920×1080 PNG。',
+              Text(
+                fallback('icon') == null && !row.extras.containsKey('icon')
+                    ? '小米通常不返回隐私网址和图标。预检时将从 APK 提取图标，确认预览后才会使用。'
+                    : '小米图标 · ${row.extras.containsKey("icon") ? "本次选择" : source("icon")}，请在预检时核对。',
               ),
-            for (final field in market.fieldsForUpdate.entries)
-              if (isListingImage(field.key))
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    OptionButton(
-                      row.extras.containsKey(field.key)
-                          ? '更换已选 PNG ${field.key == "icon" ? "图标" : field.value}'
-                          : '选择 PNG ${field.key == "icon" ? "图标" : field.value}',
-                      false,
-                      vm.busy ? null : () => vm.image(row, field.key),
-                    ),
-                    if (row.extras.containsKey(field.key))
+            for (final key in missing) textField(key),
+            FAccordion(
+              children: [
+                FAccordionItem(
+                  title: const Text('商店资料与修改'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [
+                      const Text('留空优先沿用商店资料，缺失时复用本地确认记录。勿填写密钥或密码。'),
                       OptionButton(
-                        field.key == 'icon' ? '移除图标' : '移除${field.value}',
+                        '刷新商店资料',
                         false,
-                        vm.busy
-                            ? null
-                            : () => vm.edit(() => row.extras.remove(field.key)),
+                        vm.busy ? null : () => vm.loadMaterials(row),
                       ),
-                  ],
-                )
-              else
-                FTextField(
-                  readOnly: vm.busy,
-                  key: ValueKey((row.linkId, field.key)),
-                  label: Text(field.value),
-                  maxLines: field.key == localizedNotes ? 6 : 1,
-                  control: .managed(
-                    initial: TextEditingValue(
-                      text: row.extras[field.key] ?? '',
-                    ),
-                    onChange: (v) => vm.edit(() {
-                      if (v.text.trim().isEmpty) {
-                        row.extras.remove(field.key);
-                      } else {
-                        row.extras[field.key] = v.text.trim();
-                      }
-                    }, typing: true),
+                      if (materials != null)
+                        for (final e in materials.translations.entries)
+                          Text(
+                            '${e.key} · 上次更新说明 · ${e.value.isEmpty ? "无" : e.value}',
+                          ),
+                      if (market == Market.xiaomi)
+                        const Text(
+                          '可选用 512×512 PNG 图标。更换截图时，按顺序选择 3 至 5 张同方向的 1080×1920 或 1920×1080 PNG。',
+                        ),
+                      for (final field in market.fieldsForUpdate.entries.where(
+                        (e) => !missing.contains(e.key),
+                      ))
+                        if (isListingImage(field.key))
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              OptionButton(
+                                row.extras.containsKey(field.key)
+                                    ? '更换已选 PNG ${field.key == "icon" ? "图标" : field.value}'
+                                    : '选择 PNG ${field.key == "icon" ? "图标" : field.value}',
+                                false,
+                                vm.busy ? null : () => vm.image(row, field.key),
+                              ),
+                              if (row.extras.containsKey(field.key))
+                                OptionButton(
+                                  field.key == 'icon'
+                                      ? '移除图标'
+                                      : '移除${field.value}',
+                                  false,
+                                  vm.busy
+                                      ? null
+                                      : () => vm.edit(
+                                          () => row.extras.remove(field.key),
+                                        ),
+                                ),
+                            ],
+                          )
+                        else
+                          textField(field.key),
+                    ],
                   ),
                 ),
+              ],
+            ),
           ],
           if (!upload)
             Text(

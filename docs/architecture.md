@@ -46,7 +46,7 @@ AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包�
 
 - [LibraryViewModel](../lib/ui/features/packages/library_view_model.dart) 通过 `localRepositories` 注入仓库，发布共享批次状态，打开新页面不会重复执行导入。文件选择和拖入共用同一队列。最后一批进度和重试路径只存在内存中。
 - [PackageRepository](../lib/data/repositories/packages/package_repository.dart) 按文件串行复制和计算 SHA-256，校验成功后登记。取消时中止复制，已进入后台解析或验签的文件结束后丢弃结果。成功项不回滚。
-- [PackageReader](../lib/data/services/packages/package_reader.dart) 在独立 isolate 检查 ZIP 结构、CRC、Android 二进制清单和 iOS 主包 plist。最多 60,000 个条目、6 GiB 展开体积，清单上限 4 MiB，Android 资源表上限 64 MiB。图标只尝试读取小型 PNG，其余使用占位图。签名结构检测不代表已验签。已知未签名、结构不明、验签失败的包无法新入库。
+- [PackageReader](../lib/data/services/packages/package_reader.dart) 在独立 isolate 检查 ZIP 结构、CRC、Android 二进制清单和 iOS 主包 plist。最多 60,000 个条目、6 GiB 展开体积，清单上限 4 MiB，Android 资源表上限 64 MiB。Android 图标按清单资源 ID 优先读取较高密度的小型 PNG 或 WebP 位图。小米预检可在独立 isolate 转换为 512×512 PNG。仅有矢量或自适应 XML 时需手动选图。签名结构检测不代表已验签。已知未签名、结构不明、验签失败的包无法新入库。
 - [PackageStore](../lib/data/services/database/package_store.dart) 使用独占锁避免并发写入。SQLite 保存应用、标识映射、包元数据及全局规则，副本位置由摘要推导。先写临时文件和索引，再重命名为副本并标记可用。重启时清除半成品，按文件存在性及长度修复索引，不删除未登记的完整副本。
 - [清理规则](../lib/data/repositories/packages/retention.dart) 按平台与完整标识分组。版本名相同的渠道包合并计数，Android 按组内最大版本码排序，iOS 按数字段排序。边界并列或排序不可靠时保留。启动、导入和确认后检查自动规则。手动操作先预览，删除成功才统计空间。
 - M3 用本地应用 ID 与 `Identity(platform, identifier)` 对接商店，不能用显示名称匹配。任务通过 SHA-256 引用唯一包记录。`retain(hash)` 只在进程内有效，使用结束后释放。M4 草稿将引用写入 SQLite，M5 持久化任务也须在自动清理前恢复引用。
@@ -74,8 +74,8 @@ v11 在 `retired_apps` 记录停用的应用 ID 和合并后的归属。合并�
 - [DraftStore](../lib/data/services/database/draft_store.dart) 为每个应用保存一份草稿，写入时检查修订号。保留账号和绑定 ID，删除或改绑不能自动修改草稿目标。
 - v8 记录安装包组合与发布方式的独立设置。旧草稿和驳回修复目标默认保留两个字段。草稿按平台及包标识分组，保存本次渠道范围，临时移出不解绑。应用时重新读取绑定和副本，按字段保留独立选择，一次保存。恢复跟随须核对新值。
 - [发布模型](../lib/data/models/publishing.dart) 按商店和完整标识区分目标。导入时从 APK 原生库路径识别 ARM 架构，旧缓存打开草稿时补读。双包分别存储 32 位和 64 位文件摘要。缓存预览和实际清理同时保护已保存草稿、未写入的编辑和进程内引用。写入失败时，新旧选包均保留到重试成功。
-- [PublishRepository](../lib/data/repositories/publishing/publish_repository.dart) 预检按摘要去重，重读文件，复核摘要、标识、版本和签名。检查授权、绑定、选包组合、动作及最终说明。仅上传遇到强制提审的目标时阻止整批确认。
-- [确认页](../lib/ui/features/publish/preflight_panel.dart) 逐渠道展示预检结果。全部通过才可确认，版本差异和验签风险分别确认。提交时重新预检，核对结果和草稿修订号。按应用和修订号唯一写入 `mock_confirmations`，同时移除本次确认的目标。复核失败不创建批次，写入失败则全部回滚。
+- [PublishRepository](../lib/data/repositories/publishing/publish_repository.dart) 预检按摘要去重，重读文件，复核摘要、标识、版本和签名。检查授权、绑定、选包组合、动作及最终说明。仅上传遇到强制提审的目标时阻止整批确认。商店资料按本次手填、商店返回、本地最近一次有效确认的顺序逐字段选择。自动值不会写回草稿。历史来自同一账号修订号和绑定下的真实确认快照，暂存后提审使用追加确认的资料。
+- [确认页](../lib/ui/features/publish/preflight_panel.dart) 逐渠道展示预检结果。全部通过才可确认，版本差异、验签风险和新提取的小米图标分别确认。提交时重新预检，核对结果和草稿修订号。按应用和修订号唯一写入 `mock_confirmations`，同时移除本次确认的目标。复核失败不创建批次，写入失败则全部回滚。
 - [发布规则](../lib/data/models/publishing.dart) 定义文案限制、资料字段与上线方式，只有 Apple 支持手动放行。[目标选项](../lib/ui/features/publish/target_options.dart)与预检共用这些规则，[渠道服务](../lib/data/services/stores/validation.dart)校验请求字段。架构识别依据目录名称，不能证明设备兼容性。
 
 ## M5 发布任务

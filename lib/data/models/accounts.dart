@@ -168,8 +168,12 @@ class Lookup {
     this.version = '',
     this.build = '',
     this.issue = '',
+    this.defaults = const {},
+    this.translations = const {},
+    this.language = '',
   });
-  final String version, build, issue;
+  final String version, build, issue, language;
+  final Map<String, String> defaults, translations;
   String get diagnosis {
     final auth = switch (account.market) {
       Market.huawei || Market.honor || Market.oppo => '令牌可用',

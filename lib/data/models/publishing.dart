@@ -28,6 +28,13 @@ const optionalOppo = {
 };
 
 extension PackageCapabilities on Market {
+  bool requiresField(String key) => switch (this) {
+    Market.oppo => !optionalOppo.containsKey(key),
+    Market.xiaomi => key == 'privacyUrl' || key == 'icon',
+    Market.vivo => key == 'compatibleDevice',
+    Market.honor => key == 'intro',
+    _ => false,
+  };
   bool get liveManual => this == Market.apple;
   Map<String, String> get fieldsForUpdate => switch (this) {
     Market.oppo => const {
@@ -44,7 +51,13 @@ extension PackageCapabilities on Market {
       ...requiredOppo,
       ...optionalOppo,
     },
-    Market.apple || Market.huawei => _otherLanguages,
+    Market.apple => const {'description': '主语言应用介绍', ..._otherLanguages},
+    Market.huawei => const {
+      'briefInfo': '主语言一句话简介',
+      'appDesc': '主语言应用介绍',
+      ..._otherLanguages,
+    },
+    Market.tencent => const {'one_word_summary': '一句话简介', 'introduce': '应用简介'},
     Market.honor => const {'intro': '应用简介', 'briefIntro': '一句话简介'},
     Market.vivo => const {
       'compatibleDevice': '兼容设备（1 手机、2 手机和平板、3 平板）',
@@ -58,7 +71,6 @@ extension PackageCapabilities on Market {
       'desc': '应用介绍',
       ...screenshots,
     },
-    _ => const {},
   };
   String? liveProblem(PublishAction action, String notes) {
     if (action == PublishAction.upload) return null;

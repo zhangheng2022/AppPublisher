@@ -42,7 +42,9 @@ extension _Resource on ByteData {
     return String.fromCharCodes(List.generate(n, (i) => u16(offset + 2 * i)));
   }
 
-  String? resolve(int id) {
+  String? resolve(int id, {required bool icon}) {
+    String? best;
+    var density = -1;
     final index = id & 0xffff;
     ByteData? strings;
     for (final group in chunks()) {
@@ -79,11 +81,21 @@ extension _Resource on ByteData {
         final compact = tag & 8 != 0;
         final value = entry + (compact ? 0 : type.u16(entry));
         if ((compact ? tag >> 8 : type.getUint8(value + 3)) == 3) {
-          return strings?.stringAt(type.u32(value + 4));
+          final path = strings?.stringAt(type.u32(value + 4));
+          if (!icon) return path;
+          // Adaptive XML often shares its resource ID with legacy launcher bitmaps.
+          final dpi = table >= 36 ? type.u16(34) : 0;
+          if (path != null &&
+              dpi > density &&
+              (path.endsWith('.png') || path.endsWith('.webp')) &&
+              !path.endsWith('.9.png')) {
+            best = path;
+            density = dpi;
+          }
         }
       }
     }
-    return null;
+    return best;
   }
 }
 
@@ -148,7 +160,7 @@ Map<String, String> androidManifest(
           }
           final value = switch (kind) {
             3 => pool.stringAt(data),
-            1 => table?.resolve(data),
+            1 => table?.resolve(data, icon: key == 'icon'),
             16 || 17 => data.toString(),
             _ => null,
           };

@@ -53,6 +53,7 @@ class PublishViewModel extends ChangeNotifier {
   int? lastBatch;
   bool get unsaved => repo.isUnsaved(draft);
   bool busy = false, signature = false, versions = false, resumeDraft = false;
+  bool apkIcon = false;
   bool _closed = false;
   int _visit = 0;
   Timer? _pending;
@@ -74,7 +75,7 @@ class PublishViewModel extends ChangeNotifier {
     draft = restored;
     lastBatch = null;
     signature = false;
-    versions = resumeDraft = false;
+    versions = resumeDraft = apkIcon = false;
     message = '已将被驳回的版本放回草稿，请换包并重新预检。';
     error = null;
     report = null;
@@ -83,9 +84,8 @@ class PublishViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  final materials = <DraftTarget, Map<String, String>>{};
+  final materials = <DraftTarget, Materials>{};
   Future<void> loadMaterials(DraftTarget row) => _run(() async {
-    materials.remove(row);
     final fields = await repo.materials(appId, row);
     if (!_closed && draft.rows.contains(row)) materials[row] = fields;
   });
@@ -125,8 +125,14 @@ class PublishViewModel extends ChangeNotifier {
     }
   }
 
-  void acknowledge({bool? signatureRisk, bool? versionRisk, bool? draftRisk}) {
+  void acknowledge({
+    bool? signatureRisk,
+    bool? versionRisk,
+    bool? draftRisk,
+    bool? iconRisk,
+  }) {
     if (busy) return;
+    apkIcon = iconRisk ?? apkIcon;
     resumeDraft = draftRisk ?? resumeDraft;
     signature = signatureRisk ?? signature;
     versions = versionRisk ?? versions;
@@ -157,7 +163,7 @@ class PublishViewModel extends ChangeNotifier {
   }
 
   void _markEdited({bool typing = false}) {
-    signature = versions = resumeDraft = false;
+    signature = versions = resumeDraft = apkIcon = false;
     message = null;
     report = null;
     repo.markEdited(draft);
@@ -187,7 +193,11 @@ class PublishViewModel extends ChangeNotifier {
       .where((r) => r.market == market && r.identity == identity)
       .firstOrNull;
 
-  void useVerified(List<AppLink> links) {
+  void useVerified(
+    List<AppLink> links, [
+    Map<Channel, Lookup> results = const {},
+  ]) {
+    materials.clear();
     refresh();
     final rows = <DraftTarget>[];
     for (final link in links) {
@@ -226,10 +236,24 @@ class PublishViewModel extends ChangeNotifier {
             packageOverride: old?.packageOverride ?? false,
             actionOverride: old?.actionOverride ?? false,
             action: unified?.action ?? PublishAction.upload,
-            extras: {...?old?.extras}..remove(scheduleVerifiedKey),
-            notes: old?.notes,
-            origin: old?.origin,
+            extras: {releaseTimeKey: ?old?.extras[releaseTimeKey]},
           ),
+        );
+      }
+    }
+    for (final row in rows) {
+      final source = results[(market: row.market, identity: row.identity)];
+      if (source != null &&
+          source.account.id == row.accountId &&
+          source.account.revision == row.accountRevision &&
+          source.target.appId == appId &&
+          source.candidates.single.remoteId == row.remoteId) {
+        materials[row] = repo.resolveMaterials(
+          appId,
+          row,
+          source.defaults,
+          source.translations,
+          source.language,
         );
       }
     }
@@ -376,7 +400,7 @@ class PublishViewModel extends ChangeNotifier {
   void back() {
     if (busy) return;
     report = null;
-    signature = versions = resumeDraft = false;
+    signature = versions = resumeDraft = apkIcon = false;
     error = null;
     refresh();
     notifyListeners();
@@ -405,7 +429,7 @@ class PublishViewModel extends ChangeNotifier {
     final visit = _visit;
     await _run(() async {
       signature = false;
-      versions = resumeDraft = false;
+      versions = resumeDraft = apkIcon = false;
       final checked = await repo.check(appId);
       if (visit == _visit) report = checked;
     });
@@ -417,6 +441,7 @@ class PublishViewModel extends ChangeNotifier {
         r != null &&
         r.included.isNotEmpty &&
         r.included.length == r.results.length &&
+        (!r.usesApkIcon || apkIcon) &&
         (!r.signatureRisk || signature) &&
         (!r.resumesDraft || resumeDraft) &&
         (!r.versionRisk || versions);
@@ -432,6 +457,7 @@ class PublishViewModel extends ChangeNotifier {
         acceptSignature: signature,
         acceptVersion: versions,
         acceptDraft: resumeDraft,
+        acceptApkIcon: apkIcon,
       );
       report = null;
       draft = repo.read(appId);

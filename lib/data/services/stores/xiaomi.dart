@@ -145,6 +145,7 @@ extension XiaomiStore on StoreClient {
           if (info[key] != null) key: value(info[key]),
       },
       defaults: {
+        ..._available(info, ['brief', 'desc']),
         if (value(info['privacyUrl']).startsWith('https://') &&
             !value(info['privacyUrl']).contains(RegExp('[?@#]')))
           'privacyUrl': value(info['privacyUrl']),
@@ -190,8 +191,7 @@ extension XiaomiStore on StoreClient {
           if (info.data['suitableType'] case final String type)
             'suitableType': int.parse(type),
           'privacyUrl': extra['privacyUrl'],
-          for (final k in ['brief', 'desc'])
-            if (extra[k]?.isNotEmpty == true) k: extra[k],
+          ...info.changes(extra, ['brief', 'desc']),
           'updateDesc': j.notes,
           if (j.action == PublishAction.scheduled)
             'onlineTime': releaseInstant(extra[releaseTimeKey])!

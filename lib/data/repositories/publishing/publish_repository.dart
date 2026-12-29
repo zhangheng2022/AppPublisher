@@ -12,6 +12,8 @@ import '../../services/database/package_store.dart';
 import '../../services/stores/store_client.dart';
 import '../../services/stores/validation.dart';
 
+typedef Materials = ({Fields store, Fields history, Fields translations});
+
 class TargetCheck {
   TargetCheck(
     this.target,
@@ -24,6 +26,7 @@ class TargetCheck {
     this.unverified,
   );
   Listing? listing;
+  bool apkIcon = false;
   Map<String, String> extras = {};
   final DraftTarget target;
   final Account? account;
@@ -67,6 +70,13 @@ class TargetCheck {
       if (listing!.data['draftId'] != null)
         'resumeDraft': listing!.data['draftId'],
       'extras': extras,
+      'manualKeys': target.extras.keys.toList(),
+      'storeKeys': [
+        for (final e in extras.entries)
+          if (listing!.defaults[e.key] == e.value) e.key,
+      ],
+      'language': ?listing!.data['language'],
+      if (apkIcon) 'apkIcon': true,
       'arm64': const {
         ApkKind.arm64,
         ApkKind.only64,
@@ -101,6 +111,7 @@ class Preflight {
   Iterable<TargetCheck> get included => results.where((r) => r.eligible);
   bool get resumesDraft =>
       included.any((r) => r.listing?.data['draftId'] != null);
+  bool get usesApkIcon => included.any((r) => r.apkIcon);
   bool get signatureRisk => included.any((r) => r.unverified);
   bool get versionRisk {
     final versions = <String>{};
@@ -140,7 +151,22 @@ class PublishRepository {
     discardEdits(draft);
   }
 
-  Future<Map<String, String>> materials(int appId, DraftTarget row) async {
+  Materials resolveMaterials(
+    int appId,
+    DraftTarget row,
+    Fields defaults,
+    Fields translations,
+    String language,
+  ) => (
+    store: {
+      for (final e in defaults.entries)
+        if (e.value.trim().isNotEmpty) e.key: e.value,
+    },
+    history: _store.tasks.lastMaterials(appId, row, language),
+    translations: translations,
+  );
+
+  Future<Materials> materials(int appId, DraftTarget row) async {
     final current = accounts;
     final account = current.find(row.accountId);
     final link = current.links.where((l) => l.id == row.linkId).firstOrNull;
@@ -151,6 +177,7 @@ class PublishRepository {
         account.market != row.market ||
         _live == null ||
         link == null ||
+        !link.matched ||
         link.accountId != account.id ||
         link.target.appId != appId ||
         link.target.identity != row.identity ||
@@ -164,16 +191,13 @@ class PublishRepository {
         row.identifier,
         remote: row.remoteId,
       );
-      return {
-        for (final e in row.market.fieldsForUpdate.entries)
-          if ((info.defaults[e.key] ?? info.data[e.key] ?? '')
-              .toString()
-              .isNotEmpty)
-            e.value: (info.defaults[e.key] ?? info.data[e.key]).toString(),
-        for (final e in info.translations.entries)
-          '${e.key == info.data['language'] ? '主语言' : '语言'} ${e.key}':
-              e.value.isEmpty ? '无历史说明' : e.value,
-      };
+      return resolveMaterials(
+        appId,
+        row,
+        info.defaults,
+        info.translations,
+        value(info.data['language']),
+      );
     } on StoreFailure catch (e) {
       throw DraftError(e.message);
     }
@@ -242,7 +266,13 @@ class PublishRepository {
         second: j.files.length == 2 ? hash(1) : null,
         notes: j.notes == draft.notes ? null : j.notes,
         action: j.action,
-        extras: {...j.extras}..remove(scheduleVerifiedKey),
+        extras: {
+          for (final e in j.extras.entries)
+            if (e.key != scheduleVerifiedKey &&
+                (j.input['manualKeys'] as List<dynamic>?)?.contains(e.key) !=
+                    false)
+              e.key: e.value,
+        },
       ),
     );
     _store.transaction(() {
@@ -348,13 +378,32 @@ class PublishRepository {
           t.identifier,
           remote: t.remoteId,
         );
+        r.listing = listing;
+        final materials = resolveMaterials(
+          appId,
+          t,
+          listing.defaults,
+          listing.translations,
+          value(listing.data['language']),
+        );
+        r.extras = {...materials.history, ...materials.store, ...t.extras};
+        if (t.market == Market.xiaomi && !r.extras.containsKey('icon')) {
+          for (final file in r.files) {
+            final icon = await xiaomiIcon(file.info.icon);
+            if (icon != null) {
+              r.extras['icon'] = icon;
+              r.apkIcon = true;
+              break;
+            }
+          }
+        }
         listing.requireReady(
           t.market,
           t.action,
           t.origin == null ? null : _store.tasks.job(t.origin!),
           t.accountId,
           t.accountRevision,
-          t.extras,
+          r.extras,
         );
         final first = r.files.first.info;
         if (t.market == Market.apple) {
@@ -388,8 +437,6 @@ class PublishRepository {
             );
           }
         }
-        r.listing = listing;
-        r.extras = {...listing.defaults, ...t.extras};
         checkSchedule(
           t.action,
           r.extras,
@@ -401,7 +448,7 @@ class PublishRepository {
           r.extras['copyright_url'] = t.extras['electronic_cert_url']!;
         }
         if (t.action != PublishAction.upload) {
-          checkExtra(t.market, r.extras);
+          checkExtra(t.market, r.extras, store: listing.defaults);
           if (t.market.fieldsForUpdate.containsKey(localizedNotes)) {
             listing.notesByLocale(r.notes, r.extras, t.market.noteLimit);
           }
@@ -537,6 +584,7 @@ class PublishRepository {
     required bool acceptSignature,
     required bool acceptVersion,
     bool acceptDraft = false,
+    bool acceptApkIcon = false,
   }) async {
     final fresh = await check(reviewed.appId);
     if (fresh.revision != reviewed.revision ||
@@ -546,6 +594,7 @@ class PublishRepository {
     final included = fresh.included.toList();
     if (included.isEmpty ||
         fresh.resumesDraft && !acceptDraft ||
+        fresh.usesApkIcon && !acceptApkIcon ||
         fresh.signatureRisk && !acceptSignature ||
         fresh.versionRisk && !acceptVersion ||
         included.length != fresh.results.length) {
@@ -560,6 +609,7 @@ class PublishRepository {
       'acceptedVersionDifference': fresh.versionRisk,
       'acceptedSignatureRisk': fresh.signatureRisk,
       'acceptedDraft': fresh.resumesDraft,
+      'acceptedApkIcon': fresh.usesApkIcon,
       'partial': false,
       'targets': targets,
     });

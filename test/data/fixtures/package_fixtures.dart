@@ -89,6 +89,7 @@ Map<String, List<int>> apk({
   String version = '2.5',
   int code = 25,
   bool resources = false,
+  List<String> icons = const [],
 }) {
   final strings = [
     'manifest',
@@ -101,6 +102,7 @@ Map<String, List<int>> apk({
     'label',
     '松林笔记',
     'http://schemas.android.com/apk/res/android',
+    'icon',
   ];
   final none = _u32(0xffffffff);
   List<int> attr(int name, int kind, int value) => [
@@ -142,14 +144,17 @@ Map<String, List<int>> apk({
         ...attr(3, 16, code),
         ...attr(4, resources ? 1 : 3, resources ? 0x7f010000 : 5),
       ]),
-      ...tag(6, attr(7, 3, 8)),
+      ...tag(6, [
+        ...attr(7, 3, 8),
+        if (icons.isNotEmpty) ...attr(10, 1, 0x7f010001),
+      ]),
       ...end(6),
       ...end(0),
     ]),
-    if (resources)
+    if (resources || icons.isNotEmpty)
       'resources.arsc': _chunk(2, 12, [
         ..._u32(1),
-        ..._pool([version]),
+        ..._pool([version, ...icons]),
         ..._chunk(0x200, 288, [
           ..._u32(127),
           ...List.filled(276, 0),
@@ -173,6 +178,30 @@ Map<String, List<int>> apk({
             3,
             ..._u32(0),
           ]),
+          for (final (i, _) in icons.indexed)
+            ..._chunk(0x201, 36, [
+              1,
+              0,
+              0,
+              0,
+              ..._u32(2),
+              ..._u32(44),
+              ..._u32(16),
+              ...List.filled(10, 0),
+              ..._u16(160 * (i + 1)),
+              ...none,
+              ..._u32(0),
+              8,
+              0,
+              0,
+              0,
+              ..._u32(0),
+              8,
+              0,
+              0,
+              3,
+              ..._u32(i + 1),
+            ]),
         ]),
       ]),
     'META-INF/TEST.RSA': [

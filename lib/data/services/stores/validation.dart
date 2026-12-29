@@ -75,7 +75,7 @@ void _png(String text, bool icon, Set<int> widths) {
   throw const StoreFailure('PNG 文件不完整');
 }
 
-void checkExtra(Market market, Fields fields) {
+void checkExtra(Market market, Fields fields, {Fields store = const {}}) {
   final widths = <int>{};
   final count = screenshots.keys.where(fields.containsKey).length;
   require(
@@ -86,17 +86,28 @@ void checkExtra(Market market, Fields fields) {
   for (final e in market.fieldsForUpdate.entries) {
     final val = fields[e.key]?.trim() ?? '';
     if (val.isEmpty &&
-        (e.key == localizedNotes ||
-            const {
-              'briefIntro',
-              'brief',
-              'desc',
-              'simpleDesc',
-              'detailDesc',
-            }.contains(e.key) ||
-            screenshots.containsKey(e.key) && !fields.containsKey(e.key))) {
+        !market.requiresField(e.key) &&
+        !(screenshots.containsKey(e.key) && fields.containsKey(e.key))) {
       continue;
     }
+    // These optional texts are omitted from the request when unchanged.
+    if (const {
+          'description',
+          'appDesc',
+          'briefInfo',
+          'brief',
+          'detailDesc',
+        }.contains(e.key) &&
+        store[e.key] == val) {
+      continue;
+    }
+    if (e.key == 'description') {
+      require(val.runes.length <= 4000, 'Apple 应用介绍最多 4000 字');
+    }
+    if (e.key == 'appDesc') {
+      require(val.runes.length <= 8000, '华为应用介绍最多 8000 字');
+    }
+    if (e.key == 'briefInfo') require(val.runes.length <= 80, '华为一句话简介最多 80 字');
     if (e.key == 'intro') require(val.runes.length <= 8000, '荣耀应用简介最多 8000 字');
     if (e.key == 'briefIntro') {
       require(val.runes.length <= 80, '荣耀一句话介绍最多 80 字');
@@ -114,12 +125,10 @@ void checkExtra(Market market, Fields fields) {
         'vivo 应用介绍限 50 至 1000 字',
       );
     }
-    if (market == Market.oppo &&
-        optionalOppo.containsKey(e.key) &&
-        val.isEmpty) {
-      continue;
-    }
     if (e.key == 'test_desc') require(val.runes.length <= 400, '测试说明最多 400 字');
+    if (e.key == 'icon' && val.isEmpty) {
+      throw const StoreFailure('无法从 APK 提取可用的图标，请选择 512×512 PNG 图标');
+    }
     require(val.isNotEmpty, '请补充${e.value}');
     if (e.key == 'summary') {
       require(

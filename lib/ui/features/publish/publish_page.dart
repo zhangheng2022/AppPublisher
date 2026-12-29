@@ -118,7 +118,7 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 
   void ready(List<AppLink> links, Map<Channel, Lookup> results) {
-    vm.useVerified(links);
+    vm.useVerified(links, results);
     setState(() {
       verified = results;
       choosing = false;

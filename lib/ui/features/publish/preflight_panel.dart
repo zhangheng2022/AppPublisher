@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
@@ -76,6 +78,12 @@ class PreflightPanel extends StatelessWidget {
               () => vm.acknowledge(signatureRisk: !vm.signature),
             ),
           ],
+          if (no.isEmpty && report.usesApkIcon)
+            _Risk(
+              '确认用预览中的 APK 图标替换小米商店图标',
+              vm.apkIcon,
+              () => vm.acknowledge(iconRisk: !vm.apkIcon),
+            ),
           if (no.isEmpty && report.resumesDraft)
             _Risk(
               yes.any((r) => r.reuseBuild != null)
@@ -196,10 +204,27 @@ class _Result extends StatelessWidget {
               Text(
                 '预约上架 · ${r.extras[releaseTimeKey] ?? "未填写"} 北京时间 UTC+08:00 · 审核和分发可能延迟',
               ),
+            if (r.extras['icon'] case final String icon when r.eligible)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Image.memory(
+                  base64Decode(icon),
+                  width: 80,
+                  height: 80,
+                  semanticLabel: '小米图标预览',
+                  errorBuilder: (_, _, _) => const Text('图标预览失败，请更换图片'),
+                ),
+              ),
             for (final field in r.extras.entries)
               if (row.market.fieldsForUpdate.containsKey(field.key))
                 Text(
-                  '${row.market.fieldsForUpdate[field.key]} · ${isListingImage(field.key)
+                  '${row.market.fieldsForUpdate[field.key]} · ${row.extras.containsKey(field.key)
+                      ? "本次填写"
+                      : field.key == "icon" && r.apkIcon
+                      ? "APK 提取"
+                      : info.defaults[field.key] == field.value
+                      ? "商店"
+                      : "本地历史"} · ${isListingImage(field.key)
                       ? "PNG SHA-256 ${r.imageDigest(field.key)}"
                       : info.defaults[field.key] == field.value
                       ? "沿用 ${field.value}"

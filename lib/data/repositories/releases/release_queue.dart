@@ -282,7 +282,16 @@ class ReleaseQueue {
     final fields = {...j.extras, ...details};
     try {
       checkSchedule(action, fields, now);
-      checkExtra(j.market, fields);
+      checkExtra(
+        j.market,
+        fields,
+        store: {
+          for (final key
+              in (j.input['storeKeys'] as List<dynamic>? ?? const [])
+                  .cast<String>())
+            key: ?j.extras[key],
+        },
+      );
     } on StoreFailure catch (e) {
       throw DraftError(e.message);
     }

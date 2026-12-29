@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:image/image.dart' as img;
 import 'package:plist_parser/plist_parser.dart';
 
 import '../../models/packages.dart';
@@ -19,6 +20,37 @@ class ImportFailure implements Exception {
 
 Future<PackageInfo> readPackage(String path, String extension) =>
     Isolate.run(() => inspectPackage(path, extension));
+
+Future<String?> xiaomiIcon(Uint8List? bytes) async {
+  if (bytes == null || bytes.length > 1048576) return null;
+  return Isolate.run(() {
+    try {
+      final img.Decoder decoder = bytes.first == 137
+          ? img.PngDecoder()
+          : img.WebPDecoder();
+      final info = decoder.startDecode(bytes);
+      if (info == null ||
+          info.width != info.height ||
+          info.width < 1 ||
+          info.width > 1024 ||
+          (info is img.WebPInfo ? info.hasAnimation : info.numFrames != 1)) {
+        return null;
+      }
+      final image = decoder.decodeFrame(0);
+      if (image == null) return null;
+      final resized = img.copyResize(
+        image.convert(numChannels: 4, format: img.Format.uint8),
+        width: 512,
+        height: 512,
+        interpolation: img.Interpolation.linear,
+      );
+      final png = img.encodePng(resized);
+      return png.length <= 1048576 ? base64Encode(png) : null;
+    } catch (_) {
+      return null;
+    }
+  });
+}
 
 ApkKind classifyApk(Iterable<String> entries) {
   final path = RegExp(r'^lib/([^/]+)/[^/]+\.so$');
@@ -100,12 +132,26 @@ Future<PackageInfo> inspectPackage(
 
     Uint8List? icon(String? name) {
       if (name == null ||
-          !name.endsWith('.png') ||
+          !(name.endsWith('.png') || name.endsWith('.webp')) ||
           !entries.containsKey(name) ||
-          entries[name]!.uncompressedSize > 256 * 1024) {
+          entries[name]!.uncompressedSize > 1048576) {
         return null;
       }
-      final data = read(name, max: 256 * 1024);
+      final data = read(name, max: 1048576);
+      if (name.endsWith('.webp')) {
+        try {
+          final info = img.WebPDecoder().startDecode(data);
+          if (info != null &&
+              !info.hasAnimation &&
+              info.width <= 1024 &&
+              info.height <= 1024) {
+            return data;
+          }
+        } catch (_) {
+          return null;
+        }
+        return null;
+      }
       if (data.length < 24) return null;
       final header = ByteData.sublistView(data);
       if (header.getUint32(0) != 0x89504e47 ||

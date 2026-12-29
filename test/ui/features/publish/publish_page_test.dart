@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/data/models/packages.dart';
@@ -624,6 +626,81 @@ void onlineTests() {
     expect(draft.notes, '修复已知问题');
     expect(fixture.calls('file'), isEmpty);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('小米自动提取预览可在窄窗核对，刷新资料保留手填网址', (t) async {
+    await t.runAsync(() async {
+      const path = 'res/launcher.png';
+      final file = await fixture.add('next.apk', {
+        ...apk(code: 26, icons: [path]),
+        path: base64Decode(samplePng(96, 96)),
+      });
+      final row = await fixture.bind(Market.xiaomi, file)
+        ..first = file.hash
+        ..action = PublishAction.automatic
+        ..extras.remove('icon');
+      final draft = fixture.repo.read(1);
+      draft.rows
+        ..clear()
+        ..add(row);
+      fixture.repo.save(draft);
+    });
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => fixture.local)],
+    );
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    await t.binding.setSurfaceSize(const Size(720, 640));
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(String text) async {
+      final target = find.text(text).first;
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap('继续草稿');
+    await waitForVerification(t);
+    await tap('下一步：准备发布');
+    expect(find.text('隐私政策网址 · 必填'), findsOneWidget);
+    await tap('商店资料与修改');
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pumpAndSettle();
+    await tap('刷新商店资料');
+    final vm = container.read(publishProvider(1));
+    for (var i = 0; i < 100 && vm.busy; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await t.pump(const Duration(milliseconds: 10));
+    }
+    expect(vm.busy, isFalse);
+    expect(vm.draft.rows.single.extras, {'privacyUrl': art});
+    await t.runAsync(vm.check);
+    await t.pumpAndSettle();
+    expect(vm.report?.results.single.errors, isEmpty, reason: vm.error);
+    expect(vm.report?.usesApkIcon, isTrue);
+    expect(
+      find.byWidgetPredicate((w) => w is Image && w.semanticLabel == '小米图标预览'),
+      findsOneWidget,
+    );
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await t.binding.setSurfaceSize(const Size(320, 440));
+    await t.pumpAndSettle();
+    await tap('我已了解签名未验证的风险');
+    expect(vm.canConfirm, isFalse);
+    await tap('确认用预览中的 APK 图标替换小米商店图标');
+    expect(vm.canConfirm, isTrue);
+    expect(fixture.calls('push'), isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('真实发布需单独确认风险，深色窄窗显示目标与动作，返回后保留草稿', (tester) async {

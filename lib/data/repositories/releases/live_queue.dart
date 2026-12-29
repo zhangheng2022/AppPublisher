@@ -266,7 +266,7 @@ extension LiveQueue on ReleaseQueue {
       require(j.market.liveProblem(j.action, j.notes) == null, '上线方式或说明需要重新确认');
       final extra = j.extras;
       if (review) {
-        checkExtra(j.market, extra);
+        checkExtra(j.market, extra, store: info.defaults);
         if (j.market.fieldsForUpdate.containsKey(localizedNotes)) {
           info.notesByLocale(j.notes, extra, j.market.noteLimit);
         }
