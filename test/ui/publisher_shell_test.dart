@@ -4,9 +4,11 @@ import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/app/router.dart';
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/data/models/publishing.dart';
+import 'package:app_publisher/data/models/release_tasks.dart';
 import 'package:app_publisher/data/services/updates/update_service.dart';
 import 'package:app_publisher/ui/features/updates/update_controller.dart';
 import 'package:app_publisher/app/local_repositories.dart';
+import 'package:app_publisher/main.dart';
 import 'package:app_publisher/ui/publisher_shell.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
@@ -36,6 +38,35 @@ void main() {
     );
   });
   tearDown(() => f.dispose());
+
+  testWidgets('隐藏窗口时已确认的任务继续执行，恢复后不重复上传', (tester) async {
+    final queue = f.local.queue;
+    queue.pause(1, true);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [localRepositories.overrideWith((_) => f.local)],
+        child: const DesktopSession(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.runAsync(() async {
+      queue.pause(1, false);
+      final done = queue.updates.firstWhere(
+        (_) => queue.tasks.job(1).phase == TaskPhase.staged,
+      );
+      await queue.tick();
+      await done.timeout(const Duration(seconds: 5));
+    });
+    expect(f.calls('file'), hasLength(1));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    expect(f.calls('file'), hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+    queue.close();
+  });
 
   testWidgets('工作台优先展示待办，其次为草稿，队列刷新保留键盘焦点', (tester) async {
     final link = f.accounts.state.links.single;

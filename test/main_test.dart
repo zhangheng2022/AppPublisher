@@ -5,6 +5,7 @@ import 'package:app_publisher/app/router.dart';
 import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
 import 'package:app_publisher/app/local_repositories.dart';
 import 'package:app_publisher/ui/features/updates/update_controller.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,7 +61,23 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.path, '/guide');
     final two = c.read(publishProvider(2));
     two.edit(() => two.draft.notes = '同时编辑', typing: true);
+    final calls = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('app_publisher/window'),
+      (call) async {
+        calls.add(call.method);
+        return null;
+      },
+    );
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/guide');
+    expect(one.draft.notes, '待恢复');
+    expect(calls, isEmpty);
     expect(await t.binding.handleRequestAppExit(), AppExitResponse.cancel);
+    expect(calls, ['restore']);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     expect(f.repo.read(2).notes, '同时编辑');
     await t.pumpAndSettle();
     expect(router.routerDelegate.currentConfiguration.uri.path, '/publish/1');
@@ -68,6 +85,7 @@ void main() {
     expect(f.repo.read(1).notes, isEmpty);
     f.store.tasks.db.execute('DROP TRIGGER failure');
     expect(await t.binding.handleRequestAppExit(), AppExitResponse.exit);
+    expect(calls, ['restore']);
     await t.pumpWidget(const SizedBox());
     await f.local.close();
     f.open();

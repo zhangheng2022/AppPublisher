@@ -53,6 +53,13 @@ class _SessionState extends ConsumerState<DesktopSession> {
             router.go(path);
           }
         }
+        // An exit from the tray or menu bar can leave the editor hidden.
+        try {
+          await const OptionalMethodChannel('app_publisher/window')
+              .invokeMethod<void>('restore');
+        } on PlatformException {
+          // A window error must never allow an unsaved draft to be discarded.
+        }
         return AppExitResponse.cancel;
       },
     );

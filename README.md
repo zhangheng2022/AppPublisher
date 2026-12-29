@@ -4,6 +4,15 @@ AppPublisher 是面向 Windows 和 macOS 的 Flutter 桌面项目，帮助开发
 
 [下载 Windows x64 Beta](https://github.com/zhangheng2022/AppPublisher/releases) · [首版验收记录](docs/m9-results.md)
 
+## 收起和退出
+
+最小化后，从 Windows 任务栏或 macOS 程序坞恢复窗口。点击关闭按钮会隐藏窗口，当前页面和输入保留，已启动的发布任务继续运行。
+
+- **Windows** 按 Alt+F4 也会隐藏窗口。单击系统托盘图标恢复，右键选择「退出」可完全退出。安装版再次启动会唤回原窗口。
+- **macOS** 在菜单栏图标中选择「显示主窗口」或点击程序坞图标恢复。选择「退出」或按 ⌘Q 可完全退出。
+
+备份或手动升级前请完全退出。若草稿未能保存或仍在处理，应用会取消退出并显示窗口。
+
 ## Windows 安装与更新
 
 在发布页选择 **AppPublisher-Setup.exe**。若该版本只提供 ZIP，请完整解压后运行 `app_publisher.exe`。旧 ZIP 没有更新器，从 ZIP 转为安装版时请先退出并备份本地库，再手动运行一次安装包。请勿让两个版本交替打开已迁移的数据库。

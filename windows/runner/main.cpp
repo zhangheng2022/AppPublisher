@@ -1,6 +1,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <algorithm>
 #include <filesystem>
 
 #include "flutter_window.h"
@@ -14,6 +15,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  auto arguments = GetCommandLineArguments();
+  const bool probe = std::find(arguments.begin(), arguments.end(),
+                               "--verify-update") != arguments.end();
+
   // Only installed copies participate in Setup's current-session interlock.
   wchar_t path[MAX_PATH];
   auto length = GetModuleFileNameW(nullptr, path, MAX_PATH);
@@ -22,7 +27,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                           L"version.txt").c_str()) != INVALID_FILE_ATTRIBUTES) {
     // Keep this handle until process exit, including during Flutter teardown.
     HANDLE running = CreateMutexW(nullptr, FALSE, L"Local\\AppPublisher.Installed");
-    if (!running || GetLastError() == ERROR_ALREADY_EXISTS) return EXIT_FAILURE;
+    if (!running) return EXIT_FAILURE;
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+      return !probe && FlutterWindow::RestoreRunning(path) ? EXIT_SUCCESS
+                                                           : EXIT_FAILURE;
+    }
   }
 
   // Initialize COM, so that it is available for use in the library and/or
@@ -31,10 +40,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
-
-  project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
+  project.set_dart_entrypoint_arguments(std::move(arguments));
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
@@ -43,6 +49,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
+  if (!probe) window.EnableTray();
 
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {
