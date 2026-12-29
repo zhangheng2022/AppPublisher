@@ -44,6 +44,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
     final vm = ref.read(libraryProvider.notifier);
     final enabled = state != null && !state.busy;
     final theme = context.theme;
+    final compact = widget.preferred != null && widget.secondary;
     final quiet = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
     );
@@ -71,7 +72,9 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                 ? Duration.zero
                 : const Duration(milliseconds: 150),
             curve: Curves.easeOutCubic,
-            padding: EdgeInsets.all(widget.home && !widget.secondary ? 22 : 14),
+            padding: compact
+                ? const EdgeInsets.symmetric(vertical: 8, horizontal: 14)
+                : EdgeInsets.all(widget.home && !widget.secondary ? 22 : 14),
             decoration: BoxDecoration(
               border: Border.all(
                 color: hovering ? theme.colors.primary : theme.colors.border,
@@ -89,19 +92,22 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
               spacing: 12,
               runSpacing: 14,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 5,
-                  children: [
-                    Text(
-                      hovering ? '松开以导入' : '拖入已签名的 IPA 或 APK',
-                      style: theme.typography.display.lg.copyWith(
-                        fontWeight: FontWeight.w600,
+                if (compact)
+                  Text(hovering ? '松开以导入' : '拖入已签名的 IPA 或 APK', style: quiet)
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 5,
+                    children: [
+                      Text(
+                        hovering ? '松开以导入' : '拖入已签名的 IPA 或 APK',
+                        style: theme.typography.display.lg.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    Text('可多选，文件只复制到本机', style: quiet),
-                  ],
-                ),
+                      Text('可多选，文件只复制到本机', style: quiet),
+                    ],
+                  ),
                 if (async.hasError)
                   FButton(
                     mainAxisSize: .min,
@@ -117,6 +123,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                   )
                 else
                   FButton(
+                    size: compact ? .sm : .md,
                     variant: widget.secondary ? .outline : .primary,
                     mainAxisSize: .min,
                     onPress: enabled
@@ -263,19 +270,69 @@ class PackageRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final info = item.info;
-    return FItem(
-      onPress: () => _details(context, item),
-      title: Text(item.filename, maxLines: 8),
-      subtitle: Text(
-        [
-          if (item.appId == null) info.identity.identifier,
-          '${info.version} (${info.build})',
-          item.cached ? fileSize(item.size) : '副本已清理',
-          info.signature.status.label,
-        ].join(' · '),
-        maxLines: 6,
+    final signature = info.signature.status;
+    final theme = context.theme;
+    final assigned = item.appId != null;
+    final status = Text(
+      signature.label,
+      style: theme.typography.body.sm.copyWith(
+        color: signature.blocked
+            ? theme.colors.error
+            : theme.colors.mutedForeground,
       ),
-      suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            assigned &&
+            constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(540);
+        return FItem(
+          style: assigned
+              ? .delta(
+                  backgroundColor: FVariants(null, variants: const {}),
+                  contentDecoration: .delta([
+                    .base(.shapeDelta(color: theme.colors.card)),
+                  ]),
+                  padding: .value(
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                  ),
+                )
+              : const .context(),
+          prefix: assigned ? const Icon(FLucideIcons.package) : null,
+          onPress: () => _details(context, item),
+          title: Text(
+            item.filename,
+            maxLines: 8,
+            style: theme.typography.body.md.copyWith(fontWeight: .w600),
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text(
+                [
+                  if (!assigned) info.identity.identifier,
+                  '${info.version} (${info.build})',
+                  item.cached ? fileSize(item.size) : '副本已清理',
+                ].join(' · '),
+                maxLines: 6,
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
+                ),
+              ),
+              if (!wide) status,
+            ],
+          ),
+          suffix: Row(
+            mainAxisSize: .min,
+            spacing: 14,
+            children: [
+              if (wide) status,
+              const Icon(FLucideIcons.chevronRight, size: 16),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -189,6 +189,7 @@ class PublisherPage extends StatelessWidget {
     this.backLabel = '返回',
     this.onBack,
     this.maxWidth = 1056,
+    this.actions,
     this.footer,
     super.key,
   });
@@ -200,7 +201,7 @@ class PublisherPage extends StatelessWidget {
   final String backLabel;
   final VoidCallback? onBack;
   final double maxWidth;
-  final Widget? footer;
+  final Widget? actions, footer;
 
   @override
   Widget build(BuildContext context) {
@@ -261,6 +262,7 @@ class PublisherPage extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (!narrow) ?actions,
                       if (publishing)
                         FBadge(variant: .secondary, child: const Text('真实发布')),
                     ],
@@ -277,6 +279,10 @@ class PublisherPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (narrow && actions != null) ...[
+                          actions!,
+                          const SizedBox(height: 16),
+                        ],
                         ...children,
                         if (short && footer != null) footer!,
                       ],

@@ -58,6 +58,7 @@ void main() {
       isEmpty,
     );
     expect(q.historyPage(appId: 2).total, 0);
+    expect(q.historyPage(appId: 2).active, isNull);
   });
 
   test('首页待办优先，筛选后页码回退，只加载本页的版本', () async {
@@ -67,6 +68,7 @@ void main() {
     final page = q.historyPage(home: true);
     expect(page.visible.map((b) => b.id), [1, 21, 20, 19]);
     expect(page.pending, 1);
+    expect(q.historyPage(appId: 1).active?.id, 1);
     expect(page.versions, hasLength(4));
     final todo = q.historyPage(group: BatchGroup.attention);
     expect(todo.visible.single.id, 1);

@@ -28,7 +28,7 @@ class HomePage extends ConsumerWidget {
       title: '发布工作台',
       children: [
         QueueList(
-          homeHeader: (batch, version) {
+          headerBuilder: (batch, version) {
             final attention = batch?.attention == true;
             final primaryDraft = drafts.isNotEmpty && !attention;
             final task = batch == null

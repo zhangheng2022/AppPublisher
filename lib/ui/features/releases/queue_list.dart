@@ -11,8 +11,8 @@ import '../../shared/sections.dart';
 import 'release_date.dart';
 
 class QueueList extends ConsumerStatefulWidget {
-  const QueueList({this.homeHeader, this.appId, super.key});
-  final Widget Function(BatchSummary? first, String? version)? homeHeader;
+  const QueueList({this.headerBuilder, this.appId, super.key});
+  final Widget Function(BatchSummary? first, String? version)? headerBuilder;
   final int? appId;
   @override
   ConsumerState<QueueList> createState() => _QueueListState();
@@ -25,13 +25,13 @@ class _QueueListState extends ConsumerState<QueueList> {
   String? status;
   bool filters = false;
   int page = 0;
-  bool get home => widget.homeHeader != null;
+  bool get home => appId == null && widget.headerBuilder != null;
   int? get appId => widget.appId;
   @override
   Widget build(BuildContext context) {
     final q = ref.watch(queueProvider);
     if (q == null) {
-      return widget.homeHeader?.call(null, null) ?? const SizedBox.shrink();
+      return widget.headerBuilder?.call(null, null) ?? const SizedBox.shrink();
     }
     return StreamBuilder<void>(
       stream: q.updates,
@@ -39,6 +39,7 @@ class _QueueListState extends ConsumerState<QueueList> {
         final (
           :total,
           :pending,
+          :active,
           :matched,
           :pages,
           :current,
@@ -60,15 +61,15 @@ class _QueueListState extends ConsumerState<QueueList> {
         final compact = home && status == null;
         final first = compact ? visible.firstOrNull : null;
         final featured = first?.group != BatchGroup.finished ? first : null;
-        final header = widget.homeHeader?.call(
-          featured,
+        final header = widget.headerBuilder?.call(
+          active ?? featured,
           versions[featured?.id],
         );
         if ((home || appId != null) && total == 0 && q.error == null) {
           return header ?? const SizedBox.shrink();
         }
         return Padding(
-          padding: EdgeInsets.only(top: appId != null ? 20 : 0, bottom: 16),
+          padding: const EdgeInsets.only(bottom: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -97,11 +98,21 @@ class _QueueListState extends ConsumerState<QueueList> {
                           status = null;
                         }),
                       ),
-                    OptionButton(
-                      '队列设置',
-                      false,
-                      () => context.push('/releases/settings'),
-                    ),
+                    if (appId != null)
+                      FButton(
+                        size: .sm,
+                        mainAxisSize: .min,
+                        variant: .ghost,
+                        onPress: () => context.push('/releases/settings'),
+                        suffix: const Icon(FLucideIcons.chevronRight),
+                        child: const Text('队列设置'),
+                      )
+                    else
+                      OptionButton(
+                        '队列设置',
+                        false,
+                        () => context.push('/releases/settings'),
+                      ),
                   ],
                 ),
               ),
@@ -268,11 +279,20 @@ class _QueueListState extends ConsumerState<QueueList> {
                       BatchGroup.finished => FLucideIcons.history,
                     }, color: b.attention ? context.theme.colors.error : null),
                     title: Text(
-                      '${b.name} · ${versions[b.id]}  #${b.id}',
+                      appId == null
+                          ? '${b.name} · ${versions[b.id]}  #${b.id}'
+                          : '${b.group.label} · ${b.summary}',
+                      style: appId == null
+                          ? null
+                          : context.theme.typography.body.md.copyWith(
+                              fontWeight: .w600,
+                            ),
                       maxLines: 5,
                     ),
                     subtitle: Text(
-                      '${b.group.label} · ${b.summary}\n${releaseDate(b.created)} · ${b.jobs.length} 个目标',
+                      appId != null
+                          ? '${versions[b.id]}  #${b.id}  ·  ${releaseDate(b.created)}  ·  ${b.jobs.length} 个目标'
+                          : '${b.group.label} · ${b.summary}\n${releaseDate(b.created)} · ${b.jobs.length} 个目标',
                       maxLines: 10,
                     ),
                     suffix: const Icon(FLucideIcons.chevronRight),

@@ -99,6 +99,7 @@ class ReleaseQueue {
   ({
     int total,
     int pending,
+    BatchSummary? active,
     int matched,
     int pages,
     int current,
@@ -153,6 +154,14 @@ class ReleaseQueue {
     return (
       total: all.length,
       pending: pending,
+      active: appId == null
+          ? null
+          : all
+                .where(
+                  (b) =>
+                      pending > 0 ? b.attention : b.group == BatchGroup.running,
+                )
+                .firstOrNull,
       matched: filtered.length,
       pages: pages,
       current: current,

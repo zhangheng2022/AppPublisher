@@ -80,88 +80,157 @@ class AppPage extends ConsumerWidget {
     final size = items
         .where((item) => item.cached)
         .fold(0, (sum, item) => sum + item.size);
-    return PublisherPage(
-      title: library?.apps[id] ?? '应用详情',
-      backTo: '/apps',
+    final theme = context.theme;
+    final name = library?.apps[id];
+    final packages = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (library?.apps[id] == null)
-          const Text('未找到本地应用')
-        else ...[
-          Wrap(
-            spacing: 10,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                '${groups.length} 个包标识',
-                style: context.theme.typography.body.md,
-              ),
-              FButton(
-                size: .sm,
-                mainAxisSize: .min,
-                variant: items.isEmpty || picking ? .outline : .primary,
-                onPress: () =>
-                    picking ? context.pop() : context.push('/publish/$id'),
-                child: Text(
-                  picking
-                      ? '返回发布配置'
-                      : ref.read(libraryProvider.notifier).hasDraft(id)
-                      ? '继续草稿'
-                      : '准备发布',
-                ),
-              ),
-              FButton(
-                size: .sm,
-                mainAxisSize: .min,
-                variant: .outline,
-                prefix: const Icon(FLucideIcons.link),
-                onPress: () => context.push('/apps/$id/channels'),
-                child: const Text('渠道绑定'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ImportPanel(preferred: id, secondary: items.isNotEmpty && !picking),
-          const SizedBox(height: 20),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            runSpacing: 8,
-            children: [
-              SectionHeading('安装包 · ${items.length} 份，缓存 ${fileSize(size)}'),
-              FButton(
-                mainAxisSize: .min,
-                variant: .outline,
-                onPress: () => context.push('/apps/$id/cache'),
-                child: const Text('管理缓存'),
-              ),
-            ],
+        if (items.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          SectionHeading(
+            picking ? '选择已有安装包' : '安装包 · ${items.length} 份',
+            action: picking
+                ? null
+                : FButton(
+                    mainAxisSize: .min,
+                    variant: .ghost,
+                    size: .sm,
+                    prefix: items.length < 2
+                        ? null
+                        : Text(
+                            '缓存 ${fileSize(size)}  ',
+                            style: theme.typography.body.sm.copyWith(
+                              color: theme.colors.mutedForeground,
+                            ),
+                          ),
+                    onPress: () => context.push('/apps/$id/cache'),
+                    suffix: const Icon(FLucideIcons.chevronRight),
+                    child: const Text('管理缓存'),
+                  ),
           ),
           for (final entry in groups.entries) ...[
-            const SizedBox(height: 20),
-            Text(
-              '${entry.key.platform}  ·  ${entry.key.identifier}',
-              style: context.theme.typography.body.md.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (accounts != null)
-              for (final link in accounts.links.where(
-                (e) => e.target.appId == id && e.target.identity == entry.key,
-              ))
-                if (accounts.find(link.accountId) case final a?)
+            const SizedBox(height: 12),
+            FCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Text(
-                      '${a.market.label} · ${a.display} · ${link.statusFor(a)}',
-                      style: context.theme.typography.body.sm,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 14,
+                    ),
+                    child: Wrap(
+                      spacing: 16,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${entry.key.platform}  ·  ${entry.key.identifier}',
+                          style: theme.typography.body.md.copyWith(
+                            fontWeight: .w600,
+                          ),
+                        ),
+                        if (!picking && accounts != null)
+                          for (final link in accounts.links.where(
+                            (e) =>
+                                e.target.appId == id &&
+                                e.target.identity == entry.key,
+                          ))
+                            if (accounts.find(link.accountId) case final a?)
+                              DefaultTextStyle(
+                                style: theme.typography.body.sm.copyWith(
+                                  color: theme.colors.mutedForeground,
+                                ),
+                                child: Wrap(
+                                  spacing: 12,
+                                  runSpacing: 4,
+                                  children: [
+                                    Text('${a.market.label} · ${a.display}'),
+                                    Text(link.statusFor(a)),
+                                  ],
+                                ),
+                              ),
+                      ],
                     ),
                   ),
-            for (final item in entry.value) PackageRow(item),
+                  for (final item in entry.value) ...[
+                    FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
+                    PackageRow(item),
+                  ],
+                ],
+              ),
+            ),
           ],
-          if (items.isEmpty) const Text('先导入已签名的安装包，再选择要发布的版本。'),
-          QueueList(appId: id),
+          const SizedBox(height: 10),
         ],
+        ImportPanel(preferred: id, secondary: items.isNotEmpty && !picking),
+      ],
+    );
+    return PublisherPage(
+      title: name ?? '应用详情',
+      backTo: '/apps',
+      maxWidth: 960,
+      backLabel: picking ? '返回发布配置' : '返回',
+      actions: name == null || picking
+          ? null
+          : Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                FButton(
+                  mainAxisSize: .min,
+                  variant: .outline,
+                  prefix: const Icon(FLucideIcons.link),
+                  onPress: () => context.push('/apps/$id/channels'),
+                  child: const Text('渠道绑定'),
+                ),
+                if (items.isNotEmpty)
+                  FButton(
+                    mainAxisSize: .min,
+                    suffix: const Icon(FLucideIcons.arrowRight),
+                    onPress: () => context.push('/publish/$id'),
+                    child: Text(
+                      ref.read(libraryProvider.notifier).hasDraft(id)
+                          ? '继续草稿'
+                          : '准备发布',
+                    ),
+                  ),
+              ],
+            ),
+      children: [
+        if (name == null)
+          const Text('未找到本地应用')
+        else if (picking)
+          packages
+        else
+          QueueList(
+            appId: id,
+            headerBuilder: (active, _) => LayoutBuilder(
+              builder: (context, size) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (size.maxWidth < 540 && active != null)
+                    FItem(
+                      prefix: Icon(
+                        active.attention
+                            ? FLucideIcons.circleAlert
+                            : FLucideIcons.clock,
+                        color: active.attention ? theme.colors.error : null,
+                      ),
+                      title: Text(
+                        '#${active.id}  ${active.group.label} · ${active.summary}',
+                        maxLines: 6,
+                      ),
+                      suffix: const Icon(FLucideIcons.chevronRight),
+                      onPress: () =>
+                          context.push('/releases/batch/${active.id}'),
+                    ),
+                  packages,
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }

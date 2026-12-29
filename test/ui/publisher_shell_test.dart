@@ -173,6 +173,39 @@ void main() {
         if (narrow) {
           expect(nav.map((p) => p.dy).toSet(), hasLength(1), reason: path);
         }
+        if (path == '/apps/1') {
+          final file = find.text('pine.apk');
+          final signature = find.text('检测到签名，尚未验证');
+          final queue = find.text('发布队列 · 1 批');
+          expect(find.text('准备发布').hitTestable(), findsOneWidget);
+          expect(
+            tester.getTopLeft(file).dy,
+            lessThan(tester.getTopLeft(queue).dy),
+          );
+          if (narrow) {
+            expect(
+              find.textContaining('#1  执行中').hitTestable(),
+              findsOneWidget,
+            );
+            expect(
+              tester.getTopLeft(signature).dy,
+              greaterThan(tester.getBottomLeft(file).dy),
+            );
+          } else {
+            expect(
+              tester.getTopLeft(signature).dx,
+              greaterThan(tester.getTopRight(file).dx),
+            );
+            Focus.of(tester.element(find.text('渠道绑定'))).requestFocus();
+            await tester.pumpAndSettle();
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pumpAndSettle();
+            expect(
+              Focus.of(tester.element(find.text('准备发布'))).hasFocus,
+              isTrue,
+            );
+          }
+        }
         if (path == '/apps/package/$hash') {
           expect(find.text('所属应用'), findsOneWidget);
         }

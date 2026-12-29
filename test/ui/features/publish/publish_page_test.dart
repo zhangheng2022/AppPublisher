@@ -272,6 +272,10 @@ void draftTests() {
     await tap('应用到所选渠道');
     expect(f.repo.read(1).rows.any((r) => r.actionOverride), isFalse);
     await tap('添加安装包');
+    expect(find.text('返回发布配置'), findsOneWidget);
+    expect(find.text('选择已有安装包'), findsOneWidget);
+    expect(find.text('管理缓存'), findsNothing);
+    expect(find.text('渠道绑定'), findsNothing);
     await tap('pine-universal.apk');
     await tap('用此包准备发布');
     expect(find.textContaining('已选 · pine-universal.apk'), findsOneWidget);
