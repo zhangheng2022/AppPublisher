@@ -8,6 +8,7 @@ import '../../../data/repositories/releases/release_queue.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
 import '../../shared/option_button.dart';
+import '../../shared/sections.dart';
 import 'job_panel.dart';
 import 'release_date.dart';
 
@@ -53,17 +54,25 @@ class BatchPage extends ConsumerWidget {
           title: '任务详情 · #$id',
           backTo: '/releases',
           children: [
-            Text(
+            SectionHeading(
               '${b.name} · ${_builds(b)}',
-              style: context.theme.typography.display.xl,
+              action: FBadge(
+                variant: .secondary,
+                child: Text('${b.jobs.length} 个目标'),
+              ),
             ),
             const SizedBox(height: 6),
-            Text('${releaseDate(b.created)} · ${b.jobs.length} 个目标'),
-            const SizedBox(height: 8),
+            Text(
+              releaseDate(b.created),
+              style: context.theme.typography.body.sm.copyWith(
+                color: context.theme.colors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 16),
             Text(
               b.summary,
               style: context.theme.typography.body.md.copyWith(
-                fontWeight: FontWeight.w600,
+                fontWeight: .w600,
               ),
             ),
             if (queue.error case final String error)
@@ -78,7 +87,9 @@ class BatchPage extends ConsumerWidget {
             const SizedBox(height: 12),
             Text(
               '同时执行最多 ${settings.parallel} 个任务 · 最多自动重试 ${settings.retries} 次',
-              style: context.theme.typography.body.sm,
+              style: context.theme.typography.body.sm.copyWith(
+                color: context.theme.colors.mutedForeground,
+              ),
             ),
             for (final j in b.jobs) JobPanel(queue, j, key: ValueKey(j.id)),
           ],
@@ -135,7 +146,12 @@ class _BatchControlState extends State<_BatchControls> {
             spacing: 8,
             runSpacing: 6,
             children: [
-              OptionButton('确认取消批次', true, () => run(() => q.cancel(b.id))),
+              FButton(
+                variant: .destructive,
+                mainAxisSize: .min,
+                onPress: () => run(() => q.cancel(b.id)),
+                child: const Text('确认取消批次'),
+              ),
               OptionButton(
                 '返回修改',
                 false,

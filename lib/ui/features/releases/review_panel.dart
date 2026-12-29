@@ -114,8 +114,11 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        const SizedBox(height: 4),
-        Text('审核与上架 · ${r.stage.label}', style: theme.typography.display.lg),
+        const FDivider(),
+        Text(
+          '审核与上架 · ${r.stage.label}',
+          style: theme.typography.display.lg.copyWith(fontWeight: .w600),
+        ),
         Text('${r.source.label} · ${j.version} (${j.builds})', style: quiet),
         if (r.detail.isNotEmpty) Text(r.detail),
         if (r.intent case final at?)
@@ -145,7 +148,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
                 ),
               OptionButton('打开商店后台', false, () => run(openStore)),
               for (final entry in controls.entries)
-                OptionButton(
+                OptionButton.action(
                   entry.value,
                   entry.key == _ReviewAction.release,
                   waiting || (limited && entry.key == _ReviewAction.release)
@@ -184,7 +187,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
             const Text('请核对账号和构建号。确认后将向商店申请上架此版本。'),
             Align(
               alignment: Alignment.centerLeft,
-              child: OptionButton(
+              child: OptionButton.action(
                 '确认真实上架',
                 true,
                 waiting || limited
@@ -232,7 +235,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
             ),
             Align(
               alignment: Alignment.centerLeft,
-              child: OptionButton(
+              child: OptionButton.action(
                 '保存核实结果',
                 true,
                 decision == null || waiting

@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import '../../../data/models/accounts.dart';
 import '../../../data/repositories/accounts/account_repository.dart';
 import '../../shared/option_button.dart';
+import '../../shared/sections.dart';
 import 'accounts_page.dart';
 import 'accounts_view_model.dart';
 
@@ -103,53 +104,72 @@ class _BackupState extends State<BackupPage> {
     );
     if (result != null) {
       return [
-        Text(
-          widget.exporting ? '导出完成' : '导入完成',
-          style: theme.typography.display.lg,
+        TaskPanel(
+          children: [
+            DetailRow(
+              icon: const Icon(FLucideIcons.circleCheck),
+              title: widget.exporting ? '导出完成' : '导入完成',
+              description: result!,
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-        Text(result!),
       ];
     }
     return [
-      if (plan == null) ...[
-        if (widget.exporting) ...[
-          Text(
-            '${data.accounts.where((a) => !a.deleting).length} 个账号 · ${data.links.length} 条绑定 · ${data.waiting.length} 条待恢复',
-            style: theme.typography.display.lg,
-          ),
-          const SizedBox(height: 8),
-          const Text('备份包含完整凭证和私钥。请设置独立的长密码并单独保管，密码遗失后无法恢复备份。'),
-        ] else ...[
-          const Text('选择 .apbackup 文件。解密后可预览账号和绑定，确认前不会写入。'),
-          const SizedBox(height: 12),
-          button(
-            file == null ? '选择备份文件' : '重新选择文件',
-            () => run(() async {
-              final selected = await vm.selectBackup();
-              if (mounted && selected != null) {
-                file = selected;
-                password.clear();
-              }
-            }),
-          ),
-          if (file != null) Text(file!.name),
-        ],
-        if (widget.exporting || file != null) ...[
-          const SizedBox(height: 18),
-          field('备份密码', password),
-          if (widget.exporting) ...[
-            const SizedBox(height: 12),
-            field('再次输入密码', repeat),
+      if (plan == null)
+        TaskPanel(
+          spacing: 0,
+          children: [
+            if (widget.exporting) ...[
+              DetailRow(
+                icon: const Icon(FLucideIcons.download),
+                title: '加密导出账号',
+                description:
+                    '${data.accounts.where((a) => !a.deleting).length} 个账号 · ${data.links.length} 条绑定 · ${data.waiting.length} 条待恢复',
+              ),
+              const SizedBox(height: 8),
+              const Text('备份包含完整凭证和私钥。请设置独立的长密码并单独保管，密码遗失后无法恢复备份。'),
+            ] else ...[
+              const DetailRow(
+                icon: Icon(FLucideIcons.folderOpen),
+                title: '从本机备份恢复',
+                description: '选择 .apbackup 文件。解密后可预览账号和绑定，确认前不会写入。',
+              ),
+              const SizedBox(height: 12),
+              button(
+                file == null ? '选择备份文件' : '重新选择文件',
+                () => run(() async {
+                  final selected = await vm.selectBackup();
+                  if (mounted && selected != null) {
+                    file = selected;
+                    password.clear();
+                  }
+                }),
+                primary: file == null,
+              ),
+              if (file != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(file!.name),
+                ),
+            ],
+            if (widget.exporting || file != null) ...[
+              const SizedBox(height: 18),
+              field('备份密码', password),
+              if (widget.exporting) ...[
+                const SizedBox(height: 12),
+                field('再次输入密码', repeat),
+              ],
+              const SizedBox(height: 18),
+              button(
+                widget.exporting ? '选择保存位置' : '解密并预览',
+                () => unlock(vm),
+                primary: true,
+              ),
+            ],
           ],
-          const SizedBox(height: 18),
-          button(
-            widget.exporting ? '选择保存位置' : '解密并预览',
-            () => unlock(vm),
-            primary: true,
-          ),
-        ],
-      ] else ...[
+        )
+      else ...[
         Text('导入预览', style: theme.typography.display.lg),
         const Text('新账号默认不联网。已有绑定不会被覆盖，恢复后需重新核验。'),
         ...review(plan, busy, vm),

@@ -187,11 +187,25 @@ String batchStatus(Iterable<String> labels) {
   return counts.entries.map((e) => '${e.key} ${e.value}').join(' · ');
 }
 
+enum BatchGroup {
+  attention('待办'),
+  running('执行中'),
+  finished('已结束');
+
+  const BatchGroup(this.label);
+  final String label;
+}
+
 class BatchSummary {
   BatchSummary(this.id, this.app, this.name, this.created);
   final int id, app, created;
   final String name;
   final jobs = <TaskSummary>[];
   bool get attention => jobs.any((j) => j.attention);
+  BatchGroup get group => attention
+      ? BatchGroup.attention
+      : jobs.any((j) => !j.phase.terminal)
+      ? BatchGroup.running
+      : BatchGroup.finished;
   String get summary => batchStatus(jobs.map((j) => j.status));
 }

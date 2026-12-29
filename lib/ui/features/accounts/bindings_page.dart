@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/models/accounts.dart';
 import '../../../data/models/packages.dart';
+import '../../shared/sections.dart';
 import '../packages/library_view_model.dart';
 import 'accounts_page.dart';
 import 'accounts_view_model.dart';
@@ -157,7 +158,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
         ],
         if (links.isNotEmpty) ...[
           const SizedBox(height: 24),
-          Text('当前绑定', style: heading),
+          SectionHeading('当前绑定 · ${links.length}'),
           const SizedBox(height: 8),
         ],
         for (final link in links)
@@ -168,6 +169,11 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   FItem(
+                    prefix: Icon(
+                      link.matched
+                          ? FLucideIcons.circleCheck
+                          : FLucideIcons.circleAlert,
+                    ),
                     title: Text(
                       '${a.market.label} · ${a.display}',
                       maxLines: 4,
@@ -252,14 +258,18 @@ class _BindingsState extends ConsumerState<BindingsPage> {
             ),
         ],
         if (active != null)
-          _MatchForm(
-            key: ValueKey((target, active.id, active.revision)),
-            target: target,
-            account: active,
-            current: data.current(target, active.market),
-            vm: vm,
-            busy: state.busy,
-            done: () => setState(() => account = null),
+          TaskPanel(
+            children: [
+              _MatchForm(
+                key: ValueKey((target, active.id, active.revision)),
+                target: target,
+                account: active,
+                current: data.current(target, active.market),
+                vm: vm,
+                busy: state.busy,
+                done: () => setState(() => account = null),
+              ),
+            ],
           ),
       ];
     });
@@ -339,101 +349,99 @@ class _MatchState extends State<_MatchForm> {
     final a = widget.account;
     final manual = !a.online;
     final selected = candidate;
-    return Padding(
-      padding: const EdgeInsets.only(top: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
-        children: [
-          if (a.online) ...[
-            Text('将用 ${a.display} 查询商店应用和当前版本。请核对后再绑定。'),
-            FTextField(
-              control: .managed(
-                controller: remoteId,
-                onChange: (_) => setState(() {
-                  candidate = null;
-                  result = null;
-                  error = null;
-                }),
-              ),
-              label: Text(
-                a.market == Market.apple
-                    ? '数字 Apple ID（选填，留空按 Bundle ID 查询）'
-                    : '商店应用 ID（选填）',
-              ),
-              enabled: !looking,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        SectionHeading(manual ? '填写商店资料' : '核验商店应用'),
+        if (a.online) ...[
+          Text('将用 ${a.display} 查询商店应用和当前版本。请核对后再绑定。'),
+          FTextField(
+            control: .managed(
+              controller: remoteId,
+              onChange: (_) => setState(() {
+                candidate = null;
+                result = null;
+                error = null;
+              }),
             ),
-            FButton(
-              mainAxisSize: .min,
-              variant: result == null ? .primary : .outline,
-              onPress: looking ? null : query,
-              child: Text(
-                looking
-                    ? '查询中'
-                    : result == null
-                    ? '查询真实商店'
-                    : '重新查询',
-              ),
+            label: Text(
+              a.market == Market.apple
+                  ? '数字 Apple ID（选填，留空按 Bundle ID 查询）'
+                  : '商店应用 ID（选填）',
             ),
-            if (error != null)
-              Text(error!, style: TextStyle(color: context.theme.colors.error)),
-          ],
-          if (manual) ...[
-            const Text('手动填写后仍需验证。要查询商店，请先开启真实连接。'),
-            FTextField(
-              control: .managed(controller: name),
-              label: const Text('商店应用名称'),
+            enabled: !looking,
+          ),
+          FButton(
+            mainAxisSize: .min,
+            variant: result == null ? .primary : .outline,
+            prefix: const Icon(FLucideIcons.search),
+            onPress: looking ? null : query,
+            child: Text(
+              looking
+                  ? '查询中'
+                  : result == null
+                  ? '查询真实商店'
+                  : '重新查询',
             ),
-            FTextField(
-              control: .managed(controller: remoteId),
-              readOnly: a.scope != null,
-              label: Text(a.market.needsId ? '商店应用 ID' : '商店应用 ID（选填）'),
-            ),
-          ],
-          if (manual || selected != null) ...[
-            if (widget.current case final AppLink previous)
-              Text(
-                '将替换账号 #${previous.accountId} 的绑定 · ${previous.remote.name} · ${previous.remote.remoteId}',
-              ),
-            Text(
-              '${a.market.label} · ${a.display}（${a.environment}）\n${widget.target.identity.identifier}',
-            ),
-            if (selected != null)
-              Text('${selected.name} · ${selected.remoteId}'),
-            FButton(
-              mainAxisSize: .min,
-              onPress: widget.busy
-                  ? null
-                  : () async {
-                      final remote =
-                          selected ??
-                          (
-                            identifier: widget.target.identity.identifier,
-                            remoteId: remoteId.text.trim(),
-                            name: name.text.trim(),
-                          );
-                      if (await widget.vm.confirm(
-                            a,
-                            widget.target,
-                            remote,
-                            result: result,
-                            replace: widget.current?.id,
-                          ) &&
-                          mounted) {
-                        widget.done();
-                      }
-                    },
-              child: Text(
-                manual
-                    ? (widget.current == null ? '保存待验证的绑定' : '替换并等待验证')
-                    : widget.current == null
-                    ? '确认绑定'
-                    : '确认替换绑定',
-              ),
-            ),
-          ],
+          ),
+          if (error != null)
+            Text(error!, style: TextStyle(color: context.theme.colors.error)),
         ],
-      ),
+        if (manual) ...[
+          const Text('手动填写后仍需验证。要查询商店，请先开启真实连接。'),
+          FTextField(
+            control: .managed(controller: name),
+            label: const Text('商店应用名称'),
+          ),
+          FTextField(
+            control: .managed(controller: remoteId),
+            readOnly: a.scope != null,
+            label: Text(a.market.needsId ? '商店应用 ID' : '商店应用 ID（选填）'),
+          ),
+        ],
+        if (manual || selected != null) ...[
+          if (widget.current case final AppLink previous)
+            Text(
+              '将替换账号 #${previous.accountId} 的绑定 · ${previous.remote.name} · ${previous.remote.remoteId}',
+            ),
+          Text(
+            '${a.market.label} · ${a.display}（${a.environment}）\n${widget.target.identity.identifier}',
+          ),
+          if (selected != null) Text('${selected.name} · ${selected.remoteId}'),
+          FButton(
+            mainAxisSize: .min,
+            onPress: widget.busy
+                ? null
+                : () async {
+                    final remote =
+                        selected ??
+                        (
+                          identifier: widget.target.identity.identifier,
+                          remoteId: remoteId.text.trim(),
+                          name: name.text.trim(),
+                        );
+                    if (await widget.vm.confirm(
+                          a,
+                          widget.target,
+                          remote,
+                          result: result,
+                          replace: widget.current?.id,
+                        ) &&
+                        mounted) {
+                      widget.done();
+                    }
+                  },
+            child: Text(
+              manual
+                  ? (widget.current == null ? '保存待验证的绑定' : '替换并等待验证')
+                  : widget.current == null
+                  ? '确认绑定'
+                  : '确认替换绑定',
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' show LinearProgressIndicator;
 
 import '../../publisher_shell.dart';
 import '../../shared/file_size.dart';
+import '../../shared/sections.dart';
 import 'update_controller.dart';
 
 class UpdatePage extends ConsumerWidget {
@@ -25,91 +26,94 @@ class UpdatePage extends ConsumerWidget {
         final date = api?.checked?.toString().substring(0, 16);
         return PublisherPage(
           title: '应用更新',
-          maxWidth: 720,
+          maxWidth: 784,
           children: [
-            Text('AppPublisher', style: heading),
-            const SizedBox(height: 6),
-            if (api != null) ...[
-              Text(
-                '${api.current}  ·  ${api.current.contains('-beta.') ? 'Beta' : '正式版'}  ·  Windows x64',
-              ),
-              const SizedBox(height: 20),
-              Wrap(
-                spacing: 14,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FButton(
-                    mainAxisSize: .min,
-                    onPress: updates.busy ? null : updates.check,
-                    child: Text(
-                      updates.phase == UpdatePhase.checking
-                          ? '正在检查…'
-                          : updates.phase == UpdatePhase.failed
-                          ? '重新检查'
-                          : '检查更新',
-                    ),
-                  ),
+            TaskPanel(
+              spacing: 0,
+              children: [
+                DetailRow(
+                  icon: Image.asset('assets/logo.png', width: 30, height: 30),
+                  title: 'AppPublisher',
+                  description: api == null
+                      ? '正在读取版本…'
+                      : '${api.current}  ·  ${api.current.contains('-beta.') ? 'Beta' : '正式版'}  ·  Windows x64',
+                  action: api == null
+                      ? null
+                      : FButton(
+                          mainAxisSize: .min,
+                          variant: updates.canDownload ? .outline : .primary,
+                          prefix: const Icon(FLucideIcons.refreshCw),
+                          onPress: updates.busy ? null : updates.check,
+                          child: Text(
+                            updates.phase == UpdatePhase.checking
+                                ? '正在检查…'
+                                : updates.phase == UpdatePhase.failed
+                                ? '重新检查'
+                                : '检查更新',
+                          ),
+                        ),
+                ),
+                const FDivider(),
+                if (api != null)
                   Text(
                     date == null ? '尚未检查' : '上次检查  $date',
-                    style: TextStyle(color: theme.colors.mutedForeground),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 20),
-            if (offer != null) ...[
-              Text('新版本 ${offer.version}', style: heading),
-              const SizedBox(height: 8),
-              Text(offer.notes),
-              const SizedBox(height: 12),
-            ],
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                updates.message,
-                style: updates.phase == UpdatePhase.failed
-                    ? TextStyle(color: theme.colors.error)
-                    : null,
-              ),
-            ),
-            if (offer != null && updates.canDownload)
-              Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FButton(
-                    mainAxisSize: .min,
-                    onPress: updates.download,
-                    child: Text(
-                      '${updates.networkFailure ? "重新下载" : "确认下载"} · ${fileSize(offer.size)}',
+                    style: theme.typography.body.sm.copyWith(
+                      color: theme.colors.mutedForeground,
                     ),
                   ),
-                ),
-              ),
-            if (updates.networkFailure)
-              Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FButton(
-                    variant: .outline,
-                    mainAxisSize: .min,
-                    onPress: updates.openReleases,
-                    prefix: const Icon(FLucideIcons.externalLink),
-                    child: const Text('打开 GitHub 发布页'),
+                const SizedBox(height: 8),
+                if (offer != null) ...[
+                  Text('新版本 ${offer.version}', style: heading),
+                  const SizedBox(height: 8),
+                  Text(offer.notes),
+                  const SizedBox(height: 12),
+                ],
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    updates.message,
+                    style: updates.phase == UpdatePhase.failed
+                        ? TextStyle(color: theme.colors.error)
+                        : null,
                   ),
                 ),
-              ),
-            if (updates.phase == UpdatePhase.downloading) ...[
-              const SizedBox(height: 12),
-              LinearProgressIndicator(value: updates.progress),
-              Text('${(updates.progress * 100).floor()}%'),
-            ],
+                if (offer != null && updates.canDownload)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FButton(
+                        mainAxisSize: .min,
+                        onPress: updates.download,
+                        child: Text(
+                          '${updates.networkFailure ? "重新下载" : "确认下载"} · ${fileSize(offer.size)}',
+                        ),
+                      ),
+                    ),
+                  ),
+                if (updates.networkFailure)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FButton(
+                        variant: .outline,
+                        mainAxisSize: .min,
+                        onPress: updates.openReleases,
+                        prefix: const Icon(FLucideIcons.externalLink),
+                        child: const Text('打开 GitHub 发布页'),
+                      ),
+                    ),
+                  ),
+                if (updates.phase == UpdatePhase.downloading) ...[
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(value: updates.progress),
+                  Text('${(updates.progress * 100).floor()}%'),
+                ],
+              ],
+            ),
             if (api != null) ...[
-              const SizedBox(height: 26),
-              const FDivider(),
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
               FSwitch(
                 leadingLabel: true,
                 label: Text('自动检查更新', style: heading),
@@ -117,7 +121,12 @@ class UpdatePage extends ConsumerWidget {
                 onChange: (_) => updates.toggle(),
               ),
               const SizedBox(height: 4),
-              const Text('启动时每天最多向 GitHub 检查一次。只检查本软件的版本，不连接商店账号。关闭后仍可手动检查。'),
+              Text(
+                '启动时每天最多向 GitHub 检查一次。只检查本软件的版本，不连接商店账号。关闭后仍可手动检查。',
+                style: theme.typography.body.sm.copyWith(
+                  color: theme.colors.mutedForeground,
+                ),
+              ),
               const SizedBox(height: 10),
               Text(
                 api.current.contains('-beta.')

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/models/accounts.dart';
 import '../../shared/option_button.dart';
+import '../../shared/sections.dart';
 import '../packages/library_view_model.dart';
 import 'accounts_page.dart';
 import 'accounts_view_model.dart';
@@ -85,14 +86,19 @@ class _RemoveState extends ConsumerState<RemoveAccountPage> {
       String label(AppLink link) =>
           '${apps?[link.target.appId] ?? link.remote.name} · ${link.target.identity.identifier}';
       return [
-        const SizedBox(height: 12),
-        Text(
-          '${a.market.label} · ${a.display} · ${a.environment}',
-          style: context.theme.typography.display.lg,
+        TaskPanel(
+          children: [
+            DetailRow(
+              icon: Icon(
+                FLucideIcons.triangleAlert,
+                color: context.theme.colors.error,
+              ),
+              title: '${a.market.label} · ${a.display} · ${a.environment}',
+              description: '仅删除本机账号和凭证。安装包和历史记录会保留，商店应用归属不变。',
+            ),
+            if (waiting > 0) Text('同时删除 $waiting 条待恢复绑定，这些记录不会迁移。'),
+          ],
         ),
-        const SizedBox(height: 8),
-        const Text('仅删除本机账号和凭证。安装包和历史记录会保留，商店应用归属不变。'),
-        if (waiting > 0) Text('同时删除 $waiting 条待恢复绑定，这些记录不会迁移。'),
         const SizedBox(height: 20),
         if (review case final List<Migration> plans) ...[
           Text(
@@ -137,6 +143,8 @@ class _RemoveState extends ConsumerState<RemoveAccountPage> {
             ],
           ),
         ] else ...[
+          SectionHeading('处理关联应用 · ${links.length} 个绑定'),
+          const SizedBox(height: 8),
           if (links.isNotEmpty) const Text('请先将绑定转给其他账号，或解除绑定。'),
           if (links.length > 1) ...[
             const SizedBox(height: 8),

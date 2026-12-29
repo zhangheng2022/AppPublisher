@@ -3,7 +3,9 @@ import 'package:forui/forui.dart';
 
 FThemeData desktopTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final colors = dark ? FColors.neutralDark : FColors.neutralLight;
+  final colors = dark
+      ? FColors.neutralDark
+      : FColors.neutralLight.copyWith(mutedForeground: const Color(0xFF696969));
   final typeface = FTypeface.inherit(
     colors: colors,
     touch: false,

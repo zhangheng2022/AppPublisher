@@ -4,13 +4,15 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../data/models/accounts.dart';
+import '../../../data/models/release_tasks.dart';
 import '../../../app/local_repositories.dart';
 import '../../shared/option_button.dart';
+import '../../shared/sections.dart';
 import 'release_date.dart';
 
 class QueueList extends ConsumerStatefulWidget {
-  const QueueList({this.home = false, this.appId, super.key});
-  final bool home;
+  const QueueList({this.homeHeader, this.appId, super.key});
+  final Widget Function(BatchSummary? first, String? version)? homeHeader;
   final int? appId;
   @override
   ConsumerState<QueueList> createState() => _QueueListState();
@@ -18,16 +20,19 @@ class QueueList extends ConsumerStatefulWidget {
 
 class _QueueListState extends ConsumerState<QueueList> {
   int? app;
+  BatchGroup? group;
   Market? market;
   String? status;
   bool filters = false;
   int page = 0;
-  bool get home => widget.home;
+  bool get home => widget.homeHeader != null;
   int? get appId => widget.appId;
   @override
   Widget build(BuildContext context) {
     final q = ref.watch(queueProvider);
-    if (q == null) return const SizedBox.shrink();
+    if (q == null) {
+      return widget.homeHeader?.call(null, null) ?? const SizedBox.shrink();
+    }
     return StreamBuilder<void>(
       stream: q.updates,
       builder: (context, _) {
@@ -47,49 +52,39 @@ class _QueueListState extends ConsumerState<QueueList> {
           app: app,
           market: market,
           status: status,
+          group: group,
           filters: filters,
           home: home,
           page: page,
         );
-        if ((home || appId != null) && total == 0) {
-          return const SizedBox.shrink();
-        }
         final compact = home && status == null;
+        final first = compact ? visible.firstOrNull : null;
+        final featured = first?.group != BatchGroup.finished ? first : null;
+        final header = widget.homeHeader?.call(
+          featured,
+          versions[featured?.id],
+        );
+        if ((home || appId != null) && total == 0 && q.error == null) {
+          return header ?? const SizedBox.shrink();
+        }
         return Padding(
-          padding: EdgeInsets.only(
-            top: home || appId != null ? 20 : 0,
-            bottom: 16,
-          ),
+          padding: EdgeInsets.only(top: appId != null ? 20 : 0, bottom: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    '发布队列 · $total 批',
-                    style: context.theme.typography.display.lg,
-                  ),
-                  OptionButton(
-                    '队列设置',
-                    false,
-                    () => context.push('/releases/settings'),
-                  ),
-                ],
-              ),
-              if (total > 0) ...[
-                if (pending > 0)
-                  Text(
-                    '待办 $pending 批',
-                    style: context.theme.typography.body.sm,
-                  ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
+              if (header != null) ...[header, const SizedBox(height: 22)],
+              SectionHeading(
+                '发布队列 · $total 批',
+                action: Wrap(
+                  spacing: 8,
                   runSpacing: 6,
                   children: [
+                    if (home)
+                      OptionButton(
+                        '全部批次',
+                        false,
+                        () => context.go('/releases'),
+                      ),
                     if (!home && appId == null)
                       OptionButton(
                         filters ? '收起筛选' : '筛选批次',
@@ -102,26 +97,91 @@ class _QueueListState extends ConsumerState<QueueList> {
                           status = null;
                         }),
                       ),
-                    for (final e in states.entries)
-                      OptionButton(
-                        '${e.key} · ${e.value}',
-                        status == e.key,
-                        () => setState(() {
-                          page = 0;
-                          status = status == e.key ? null : e.key;
-                        }),
-                      ),
-                    if (status != null)
-                      OptionButton(
-                        '清除状态筛选',
-                        false,
-                        () => setState(() {
-                          page = 0;
-                          status = null;
-                        }),
-                      ),
+                    OptionButton(
+                      '队列设置',
+                      false,
+                      () => context.push('/releases/settings'),
+                    ),
                   ],
                 ),
+              ),
+              if (total > 0) ...[
+                if (!home && appId == null) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final item in <BatchGroup?>[
+                        null,
+                        ...BatchGroup.values,
+                      ])
+                        OptionButton(
+                          item?.label ?? '全部',
+                          group == item,
+                          () => setState(() {
+                            group = item;
+                            page = 0;
+                            status = null;
+                          }),
+                        ),
+                      if (group != null ||
+                          status != null ||
+                          app != null ||
+                          market != null)
+                        OptionButton(
+                          '清除筛选',
+                          false,
+                          () => setState(() {
+                            group = null;
+                            app = null;
+                            market = null;
+                            status = null;
+                            page = 0;
+                          }),
+                        ),
+                    ],
+                  ),
+                ],
+                if (pending > 0 && (home || appId != null))
+                  Text(
+                    '待办 $pending 批',
+                    style: context.theme.typography.body.sm,
+                  ),
+                if (states.isNotEmpty || status != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    '按目标状态筛选',
+                    style: context.theme.typography.body.sm.copyWith(
+                      color: context.theme.colors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final e in states.entries)
+                        OptionButton(
+                          '${e.key} · ${e.value}',
+                          status == e.key,
+                          () => setState(() {
+                            page = 0;
+                            status = status == e.key ? null : e.key;
+                          }),
+                        ),
+                      if (status != null)
+                        OptionButton(
+                          '清除状态筛选',
+                          false,
+                          () => setState(() {
+                            page = 0;
+                            status = null;
+                          }),
+                        ),
+                    ],
+                  ),
+                ],
                 if (filters) ...[
                   const SizedBox(height: 10),
                   Wrap(
@@ -199,32 +259,25 @@ class _QueueListState extends ConsumerState<QueueList> {
                   ],
                 ),
               for (final b in visible)
-                FItem(
-                  prefix: Icon(
-                    b.attention
-                        ? FLucideIcons.circleAlert
-                        : FLucideIcons.package,
+                if (b != featured)
+                  FItem(
+                    key: ValueKey(b.id),
+                    prefix: Icon(switch (b.group) {
+                      BatchGroup.attention => FLucideIcons.circleAlert,
+                      BatchGroup.running => FLucideIcons.clock,
+                      BatchGroup.finished => FLucideIcons.history,
+                    }, color: b.attention ? context.theme.colors.error : null),
+                    title: Text(
+                      '${b.name} · ${versions[b.id]}  #${b.id}',
+                      maxLines: 5,
+                    ),
+                    subtitle: Text(
+                      '${b.group.label} · ${b.summary}\n${releaseDate(b.created)} · ${b.jobs.length} 个目标',
+                      maxLines: 10,
+                    ),
+                    suffix: const Icon(FLucideIcons.chevronRight),
+                    onPress: () => context.push('/releases/batch/${b.id}'),
                   ),
-                  title: Text(
-                    '${b.name} · ${versions[b.id]}  #${b.id}',
-                    maxLines: 5,
-                  ),
-                  subtitle: Text(
-                    '${b.summary}\n${releaseDate(b.created)} · ${b.jobs.length} 个目标',
-                    maxLines: 10,
-                  ),
-                  suffix: const Icon(FLucideIcons.chevronRight),
-                  onPress: () => context.push('/releases/batch/${b.id}'),
-                ),
-              if (home && total > 4)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OptionButton(
-                    '全部批次',
-                    false,
-                    () => context.go('/releases'),
-                  ),
-                ),
             ],
           ),
         );

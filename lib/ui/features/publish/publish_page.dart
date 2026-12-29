@@ -199,7 +199,7 @@ class _EditorState extends State<_Editor> {
               if (vm.lastBatch case final int id)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: OptionButton(
+                  child: OptionButton.action(
                     '查看任务进度',
                     true,
                     () => context.push('/releases/batch/$id'),

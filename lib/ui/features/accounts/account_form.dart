@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/models/accounts.dart';
 import '../../shared/option_button.dart';
+import '../../shared/sections.dart';
 import 'accounts_page.dart';
 import 'accounts_view_model.dart';
 
@@ -40,9 +41,16 @@ class _FieldsState extends State<_Fields> {
   };
   late bool personal = widget.old?.personal ?? false;
   bool replace = false;
+  late final focus = {
+    for (final c in [alias, ...fields.values]) c: FocusNode(),
+  };
+  TextEditingController? missing;
   String? fileError;
   @override
   void dispose() {
+    for (final node in focus.values) {
+      node.dispose();
+    }
     alias.dispose();
     for (final c in fields.values) {
       c.dispose();
@@ -51,6 +59,7 @@ class _FieldsState extends State<_Fields> {
   }
 
   void clear() {
+    missing = null;
     for (final c in fields.values) {
       c.clear();
     }
@@ -82,108 +91,153 @@ class _FieldsState extends State<_Fields> {
     final names = market.inputs(personal);
     final editing = widget.old != null;
     final needsFields = !editing || replace;
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 14,
-        children: [
-          Text(market.label, style: context.theme.typography.display.xl),
-          Text(editing ? '凭证只保存在本机。' : '凭证只保存在本机。保存后可在账号详情开启真实连接。'),
-          FTextField(
-            label: const Text('账号名称'),
-            control: .managed(controller: alias),
-            hint: '例如公司 A',
-            maxLength: 60,
-          ),
-          if (editing)
-            FButton(
-              mainAxisSize: .min,
-              variant: .outline,
-              onPress: () => setState(() {
-                replace = !replace;
-                clear();
-              }),
-              child: Text(replace ? '保留原凭证' : '更换凭证'),
+    void changed(TextEditingController c) {
+      if (c == missing && c.text.trim().isNotEmpty) {
+        setState(() => missing = null);
+      }
+    }
+
+    return TaskPanel(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 14,
+          children: [
+            DetailRow(
+              icon: const Icon(FLucideIcons.userRoundKey),
+              title: market.label,
+              description: editing
+                  ? (replace ? '更换凭证后需要重新验证绑定。' : '保留原凭证，可单独修改账号名称。')
+                  : '凭证只保存在本机。保存后可在账号详情开启真实连接。',
             ),
-          if (needsFields) ...[
-            if (editing) const Text('请填写全部凭证，保存后需重新验证原有绑定。'),
-            if (market == Market.apple && !editing)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OptionButton(
-                    '团队密钥',
-                    !personal,
-                    () => setState(() {
-                      personal = false;
-                      clear();
-                    }),
-                  ),
-                  OptionButton(
-                    '个人密钥',
-                    personal,
-                    () => setState(() {
-                      personal = true;
-                      clear();
-                    }),
-                  ),
-                ],
+            FTextField(
+              label: const Text('账号名称'),
+              focusNode: focus[alias],
+              error: missing == alias ? const Text('请输入账号名称') : null,
+              control: .managed(
+                controller: alias,
+                onChange: (_) => changed(alias),
               ),
-            if (market == Market.tencent) const Text('每个应用 ID 需单独添加账号。'),
-            for (final field in names)
-              if (market == Market.apple && field == names.last)
-                FButton(
-                  mainAxisSize: .min,
-                  variant: .outline,
-                  onPress: () => selectKey(fields[field]!),
-                  child: Text(
-                    fields[field]!.text.isEmpty ? '选择 .p8 私钥' : '已选私钥，点击更换',
-                  ),
-                )
-              else
-                FTextField(
-                  key: ValueKey(field),
-                  label: Text(field),
-                  control: .managed(controller: fields[field]),
-                  obscureText: field == names.last,
-                  enableSuggestions: false,
-                  autocorrect: false,
+              hint: '例如公司 A',
+              maxLength: 60,
+            ),
+            if (editing)
+              FButton(
+                mainAxisSize: .min,
+                variant: .outline,
+                onPress: () => setState(() {
+                  replace = !replace;
+                  clear();
+                }),
+                child: Text(replace ? '保留原凭证' : '更换凭证'),
+              ),
+            if (needsFields) ...[
+              const SectionHeading('账号凭证'),
+              if (market == Market.apple && !editing)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OptionButton(
+                      '团队密钥',
+                      !personal,
+                      () => setState(() {
+                        if (!personal) return;
+                        personal = false;
+                        clear();
+                      }),
+                    ),
+                    OptionButton(
+                      '个人密钥',
+                      personal,
+                      () => setState(() {
+                        if (personal) return;
+                        personal = true;
+                        clear();
+                      }),
+                    ),
+                  ],
                 ),
-            if (fileError != null)
-              Text(
-                fileError!,
-                style: TextStyle(color: context.theme.colors.error),
-              ),
+              if (market == Market.tencent) const Text('每个应用 ID 需单独添加账号。'),
+              for (final field in names)
+                if (market == Market.apple && field == names.last)
+                  FButton(
+                    mainAxisSize: .min,
+                    variant: .outline,
+                    prefix: const Icon(FLucideIcons.folderOpen),
+                    onPress: widget.busy
+                        ? null
+                        : () => selectKey(fields[field]!),
+                    child: Text(
+                      fields[field]!.text.isEmpty ? '选择 .p8 私钥' : '已选私钥，点击更换',
+                    ),
+                  )
+                else
+                  FTextField(
+                    key: ValueKey(field),
+                    label: Text(field),
+                    focusNode: focus[fields[field]],
+                    error: missing == fields[field] ? Text('请填写 $field') : null,
+                    control: .managed(
+                      controller: fields[field],
+                      onChange: (_) => changed(fields[field]!),
+                    ),
+                    obscureText: field == names.last,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                  ),
+              if (fileError != null)
+                Text(
+                  fileError!,
+                  style: TextStyle(color: context.theme.colors.error),
+                ),
+            ],
+            FButton(
+              prefix: const Icon(FLucideIcons.check),
+              mainAxisSize: .min,
+              onPress: widget.busy
+                  ? null
+                  : () async {
+                      final empty = [
+                        alias,
+                        if (needsFields)
+                          for (final name in names) fields[name]!,
+                      ].where((c) => c.text.trim().isEmpty).firstOrNull;
+                      if (empty != null) {
+                        if (market == Market.apple &&
+                            empty == fields[names.last]) {
+                          setState(
+                            () => fileError = '请选择 Apple API 的 .p8 私钥文件',
+                          );
+                        } else {
+                          setState(() => missing = empty);
+                          focus[empty]!.requestFocus();
+                        }
+                        return;
+                      }
+                      final ok = await widget.vm.save(
+                        old: widget.old,
+                        alias: alias.text,
+                        market: market,
+                        personal: personal,
+                        fields: needsFields
+                            ? {
+                                for (final name in names)
+                                  name: fields[name]!.text.trim(),
+                              }
+                            : null,
+                      );
+                      if (context.mounted &&
+                          ok &&
+                          ModalRoute.of(context)?.isCurrent == true) {
+                        context.pop();
+                      }
+                    },
+              child: Text(widget.busy ? '正在保存' : '保存账号'),
+            ),
           ],
-          FButton(
-            mainAxisSize: .min,
-            onPress: widget.busy
-                ? null
-                : () async {
-                    final ok = await widget.vm.save(
-                      old: widget.old,
-                      alias: alias.text,
-                      market: market,
-                      personal: personal,
-                      fields: needsFields
-                          ? {
-                              for (final name in names)
-                                name: fields[name]!.text.trim(),
-                            }
-                          : null,
-                    );
-                    if (context.mounted &&
-                        ok &&
-                        ModalRoute.of(context)?.isCurrent == true) {
-                      context.pop();
-                    }
-                  },
-            child: Text(widget.busy ? '正在保存' : '保存账号'),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

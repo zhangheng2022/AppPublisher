@@ -5,6 +5,7 @@ import 'package:forui/forui.dart';
 import '../../../data/models/packages.dart';
 import '../../publisher_shell.dart';
 
+import '../../shared/sections.dart';
 import 'library_view_model.dart';
 import '../../shared/file_size.dart';
 
@@ -79,17 +80,21 @@ class _CachePageState extends ConsumerState<CachePage> {
             child: Text(message),
           ),
         if (review != null) ...[
-          Text(
-            '清理预览 · ${preview.length} 份 · 预计释放 ${fileSize(total)}',
-            style: theme.typography.display.lg,
+          TaskPanel(
+            children: [
+              Text(
+                '清理预览 · ${preview.length} 份 · 预计释放 ${fileSize(total)}',
+                style: theme.typography.display.lg,
+              ),
+              if (proposed case final Policy policy)
+                Text(
+                  policy.mode == CleanupMode.manual
+                      ? '将关闭所有应用的自动清理。'
+                      : '所有应用将按此规则清理。${_policyLabel(policy)}，启动或导入后自动执行。',
+                ),
+              const Text('只删除缓存副本，保留原文件和历史记录。跳过使用中或待确认的文件。'),
+            ],
           ),
-          if (proposed case final Policy policy)
-            Text(
-              policy.mode == CleanupMode.manual
-                  ? '将关闭所有应用的自动清理。'
-                  : '所有应用将按此规则清理。${_policyLabel(policy)}，启动或导入后自动执行。',
-            ),
-          const Text('只删除缓存副本，保留原文件和历史记录。跳过使用中或待确认的文件。'),
           for (final item in preview)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -104,6 +109,7 @@ class _CachePageState extends ConsumerState<CachePage> {
             children: [
               FButton(
                 mainAxisSize: .min,
+                variant: preview.isEmpty ? .primary : .destructive,
                 onPress: state.busy
                     ? null
                     : () {
@@ -134,66 +140,76 @@ class _CachePageState extends ConsumerState<CachePage> {
             ],
           ),
         ] else ...[
-          Text('所有应用的清理规则', style: theme.typography.display.lg),
-          Text('当前规则 · ${_policyLabel(library.policy)}'),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          TaskPanel(
             children: [
-              for (final option in CleanupMode.values)
-                FButton(
-                  mainAxisSize: .min,
-                  variant: option == mode ? .primary : .outline,
-                  onPress: () => setState(() => mode = option),
-                  child: Text(option.label),
+              const SectionHeading('所有应用的清理规则'),
+              Text('当前规则 · ${_policyLabel(library.policy)}'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final option in CleanupMode.values)
+                    FButton(
+                      mainAxisSize: .min,
+                      variant: option == mode ? .secondary : .outline,
+                      selected: option == mode,
+                      prefix: option == mode
+                          ? const Icon(FLucideIcons.check)
+                          : null,
+                      onPress: () => setState(() => mode = option),
+                      child: Text(option.label),
+                    ),
+                ],
+              ),
+              if (mode != CleanupMode.manual) ...[
+                const SizedBox(height: 12),
+                Text(
+                  mode == CleanupMode.versions
+                      ? '各平台、包标识分别计算。同版本的渠道包一起保留。'
+                      : '清理超过指定天数未使用的副本。',
                 ),
+                FTextField(
+                  control: .managed(
+                    controller: threshold,
+                    onChange: (_) => setState(() {}),
+                  ),
+                  label: Text(mode == CleanupMode.versions ? '保留版本数' : '未使用天数'),
+                  hint: '1–36500',
+                ),
+                if (!valid)
+                  Text(
+                    '请输入 1 至 36500 的整数',
+                    style: TextStyle(color: theme.colors.error),
+                  ),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FButton(
+                  mainAxisSize: .min,
+                  variant: .outline,
+                  onPress: state.busy || !valid
+                      ? null
+                      : () {
+                          final policy = (
+                            mode: mode,
+                            limit: mode == CleanupMode.manual
+                                ? library.policy.limit
+                                : limit,
+                          );
+                          setState(() {
+                            proposed = policy;
+                            review = vm
+                                .preview(policy)
+                                .map((item) => item.hash)
+                                .toSet();
+                          });
+                        },
+                  child: const Text('预览规则变更'),
+                ),
+              ),
             ],
           ),
-          if (mode != CleanupMode.manual) ...[
-            const SizedBox(height: 12),
-            Text(
-              mode == CleanupMode.versions
-                  ? '各平台、包标识分别计算。同版本的渠道包一起保留。'
-                  : '清理超过指定天数未使用的副本。',
-            ),
-            FTextField(
-              control: .managed(
-                controller: threshold,
-                onChange: (_) => setState(() {}),
-              ),
-              label: Text(mode == CleanupMode.versions ? '保留版本数' : '未使用天数'),
-              hint: '1–36500',
-            ),
-            if (!valid) const Text('请输入 1 至 36500 的整数'),
-          ],
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FButton(
-              mainAxisSize: .min,
-              variant: .outline,
-              onPress: state.busy || !valid
-                  ? null
-                  : () {
-                      final policy = (
-                        mode: mode,
-                        limit: mode == CleanupMode.manual
-                            ? library.policy.limit
-                            : limit,
-                      );
-                      setState(() {
-                        proposed = policy;
-                        review = vm
-                            .preview(policy)
-                            .map((item) => item.hash)
-                            .toSet();
-                      });
-                    },
-              child: const Text('预览规则变更'),
-            ),
-          ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           Text(
             '手动清理 · ${library.apps[id]}',
             style: theme.typography.display.lg,
@@ -201,6 +217,7 @@ class _CachePageState extends ConsumerState<CachePage> {
           if (items.isEmpty) const Text('此应用暂无缓存。'),
           for (final item in items)
             FItem(
+              selected: selected.contains(item.hash),
               prefix: Icon(
                 selected.contains(item.hash)
                     ? FLucideIcons.squareCheck

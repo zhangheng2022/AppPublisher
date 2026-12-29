@@ -68,6 +68,10 @@ void main() {
     expect(page.visible.map((b) => b.id), [1, 21, 20, 19]);
     expect(page.pending, 1);
     expect(page.versions, hasLength(4));
+    final todo = q.historyPage(group: BatchGroup.attention);
+    expect(todo.visible.single.id, 1);
+    expect(q.historyPage(group: BatchGroup.finished).matched, 20);
+    expect(q.historyPage(group: BatchGroup.running).matched, 0);
     final last = q.historyPage(page: 1);
     expect(last.versions.keys, [1]);
     final filtered = q.historyPage(

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/app/router.dart';
 import 'package:app_publisher/data/models/accounts.dart';
+import 'package:app_publisher/data/models/publishing.dart';
 import 'package:app_publisher/data/services/updates/update_service.dart';
 import 'package:app_publisher/ui/features/updates/update_controller.dart';
 import 'package:app_publisher/app/local_repositories.dart';
@@ -35,6 +36,51 @@ void main() {
     );
   });
   tearDown(() => f.dispose());
+
+  testWidgets('工作台优先展示待办，其次为草稿，队列刷新保留键盘焦点', (tester) async {
+    final link = f.accounts.state.links.single;
+    final draft = f.repo.read(1);
+    draft.rows.add(
+      DraftTarget.select(
+        link,
+        f.accounts.state.accounts.single,
+        f.repo.library,
+      ),
+    );
+    f.repo.save(draft);
+    f.requests.clear();
+    await tester.binding.setSurfaceSize(const Size(1264, 681));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [localRepositories.overrideWith((_) => f.local)],
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final resume = find.text('继续草稿');
+    expect(
+      tester.getTopLeft(resume).dy,
+      lessThan(tester.getTopLeft(find.text('查看进度')).dy),
+    );
+    expect(find.text('选择安装包').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(resume)).hasFocus, isTrue);
+    f.local.queue.pause(1, true);
+    await tester.pumpAndSettle();
+    final todo = find.text('查看待办批次');
+    expect(tester.getTopLeft(todo).dy, lessThan(tester.getTopLeft(resume).dy));
+    expect(Focus.of(tester.element(resume)).hasFocus, isTrue);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(Focus.of(tester.element(todo)).hasFocus, isTrue);
+    expect(f.requests, isEmpty);
+    expect(f.repo.read(1).rows.single.first, hash);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final narrow in [true, false]) {
     testWidgets('${narrow ? "深色窄窗" : "浅色宽窗"}下导航和各页标题可见', (tester) async {
@@ -81,6 +127,8 @@ void main() {
         '/apps/1/channels',
         '/accounts',
         '/accounts/new/apple',
+        '/accounts/import',
+        '/accounts/export',
         '/accounts/1',
         '/accounts/1/edit',
         '/accounts/1/remove',

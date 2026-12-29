@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../data/models/packages.dart';
 import '../../publisher_shell.dart';
 import '../../shared/file_size.dart';
+import '../../shared/sections.dart';
 import '../accounts/accounts_view_model.dart';
 import '../releases/queue_list.dart';
 import 'import_panel.dart';
@@ -16,17 +17,13 @@ class AppsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(libraryProvider).value?.library;
-    final theme = context.theme;
     return PublisherPage(
       title: '应用列表',
       children: [
         const ImportPanel(),
         const SizedBox(height: 24),
         if (library != null) ...[
-          Text(
-            '本地应用 · ${library.apps.length}',
-            style: theme.typography.display.lg,
-          ),
+          SectionHeading('本地应用 · ${library.apps.length}'),
           const SizedBox(height: 8),
           if (library.apps.isEmpty) const Text('导入安装包后，在这里管理各个版本。'),
           for (final entry in library.apps.entries)
@@ -45,9 +42,16 @@ class AppsPage extends ConsumerWidget {
                           height: 32,
                           errorBuilder: (_, _, _) => fallback,
                         ),
-                  title: Text(entry.value),
+                  title: Text(
+                    entry.value,
+                    maxLines: 4,
+                    style: context.theme.typography.body.md.copyWith(
+                      fontWeight: .w600,
+                    ),
+                  ),
                   subtitle: Text(
-                    '${identities.map((id) => id.platform).toSet().join(' / ')} · ${identities.length} 个包标识 · ${files.length} 个安装包',
+                    '${identities.map((id) => id.platform).toSet().join(' / ')} · ${files.length} 个安装包\n${identities.map((id) => id.identifier).join(' · ')}',
+                    maxLines: 6,
                   ),
                   suffix: const Icon(FLucideIcons.chevronRight),
                   onPress: () => context.push('/apps/${entry.key}'),
@@ -95,6 +99,7 @@ class AppPage extends ConsumerWidget {
               FButton(
                 size: .sm,
                 mainAxisSize: .min,
+                variant: items.isEmpty || picking ? .outline : .primary,
                 onPress: () =>
                     picking ? context.pop() : context.push('/publish/$id'),
                 child: Text(
@@ -116,15 +121,14 @@ class AppPage extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
-          ImportPanel(preferred: id),
-          QueueList(appId: id),
+          ImportPanel(preferred: id, secondary: items.isNotEmpty && !picking),
           const SizedBox(height: 20),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             runSpacing: 8,
             children: [
-              Text('安装包 · ${items.length} 份，缓存 ${fileSize(size)}'),
+              SectionHeading('安装包 · ${items.length} 份，缓存 ${fileSize(size)}'),
               FButton(
                 mainAxisSize: .min,
                 variant: .outline,
@@ -155,6 +159,8 @@ class AppPage extends ConsumerWidget {
                   ),
             for (final item in entry.value) PackageRow(item),
           ],
+          if (items.isEmpty) const Text('先导入已签名的安装包，再选择要发布的版本。'),
+          QueueList(appId: id),
         ],
       ],
     );
@@ -174,6 +180,7 @@ class _PackagePageState extends ConsumerState<PackagePage> {
   void Function()? release;
   int? selected;
   bool prompt = false;
+  bool technical = false;
 
   @override
   void initState() {
@@ -220,40 +227,71 @@ class _PackagePageState extends ConsumerState<PackagePage> {
           '${info.version}  ·  ${info.identity.platform == 'Android' ? '版本码' : '构建号'} ${info.build}',
       '副本':
           '${fileSize(item.size)}  ·  ${item.cached ? '已缓存' : '副本已清理，可重新导入原文件'}',
-      'SHA-256': item.hash,
-      if (info.signature.signer case final String signer) '签名身份': signer,
     };
     return PublisherPage(
       title: '安装包详情',
+      maxWidth: 820,
       backTo: '/apps',
       children: [
-        Text(
-          status.label,
-          style: theme.typography.display.lg.copyWith(
-            color: status.blocked ? theme.colors.error : null,
-          ),
-        ),
-        if (status == Signature.detected) Text('请核对文件来源。发布前需确认签名未验证的风险。'),
-        const SizedBox(height: 16),
-        for (final entry in data.entries)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 82,
-                  child: Text(
-                    entry.key,
-                    style: theme.typography.body.sm.copyWith(
-                      color: theme.colors.mutedForeground,
-                    ),
-                  ),
-                ),
-                Expanded(child: Text(entry.value)),
-              ],
+        TaskPanel(
+          children: [
+            DetailRow(
+              icon: Icon(
+                status == Signature.verified
+                    ? FLucideIcons.shieldCheck
+                    : FLucideIcons.triangleAlert,
+                color: status.blocked ? theme.colors.error : null,
+              ),
+              title: status.label,
+              description: status == Signature.detected
+                  ? '请核对文件来源。发布前需确认签名未验证的风险。'
+                  : status.blocked
+                  ? '请重新导入有效的签名包。'
+                  : '已完成本地签名核验。',
             ),
-          ),
+            FDivider(
+              style: .delta(
+                padding: .value(const EdgeInsets.symmetric(vertical: 6)),
+              ),
+            ),
+            for (final entry in data.entries)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 82,
+                      child: Text(
+                        entry.key,
+                        style: theme.typography.body.sm.copyWith(
+                          color: theme.colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                    Expanded(child: Text(entry.value)),
+                  ],
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FButton(
+                size: .sm,
+                variant: .outline,
+                mainAxisSize: .min,
+                suffix: Icon(
+                  technical ? FLucideIcons.chevronUp : FLucideIcons.chevronDown,
+                ),
+                onPress: () => setState(() => technical = !technical),
+                child: const Text('SHA-256 与签名身份'),
+              ),
+            ),
+            if (technical) ...[
+              Text(item.hash),
+              if (info.signature.signer case final String signer) Text(signer),
+            ],
+          ],
+        ),
         if (state.message case final String message) Text(message),
         const SizedBox(height: 16),
         if (appId != null) ...[
@@ -292,7 +330,7 @@ class _PackagePageState extends ConsumerState<PackagePage> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              PackageAction(item, enabled: !state.busy),
+              PackageAction(item, enabled: !state.busy, primary: !prompt),
               FButton(
                 mainAxisSize: .min,
                 variant: .outline,

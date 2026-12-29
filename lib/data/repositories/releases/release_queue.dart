@@ -113,6 +113,7 @@ class ReleaseQueue {
     int? app,
     Market? market,
     String? status,
+    BatchGroup? group,
     bool filters = false,
     bool home = false,
     int page = 0,
@@ -123,7 +124,10 @@ class ReleaseQueue {
     final apps = {for (final batch in all) batch.app: batch.name};
     final channels = all.expand((b) => b.jobs).map((j) => j.market).toSet();
     final pending = all.where((b) => b.attention).length;
-    final scoped = all.where((b) => app == null || b.app == app);
+    final scoped = all.where(
+      (b) =>
+          (app == null || b.app == app) && (group == null || b.group == group),
+    );
     final filtered = <BatchSummary>[];
     for (final b in scoped) {
       final jobs = b.jobs.where((j) => market == null || j.market == market);
@@ -141,13 +145,8 @@ class ReleaseQueue {
     final current = page >= 0 && page < pages ? page : 0;
     final visible = compact
         ? [
-            ...filtered.where((b) => b.attention),
-            ...filtered.where(
-              (b) => !b.attention && b.jobs.any((j) => !j.phase.terminal),
-            ),
-            ...filtered.where(
-              (b) => !b.attention && b.jobs.every((j) => j.phase.terminal),
-            ),
+            for (final section in BatchGroup.values)
+              ...filtered.where((b) => b.group == section),
           ].take(4)
         : filtered.skip(current * pageSize).take(pageSize);
     final rows = visible.toList();

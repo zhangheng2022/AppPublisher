@@ -26,17 +26,6 @@ class PreflightPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        if (yes.isNotEmpty)
-          Text(
-            [
-              if (yes.length > reviews) '仅上传 ${yes.length - reviews} 个',
-              if (reviews > 0)
-                '提交审核 $reviews 个${automatic > 0 ? "（其中 $automatic 个自动上架）" : ""}',
-            ].join(' · '),
-            style: context.theme.typography.body.md.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
         if (no.isNotEmpty) ...[
           Text('本次跳过 · ${no.length}', style: heading),
           for (final result in no) ...[
@@ -48,6 +37,7 @@ class PreflightPanel extends StatelessWidget {
                 variant: .outline,
                 mainAxisSize: .min,
                 onPress: vm.busy ? null : () => fix(result),
+                prefix: const Icon(FLucideIcons.wrench),
                 child: const Text('去修复'),
               ),
             ),
@@ -58,8 +48,20 @@ class PreflightPanel extends StatelessWidget {
           const Text('没有可发布的目标，请修复后重新预检。')
         else ...[
           Text('本次发布 · ${yes.length}', style: heading),
+          Text(
+            [
+              if (yes.length > reviews) '仅上传 ${yes.length - reviews} 个',
+              if (reviews > 0)
+                '提交审核 $reviews 个${automatic > 0 ? "（其中 $automatic 个自动上架）" : ""}',
+            ].join(' · '),
+            style: context.theme.typography.body.md.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           for (final result in yes) _Result(result, accepted: vm.signature),
 
+          if (no.isNotEmpty || report.signatureRisk || report.versionRisk)
+            Text('发布前确认', style: heading),
           if (no.isNotEmpty)
             _Risk(
               '我同意只发布通过预检的 ${yes.length} 个目标，跳过 ${no.length} 个',
@@ -81,6 +83,7 @@ class PreflightPanel extends StatelessWidget {
               () => vm.acknowledge(versionRisk: !vm.versions),
             ),
         ],
+        const FDivider(),
         Wrap(
           spacing: 10,
           runSpacing: 8,
@@ -135,7 +138,10 @@ class _Result extends StatelessWidget {
     final blocked = r.errors.isNotEmpty;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(color: theme.colors.border),
+        color: theme.colors.card,
+        border: Border.all(
+          color: blocked ? theme.colors.error : theme.colors.border,
+        ),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Padding(

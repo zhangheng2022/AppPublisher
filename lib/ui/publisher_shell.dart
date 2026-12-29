@@ -188,7 +188,7 @@ class PublisherPage extends StatelessWidget {
     this.backTo,
     this.backLabel = '返回',
     this.onBack,
-    this.maxWidth = 960,
+    this.maxWidth = 1056,
     this.footer,
     super.key,
   });
@@ -209,7 +209,9 @@ class PublisherPage extends StatelessWidget {
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 560;
         final inset = narrow ? 16.0 : 36.0;
-        final short = constraints.maxHeight < 320;
+        final short =
+            constraints.maxHeight < 320 ||
+            (narrow && MediaQuery.textScalerOf(context).scale(14) > 18);
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -259,7 +261,8 @@ class PublisherPage extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (publishing) FBadge(child: const Text('真实发布')),
+                      if (publishing)
+                        FBadge(variant: .secondary, child: const Text('真实发布')),
                     ],
                   ),
                 ),

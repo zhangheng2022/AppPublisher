@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import '../../publisher_shell.dart';
+import '../../shared/sections.dart';
 
 class GuidePage extends StatelessWidget {
   const GuidePage({super.key});
@@ -11,11 +12,14 @@ class GuidePage extends StatelessWidget {
     title: '安装包准备指南',
     maxWidth: 760,
     children: [
-      Text(
-        '只支持导入已签名的 IPA 和 APK。其他格式仅供参考。',
-        style: context.theme.typography.body.sm.copyWith(
-          color: context.theme.colors.mutedForeground,
-        ),
+      const TaskPanel(
+        children: [
+          DetailRow(
+            icon: Icon(FLucideIcons.package),
+            title: '导入前检查签名和版本',
+            description: '只支持导入已签名的 IPA 和 APK。其他格式仅供参考。',
+          ),
+        ],
       ),
       const SizedBox(height: 20),
       const _PackageGuide(),
@@ -59,11 +63,19 @@ class _PackageGuideState extends State<_PackageGuide> {
           dividerBuilder: index == _packages.length - 1
               ? (_, _) => const SizedBox.shrink()
               : FAccordionItem.defaultDividerBuilder,
-          title: Row(
-            spacing: 12,
+          title: Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FBadge(variant: .secondary, child: Text(format)),
-              Expanded(child: Text(store)),
+              Text(store),
+              Text(
+                index < 2 ? '支持导入' : '仅供参考',
+                style: context.theme.typography.body.sm.copyWith(
+                  color: context.theme.colors.mutedForeground,
+                ),
+              ),
             ],
           ),
           child: Text(guide),

@@ -44,6 +44,17 @@ void main() {
     }
 
     await tap('记录');
+    await tap('队列设置');
+    await tester.enterText(find.byType(EditableText).first, '21');
+    await tester.pumpAndSettle();
+    expect(find.text('请输入 1 至 20 的整数'), findsOneWidget);
+    await tap('恢复默认值');
+    expect(find.text('请输入 1 至 20 的整数'), findsNothing);
+    await tap('返回');
+    expect(find.text('第 1 / 2 页 · 21 批'), findsOneWidget);
+    await tap('执行中');
+    expect(find.text('没有符合条件的批次，请调整筛选。'), findsOneWidget);
+    await tap('清除筛选');
     expect(find.text('第 1 / 2 页 · 21 批'), findsOneWidget);
     expect(find.textContaining(RegExp(r'  #1$')), findsNothing);
     await tap('下一页');

@@ -22,9 +22,14 @@ Future<void> _details(BuildContext context, LocalPackage package) async {
 }
 
 class ImportPanel extends ConsumerStatefulWidget {
-  const ImportPanel({this.preferred, this.home = false, super.key});
+  const ImportPanel({
+    this.preferred,
+    this.home = false,
+    this.secondary = false,
+    super.key,
+  });
   final int? preferred;
-  final bool home;
+  final bool home, secondary;
   @override
   ConsumerState<ImportPanel> createState() => _ImportPanelState();
 }
@@ -61,8 +66,12 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
             setState(() => hovering = false);
             vm.drop(details.files, preferred: widget.preferred);
           },
-          child: Container(
-            padding: EdgeInsets.all(widget.home ? 24 : 16),
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 150),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.all(widget.home && !widget.secondary ? 22 : 14),
             decoration: BoxDecoration(
               border: Border.all(
                 color: hovering ? theme.colors.primary : theme.colors.border,
@@ -70,7 +79,9 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
               borderRadius: BorderRadius.circular(12),
               color: hovering
                   ? theme.colors.secondary
-                  : theme.colors.background,
+                  : widget.secondary
+                  ? theme.colors.background
+                  : theme.colors.card,
             ),
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -106,6 +117,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                   )
                 else
                   FButton(
+                    variant: widget.secondary ? .outline : .primary,
                     mainAxisSize: .min,
                     onPress: enabled
                         ? () => vm.choose(preferred: widget.preferred)
@@ -209,9 +221,14 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
 }
 
 class PackageAction extends StatelessWidget {
-  const PackageAction(this.item, {this.enabled = true, super.key});
+  const PackageAction(
+    this.item, {
+    this.enabled = true,
+    this.primary = false,
+    super.key,
+  });
   final LocalPackage item;
-  final bool enabled;
+  final bool enabled, primary;
 
   @override
   Widget build(BuildContext context) {
@@ -222,7 +239,7 @@ class PackageAction extends StatelessWidget {
     return FButton(
       mainAxisSize: .min,
       size: .sm,
-      variant: .outline,
+      variant: primary ? .primary : .outline,
       onPress: !enabled
           ? null
           : () {

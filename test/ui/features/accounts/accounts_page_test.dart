@@ -194,6 +194,16 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 240));
     await tester.pumpAndSettle();
     await tap(tester, '添加账号', index: 1);
+    await tap(tester, '保存账号');
+    expect(find.text('请输入账号名称'), findsOneWidget);
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+    expect(repo.state.accounts, isEmpty);
     expect(
       tester
           .widgetList<EditableText>(find.byType(EditableText))

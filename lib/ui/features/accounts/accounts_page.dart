@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../data/models/accounts.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
+import '../../shared/sections.dart';
 import '../packages/library_view_model.dart';
 import 'accounts_view_model.dart';
 
@@ -21,7 +22,7 @@ class AccountPage extends ConsumerWidget {
     return PublisherPage(
       title: title,
       backTo: back || context.canPop() ? '/accounts' : null,
-      maxWidth: back ? 720 : 880,
+      maxWidth: back ? 784 : 1056,
       children: [
         if (async.hasError) ...[
           const Text('无法读取账号。请关闭其他窗口或检查文件夹权限。'),
@@ -69,36 +70,41 @@ class AccountsPage extends StatelessWidget {
     final theme = context.theme;
     final data = state.data;
     return [
+      SectionHeading(
+        '本机账号 · ${data.accounts.length} 个',
+        action: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FButton(
+              variant: .outline,
+              size: .sm,
+              mainAxisSize: .min,
+              prefix: const Icon(FLucideIcons.folderOpen),
+              onPress: state.busy
+                  ? null
+                  : () => context.push('/accounts/import'),
+              child: const Text('导入备份'),
+            ),
+            FButton(
+              variant: .outline,
+              size: .sm,
+              mainAxisSize: .min,
+              prefix: const Icon(FLucideIcons.download),
+              onPress: state.busy || !data.accounts.any((a) => !a.deleting)
+                  ? null
+                  : () => context.push('/accounts/export'),
+              child: const Text('导出备份'),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
       Text(
         '添加账号后，到应用详情绑定渠道。真实连接需在账号详情中开启。',
         style: theme.typography.body.sm.copyWith(
           color: theme.colors.mutedForeground,
         ),
-      ),
-      const SizedBox(height: 12),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          FButton(
-            variant: .outline,
-            size: .sm,
-            mainAxisSize: .min,
-            prefix: const Icon(FLucideIcons.folderOpen),
-            onPress: state.busy ? null : () => context.push('/accounts/import'),
-            child: const Text('导入备份'),
-          ),
-          FButton(
-            variant: .outline,
-            size: .sm,
-            mainAxisSize: .min,
-            prefix: const Icon(FLucideIcons.download),
-            onPress: state.busy || !data.accounts.any((a) => !a.deleting)
-                ? null
-                : () => context.push('/accounts/export'),
-            child: const Text('导出备份'),
-          ),
-        ],
       ),
       if (data.waiting.isNotEmpty)
         Padding(
@@ -123,12 +129,21 @@ class AccountsPage extends StatelessWidget {
                     ),
                   ),
                 ),
+                Text(
+                  '${data.accounts.where((a) => a.market == market).length} 个账号',
+                  style: theme.typography.body.sm.copyWith(
+                    color: theme.colors.mutedForeground,
+                  ),
+                ),
+                const SizedBox(width: 12),
                 FButton(
                   variant: .outline,
                   mainAxisSize: .min,
                   size: .sm,
                   prefix: const Icon(FLucideIcons.plus),
-                  onPress: () => context.push('/accounts/new/${market.name}'),
+                  onPress: state.busy
+                      ? null
+                      : () => context.push('/accounts/new/${market.name}'),
                   child: const Text('添加账号'),
                 ),
               ],
@@ -186,6 +201,7 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
         a.market.label,
         if (a.market == Market.apple) a.personal ? '个人密钥' : '团队密钥',
         '#${a.id}',
+        a.status,
       ];
       final appsButton = FButton(
         mainAxisSize: .min,
@@ -274,20 +290,7 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
             )
           else ...[
             const SizedBox(height: 24),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 8,
-              children: [
-                Text(
-                  '应用绑定 · ${links.length}',
-                  style: theme.typography.display.lg.copyWith(
-                    fontWeight: .w600,
-                  ),
-                ),
-                appsButton,
-              ],
-            ),
+            SectionHeading('应用绑定 · ${links.length}', action: appsButton),
             const SizedBox(height: 8),
             for (final link in links)
               FItem(
@@ -387,72 +390,6 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
         ],
       ];
     });
-  }
-}
-
-class DetailRow extends StatelessWidget {
-  const DetailRow({
-    required this.icon,
-    required this.title,
-    required this.description,
-    this.action,
-    super.key,
-  });
-
-  final Widget icon;
-  final String title, description;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 440;
-        final row = Row(
-          spacing: 14,
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: theme.colors.secondary,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: icon,
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  Text(
-                    title,
-                    style: theme.typography.display.lg.copyWith(
-                      fontWeight: .w600,
-                    ),
-                  ),
-                  Text(
-                    description,
-                    style: theme.typography.body.sm.copyWith(
-                      color: theme.colors.mutedForeground,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (!narrow) ?action,
-          ],
-        );
-        if (!narrow || action == null) return row;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
-          children: [row, action!],
-        );
-      },
-    );
   }
 }
 
