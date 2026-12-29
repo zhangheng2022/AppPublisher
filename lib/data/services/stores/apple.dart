@@ -163,9 +163,20 @@ extension AppleStore on StoreClient {
     });
     final drafts = await _list('apps/$id/appStoreVersions', {
       'filter[platform]': 'IOS',
-      'filter[appVersionState]': 'PREPARE_FOR_SUBMISSION,READY_FOR_REVIEW,PENDING_DEVELOPER_RELEASE,PENDING_APPLE_RELEASE,PROCESSING_FOR_DISTRIBUTION',
+      'filter[appVersionState]': 'PREPARE_FOR_SUBMISSION,READY_FOR_REVIEW,PENDING_DEVELOPER_RELEASE,PENDING_APPLE_RELEASE,PROCESSING_FOR_DISTRIBUTION,WAITING_FOR_EXPORT_COMPLIANCE,REJECTED,METADATA_REJECTED,DEVELOPER_REJECTED',
+      'include': 'build',
     });
-    final block = active.isNotEmpty || drafts.isNotEmpty
+    final draft = drafts.length == 1 && active.isEmpty ? drafts.single : null;
+    final editable =
+        draft != null &&
+        _attrs(draft)['platform'] == 'IOS' &&
+        {
+          'PREPARE_FOR_SUBMISSION',
+          'REJECTED',
+          'METADATA_REJECTED',
+          'DEVELOPER_REJECTED',
+        }.contains(_attrs(draft)['appVersionState']);
+    final block = active.isNotEmpty || drafts.isNotEmpty && !editable
         ? 'Apple 已有待处理版本或审核项目，请先在后台核对'
         : '';
     return Listing(
@@ -175,6 +186,15 @@ extension AppleStore on StoreClient {
       {
         'language': requiredValue(info['primaryLocale']),
         'versionId': _id(published),
+        if (editable) ...{
+          'draftId': _id(draft),
+          'draftVersion': requiredValue(_attrs(draft)['versionString']),
+          'draftState': _attrs(draft)['appVersionState'],
+          'draftBuild':
+              object(object(draft['relationships'])['build'])['data'] == null
+              ? ''
+              : _linkedId(draft, 'build'),
+        },
       },
       block: block,
     );
@@ -295,22 +315,35 @@ extension AppleStore on StoreClient {
       j.action == PublishAction.manual || j.action == PublishAction.automatic,
     );
     final app = _relation('apps', j.remote);
+    final existing = listing.data['draftId'] as String?;
+    if (existing != null) {
+      require(
+        existing == j.input['resumeDraft'] &&
+            listing.data['draftVersion'] == j.version,
+        'Apple 草稿已变更，请重新核验',
+      );
+    }
     final version = _id(
       object(
         (await _apple(
-          'appStoreVersions',
+          existing == null ? 'appStoreVersions' : 'appStoreVersions/$existing',
           type: 'appStoreVersions',
+          id: existing,
           attrs: {
-            'platform': 'IOS',
+            if (existing == null) 'platform': 'IOS',
             'versionString': j.version,
             'releaseType': j.action == PublishAction.manual
                 ? 'MANUAL'
                 : 'AFTER_APPROVAL',
           },
-          links: {'app': app, 'build': _relation('builds', build)},
+          links: {
+            if (existing == null) 'app': app,
+            'build': _relation('builds', build),
+          },
         ))['data'],
       ),
     );
+    require(existing == null || version == existing, '草稿版本不匹配');
     remember('version', version);
     final locales = await _list(
       'appStoreVersions/$version/appStoreVersionLocalizations',

@@ -143,8 +143,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (j.market != Market.xiaomi &&
-                  (!r.stage.finished || r.source == Evidence.manual))
+              if (!r.stage.finished || r.source == Evidence.manual)
                 OptionButton(
                   waiting ? '正在核对…' : '刷新审核状态',
                   false,

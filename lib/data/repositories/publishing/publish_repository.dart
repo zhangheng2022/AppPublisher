@@ -58,10 +58,14 @@ class TargetCheck {
     'signatureRisk': unverified,
     if (listing != null) ...{
       'stamp': listing!.stamp,
+      if (listing!.data['draftId'] != null)
+        'resumeDraft': listing!.data['draftId'],
       'extras': extras,
       'arm64': files.first.info.apkKind == ApkKind.arm64,
-      'onlineBuild': listing!.build,
-      'onlineVersion': listing!.version,
+      'onlineBuild': listing!.onlineBuild,
+      'onlineVersion': listing!.onlineVersion,
+      if (target.market == Market.xiaomi && listing!.onlineBuild.isNotEmpty)
+        'queryLive': true,
     },
     'files': [
       for (final (index, file) in files.indexed)
@@ -86,6 +90,8 @@ class Preflight {
   final int appId, revision;
   final List<TargetCheck> results;
   Iterable<TargetCheck> get included => results.where((r) => r.eligible);
+  bool get resumesDraft =>
+      included.any((r) => r.listing?.data['draftId'] != null);
   bool get signatureRisk => included.any((r) => r.unverified);
   bool get versionRisk {
     final targets = included.map((r) => r.files.first.info);
@@ -295,6 +301,13 @@ class PublishRepository {
         );
         final first = r.files.first.info;
         if (t.market == Market.apple) {
+          if (listing.data['draftId'] != null) {
+            require(
+              t.action != PublishAction.upload &&
+                  listing.data['draftVersion'] == first.version,
+              'Apple 有可编辑草稿，请选择对应版本并明确提审，或先在后台处理',
+            );
+          }
           final local = iosVersion(first.version),
               published = iosVersion(listing.version);
           require(
@@ -307,7 +320,7 @@ class PublishRepository {
           for (final file in r.files) {
             require(
               (int.tryParse(file.info.build) ?? 0) > int.parse(listing.build),
-              '版本码须大于已上架版本 ${listing.build}',
+              '版本码须大于商店现有构建 ${listing.build}',
             );
           }
         }
@@ -448,6 +461,7 @@ class PublishRepository {
     Preflight reviewed, {
     required bool acceptSignature,
     required bool acceptVersion,
+    bool acceptDraft = false,
   }) async {
     final fresh = await check(reviewed.appId);
     if (fresh.revision != reviewed.revision ||
@@ -456,6 +470,7 @@ class PublishRepository {
     }
     final included = fresh.included.toList();
     if (included.isEmpty ||
+        fresh.resumesDraft && !acceptDraft ||
         fresh.signatureRisk && !acceptSignature ||
         fresh.versionRisk && !acceptVersion ||
         included.length != fresh.results.length) {
@@ -469,6 +484,7 @@ class PublishRepository {
       'revision': fresh.revision,
       'acceptedVersionDifference': fresh.versionRisk,
       'acceptedSignatureRisk': fresh.signatureRisk,
+      'acceptedDraft': fresh.resumesDraft,
       'partial': false,
       'targets': targets,
     });

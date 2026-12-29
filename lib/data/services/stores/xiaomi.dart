@@ -132,7 +132,7 @@ extension XiaomiStore on StoreClient {
       ),
       requiredValue(info['versionName']),
       requiredValue(info['versionCode']),
-      {},
+      {'online': value(info['onlineVersionCode'])},
     );
   }
 

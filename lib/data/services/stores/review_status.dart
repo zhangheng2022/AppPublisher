@@ -36,8 +36,10 @@ extension StoreReview on StoreClient {
         if (same(data['onShelfVersionCode']) && state == '0') return _listed;
         if (!same(data['versionCode'])) return _unclear;
         return switch (state) {
-          '4' || '5' => _reviewing,
-          '1' || '8' => _rejected(data['auditReason']),
+          '4' || '5' || '12' => _reviewing,
+          '11' => const Observation(ReviewStage.withdrawn),
+          '2' || '10' => const Observation(ReviewStage.offline),
+          '1' || '8' || '13' => _rejected(data['auditReason']),
           '3' => _processing,
           _ => _unclear,
         };
@@ -46,24 +48,46 @@ extension StoreReview on StoreClient {
           (await _hon('get-app-current-release', app))['data'],
         );
         final id = checkpoints['review'] ?? job.receipt;
-        if (id == null ||
-            value(release['releaseId']) != id ||
-            !same(release['versionCode'])) {
+        if (id == null) return _unclear;
+        final current = value(release['releaseId']) == id;
+        if (current &&
+            (!same(release['versionCode']) ||
+                !{'0', '1', '2'}.contains(value(release['auditResult'])))) {
           return _unclear;
         }
+        final matches = rows(
+          (await _hon('get-audit-result', {}, {
+            'appId': [
+              {'appId': int.parse(job.remote), 'releaseId': id},
+            ],
+          }))['data'],
+        ).where((e) => value(e['releaseId']) == id);
+        if (matches.length != 1) return _unclear;
+        final audit = matches.single;
+        final verdict = value(audit['auditResult']);
+        if (current &&
+            value(release['auditResult']) != verdict &&
+            verdict == '1') {
+          return _unclear;
+        }
+        if (!current && verdict != '2') return _unclear;
         final details = object((await _hon('get-app-detail', app))['data']);
         final basic = object(details['basicInfo']);
         if (basic['packageName'] != pkg ||
             value(basic['appId']) != job.remote) {
           return _unclear;
         }
-        return switch (value(release['auditResult'])) {
+        return switch (verdict) {
           '0' => _reviewing,
           '1' =>
             same(object(details['releaseInfo'])['versionCode'])
                 ? _listed
                 : _processing,
-          '2' => _rejected(release['auditReason']),
+          '2' => _rejected(
+            audit['auditMessage'] ??
+                release['auditMessage'] ??
+                release['auditReason'],
+          ),
           _ => _unclear,
         };
       case Market.oppo:
@@ -74,6 +98,17 @@ extension StoreReview on StoreClient {
         if (info['pkg_name'] != pkg || !same(info['version_code'])) {
           return _unclear;
         }
+        final label = value(info['audit_status_name']);
+        final refusal = value(info['refuse_reason']);
+        if ({'撤销审核', '已撤回'}.contains(label) || refusal.contains('开发者申请撤销审核')) {
+          return const Observation(ReviewStage.withdrawn);
+        }
+        if (value(info['audit_status']) == '444' ||
+            {'审核不通过', '已驳回'}.contains(label)) {
+          return _rejected(refusal);
+        }
+        if ({'审核中', '待审核', '送审中'}.contains(label)) return _reviewing;
+        if (label == '已下架') return const Observation(ReviewStage.offline);
         if (value(info['audit_status']) == '111' &&
             value(info['update_info_check']) != '1') {
           return _listed;
@@ -88,7 +123,13 @@ extension StoreReview on StoreClient {
         }
         return switch (value(info['status'])) {
           '2' => _reviewing,
-          '3' => value(info['saleStatus']) == '1' ? _listed : _unclear,
+          '3' => switch (value(info['saleStatus'])) {
+            '1' => _listed,
+            '0' => _processing,
+            '2' => const Observation(ReviewStage.offline),
+            _ => _unclear,
+          },
+          '5' => const Observation(ReviewStage.withdrawn),
           '4' => _rejected(info['auditReason'] ?? info['rejectReason']),
           _ => _unclear,
         };
@@ -105,15 +146,37 @@ extension StoreReview on StoreClient {
         if (value(state['audit_status']) == '3' && same(info['VersionCode'])) {
           return _listed;
         }
-        if (code == null) return _unclear;
+        final reason = state['audit_reason'] ?? state['audit_msg'];
+        if (code == null) {
+          final hint = switch (value(state['audit_status'])) {
+            '1' => '审核中',
+            '2' => '审核不通过 · ${_rejected(reason).detail}',
+            '8' => '已撤回',
+            _ => '',
+          };
+          return hint.isEmpty
+              ? _unclear
+              : Observation(ReviewStage.unknown, '商店当前状态为$hint，未确认属于本次构建');
+        }
         return switch (value(state['audit_status'])) {
           '1' => _reviewing,
-          '2' => _rejected(state['audit_msg']),
+          '2' => _rejected(reason),
+          '8' => const Observation(ReviewStage.withdrawn),
           '3' => _processing,
           _ => _unclear,
         };
       case Market.xiaomi:
-        return _unclear;
+        final package = object(
+          (await _mi({'packageName': pkg}))['packageInfo'],
+        );
+        if (package['packageName'] != pkg || job.remote != pkg) return _unclear;
+        final online = value(package['onlineVersionCode']);
+        if ((int.tryParse(online) ?? 0) <= 0) return _unclear;
+        if (same(online)) return _listed;
+        return Observation(
+          ReviewStage.unknown,
+          '当前在架构建 $online，无法证明本次审核状态，请在后台核对',
+        );
     }
   }
 
@@ -149,9 +212,17 @@ extension StoreReview on StoreClient {
             _id(items.single) != checkpoints['item'])) {
       return _unclear;
     }
-    final itemState = _attrs(items.single)['state'];
-    if (itemState == 'REMOVED') return _unclear;
     final state = attrs['appVersionState'];
+    final itemState = _attrs(items.single)['state'];
+    if (itemState == 'REMOVED' || state == 'DEVELOPER_REJECTED') {
+      return const Observation(ReviewStage.withdrawn);
+    }
+    if (state == 'WAITING_FOR_EXPORT_COMPLIANCE') {
+      return const Observation(
+        ReviewStage.compliance,
+        '请在 App Store Connect 核实出口合规声明',
+      );
+    }
     if ({'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'}.contains(state)) {
       return _rejected();
     }

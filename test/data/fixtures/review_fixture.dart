@@ -104,6 +104,13 @@ class ReviewFixture extends LiveFixture {
             'releaseInfo': {'versionCode': 25},
           },
         });
+      case 'get-audit-result':
+        return reply({
+          'code': 0,
+          'data': [
+            {'releaseId': 'review', 'auditResult': 1},
+          ],
+        });
       case 'get-app-current-release':
         return reply({
           'code': 0,

@@ -66,7 +66,7 @@ class TaskStore {
         """
     SELECT 1 FROM reviews v JOIN release_jobs j ON v.job=j.id JOIN mock_confirmations c ON c.id=j.batch
     WHERE c.live=1 AND j.market=? AND (j.identifier=? OR (?<>'' AND j.remote=?))
-    AND v.stage NOT IN ('listed','rejected') LIMIT 1
+    AND v.stage NOT IN ('listed','rejected','withdrawn','offline') LIMIT 1
   """,
         [market, identifier, remote, remote],
       )
@@ -283,6 +283,9 @@ class TaskStore {
     }
     final changed =
         r['action'] != data['action'] || r['notes'] != data['notes'];
+    if (data['resumeDraft'] != null && batch['acceptedDraft'] != true) {
+      throw const DraftError('缺少 Apple 草稿确认');
+    }
     if (data['signatureRisk'] == true &&
         batch['acceptedSignatureRisk'] != true) {
       throw const DraftError('缺少签名风险确认');
@@ -542,7 +545,8 @@ class TaskStore {
     }
     if (j.phase == TaskPhase.submitted) {
       final manual = j.stopped;
-      final offline = j.market.name == 'xiaomi' || manual;
+      final offline =
+          manual || (j.market.name == 'xiaomi' && j.input['queryLive'] != true);
       db.execute(
         'INSERT OR IGNORE INTO reviews(job,stage,source,due,detail) VALUES(?,?,?,?,?)',
         [

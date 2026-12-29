@@ -339,7 +339,7 @@ void main() {
             'code': 0,
             'data': {'releaseId': 'other', 'auditResult': 1, 'versionCode': 25},
           })
-        : null;
+        : f.status(r);
     await queue().refreshReview(1);
     expect(review().stage, ReviewStage.unknown);
   });

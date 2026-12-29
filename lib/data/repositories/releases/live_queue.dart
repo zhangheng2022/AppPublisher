@@ -93,6 +93,12 @@ extension LiveQueue on ReleaseQueue {
           return;
         }
         if (latest.phase == TaskPhase.processing) {
+          final since = int.tryParse(steps['pollStart'] ?? '') ?? now;
+          if (steps['pollStart'] == null) api.remember('pollStart', '$now');
+          if (now - since >= const Duration(minutes: 15).inMilliseconds) {
+            _uncertain(latest, '处理超时，请核对应用详情');
+            return;
+          }
           latest.due = now + 30000;
           _save(latest);
           return;

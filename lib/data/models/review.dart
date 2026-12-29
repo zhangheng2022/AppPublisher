@@ -1,6 +1,10 @@
 enum ReviewStage {
   submitted('提审已受理'),
   reviewing('审核中'),
+  withdrawn('已撤回'),
+  offline('已下架'),
+  compliance('等待出口合规处理'),
+  scheduled('等待预约上架'),
   ready('待手动上架'),
   releasing('放行待核实'),
   processing('等待上架'),
@@ -13,8 +17,14 @@ enum ReviewStage {
   final String label;
   String labelFor(Evidence source) =>
       this == listed ? '${source.label}在架' : label;
-  bool get finished => this == listed || this == rejected;
+  bool get finished =>
+      this == listed ||
+      this == rejected ||
+      this == withdrawn ||
+      this == offline;
   bool get attention =>
+      this == compliance ||
+      this == offline ||
       this == ready ||
       this == rejected ||
       this == unknown ||

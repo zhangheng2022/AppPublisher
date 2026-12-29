@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/data/models/review.dart';
+import 'package:app_publisher/data/models/publishing.dart';
 import 'package:app_publisher/data/models/release_tasks.dart';
 import 'package:app_publisher/data/repositories/releases/release_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -154,5 +155,143 @@ void main() {
     final p = await f.repo.check(1);
     expect(p.included, hasLength(2));
     expect(p.versionRisk, true);
+  });
+  test('OPPO 识别驳回并保留意见', () async {
+    await f.submit(Market.oppo);
+    f.intercept = (r) async => r.url.path.endsWith('app/info')
+        ? reply({
+            'errno': 0,
+            'data': {
+              'pkg_name': pkg,
+              'version_code': 25,
+              'audit_status': '444',
+              'audit_status_name': '审核不通过',
+              'refuse_reason': '补充资料',
+            },
+          })
+        : null;
+    await f.local.queue.refreshReview(1);
+    expect(f.local.queue.tasks.job(1).review!.stage, ReviewStage.rejected);
+  });
+  test('Apple 仅显式同意后接管匹配的草稿', () async {
+    await f.bindOnline(Market.apple, await f.add('draft.ipa', ipa()));
+    f.intercept = (r) async {
+      if (r.url.queryParameters['filter[appVersionState]']?.startsWith(
+            'PREPARE',
+          ) ==
+          true) {
+        return reply({
+          'data': [
+            {
+              'id': 'draft',
+              'attributes': {
+                'versionString': '2.5',
+                'platform': 'IOS',
+                'appVersionState': 'PREPARE_FOR_SUBMISSION',
+              },
+              'relationships': {
+                'build': {'data': null},
+              },
+            },
+          ],
+        });
+      }
+      if (r.url.path.endsWith('/draft')) {
+        return reply({
+          'data': {'id': 'draft'},
+        });
+      }
+      return null;
+    };
+    final p = await f.repo.check(1);
+    expect(p.resumesDraft, isTrue);
+    await expectLater(
+      f.repo.confirm(p, acceptSignature: true, acceptVersion: true),
+      throwsA(isA<DraftError>()),
+    );
+    await f.repo.confirm(
+      p,
+      acceptSignature: true,
+      acceptVersion: true,
+      acceptDraft: true,
+    );
+    final q = f.local.queue;
+    for (int i = 0; i < 4; i++) {
+      q.tasks.db.execute('UPDATE release_jobs SET due=0');
+      await q.tick();
+    }
+    expect(f.calls('draft').single.method, 'PATCH');
+    expect(q.tasks.job(1).phase, TaskPhase.submitted);
+  });
+  test('OPPO 只读令牌失效限重试一次', () async {
+    await f.bindOnline(Market.oppo, await f.add('app.apk', apk()));
+    int count = 0;
+    f.intercept = (r) async => r.url.path.endsWith('/app/info') && count++ == 0
+        ? reply({'errno': 800003})
+        : null;
+    expect((await f.repo.check(1)).included, hasLength(1));
+    expect(count, 2);
+    expect(f.calls('token'), hasLength(2));
+  });
+  test('vivo 已撤回停止轮询并解除后续版本阻塞', () async {
+    await f.submit(Market.vivo);
+    f.intercept = (r) async => reply({
+      'code': 0,
+      'data': {'packageName': pkg, 'versionCode': '25', 'status': '5'},
+    });
+    await f.local.queue.refreshReview(1);
+    final tasks = f.local.queue.tasks;
+    expect(tasks.job(1).review!.stage, ReviewStage.withdrawn);
+    expect(tasks.reviewing('vivo', pkg, pkg), isFalse);
+  });
+  test('Apple 出口合规待办', () async {
+    await f.submit(Market.apple, manual: true);
+    f.state = 'WAITING_FOR_EXPORT_COMPLIANCE';
+    await f.local.queue.refreshReview(1);
+    expect(f.local.queue.tasks.job(1).review!.stage, ReviewStage.compliance);
+  });
+
+  test('荣耀使用对应申请的审核意见', () async {
+    await f.submit(Market.honor);
+    f.intercept = (r) async => r.url.path.endsWith('get-audit-result')
+        ? reply({
+            'code': 0,
+            'data': [
+              {'releaseId': 'review', 'auditResult': 2, 'auditMessage': '补充资料'},
+            ],
+          })
+        : f.status(r);
+    await f.local.queue.refreshReview(1);
+    final rev = f.local.queue.tasks.job(1).review!;
+    expect(rev.stage, ReviewStage.rejected);
+    expect(rev.detail, contains('补充资料'));
+    expect(f.calls('get-audit-result'), hasLength(1));
+  });
+  test('小米包版本与在架版本分离', () async {
+    await f.bindOnline(Market.xiaomi, await f.add('pine.apk', apk()));
+    f.intercept = (r) async => r.url.path.endsWith('query')
+        ? reply({
+            'result': 0,
+            'updateVersion': true,
+            'packageInfo': {
+              'appName': name,
+              'packageName': pkg,
+              'versionCode': 24,
+              'versionName': '2.4',
+              'onlineVersionCode': 22,
+            },
+          })
+        : null;
+    final p = await f.repo.check(1);
+    expect(p.included.single.toJson()['onlineBuild'], '22');
+  });
+  test('应用宝无版本驳回仅作提示', () async {
+    await f.submit(Market.tencent);
+    f.intercept = (r) async => r.url.path.endsWith('query_app_update_status')
+        ? reply({'ret': 0, 'audit_status': 2, 'audit_reason': '补充资料'})
+        : f.status(r);
+    await f.local.queue.refreshReview(1);
+    expect(f.local.queue.tasks.job(1).review!.stage, ReviewStage.unknown);
+    expect(f.local.queue.tasks.job(1).review!.detail, contains('补充资料'));
   });
 }

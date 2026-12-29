@@ -76,6 +76,12 @@ class PreflightPanel extends StatelessWidget {
               () => vm.acknowledge(signatureRisk: !vm.signature),
             ),
           ],
+          if (no.isEmpty && report.resumesDraft)
+            _Risk(
+              '确认接管所列 Apple 草稿并绑定本次构建',
+              vm.resumeDraft,
+              () => vm.acknowledge(draftRisk: !vm.resumeDraft),
+            ),
           if (no.isEmpty && report.versionRisk)
             _Risk(
               '确认渠道版本差异 · ${yes.map((r) => r.files.first.info.version).toSet().join(" / ")}',
@@ -158,9 +164,15 @@ class _Result extends StatelessWidget {
         ),
         if (r.listing case final info?) ...[
           Text(
-            '线上版本 · ${info.version}${info.build.isEmpty ? "" : " (${info.build})"}${info.app.name == r.link?.remote.name ? "" : " · ${info.app.name}"}',
+            '线上版本 · ${info.onlineVersion}${info.onlineBuild.isEmpty ? (info.onlineVersion.isEmpty ? "待核实" : "") : " (${info.onlineBuild})"}${info.app.name == r.link?.remote.name ? "" : " · ${info.app.name}"}',
             style: muted,
           ),
+          if (info.data['draftId'] != null)
+            Text(
+              '接管 Apple 草稿 ${info.data["draftId"]} · ${info.data["draftVersion"]} · 原构建 ID ${info.data["draftBuild"] == "" ? "未绑定" : info.data["draftBuild"]}',
+            ),
+          if (info.data.containsKey('online') && info.onlineBuild != info.build)
+            Text('最新包 · ${info.version} (${info.build})', style: muted),
           if (row.action != PublishAction.upload) ...[
             const Text('将更新商店资料并提交审核。'),
             for (final field in r.extras.entries)

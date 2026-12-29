@@ -44,7 +44,7 @@ extension ReviewQueue on ReleaseQueue {
     final pending = _reviews[id];
     if (pending != null && releaseRevision == null) return pending;
     final j = tasks.job(id), r = j.review;
-    if (r == null || j.market == Market.xiaomi) {
+    if (r == null) {
       throw const DraftError('请在后台核对该版本');
     }
     if (pending != null || _occupied(j.account)) {
@@ -96,7 +96,9 @@ extension ReviewQueue on ReleaseQueue {
         now,
         result: result,
         source: source,
-        due: manual || j.market == Market.xiaomi
+        due:
+            manual ||
+                j.market == Market.xiaomi && result.stage == ReviewStage.unknown
             ? null
             : _nextReview(result.stage, j.id),
         limited: manual ? j.review!.limited : 0,

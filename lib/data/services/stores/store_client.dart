@@ -60,6 +60,9 @@ class Listing {
   final String version, build, block;
   final Json data;
   final Fields defaults;
+  String get onlineBuild =>
+      data.containsKey('online') ? value(data['online']) : build;
+  String get onlineVersion => onlineBuild == build ? version : '';
   // Binding an APK changes the draft state and pending version only.
   String get huaweiMetadata => Listing(app, version, build, {
     'language': data['language'],

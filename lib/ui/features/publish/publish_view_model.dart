@@ -52,7 +52,7 @@ class PublishViewModel extends ChangeNotifier {
   String? error, message;
   int? lastBatch;
   bool get unsaved => repo.isUnsaved(draft);
-  bool busy = false, signature = false, versions = false;
+  bool busy = false, signature = false, versions = false, resumeDraft = false;
   bool _closed = false;
   int _visit = 0;
   Timer? _pending;
@@ -74,7 +74,7 @@ class PublishViewModel extends ChangeNotifier {
     draft = restored;
     lastBatch = null;
     signature = false;
-    versions = false;
+    versions = resumeDraft = false;
     message = '已将被驳回的版本放回草稿，请换包并重新预检。';
     error = null;
     report = null;
@@ -117,8 +117,9 @@ class PublishViewModel extends ChangeNotifier {
     }
   }
 
-  void acknowledge({bool? signatureRisk, bool? versionRisk}) {
+  void acknowledge({bool? signatureRisk, bool? versionRisk, bool? draftRisk}) {
     if (busy) return;
+    resumeDraft = draftRisk ?? resumeDraft;
     signature = signatureRisk ?? signature;
     versions = versionRisk ?? versions;
     notifyListeners();
@@ -148,7 +149,7 @@ class PublishViewModel extends ChangeNotifier {
   }
 
   void _markEdited({bool typing = false}) {
-    signature = versions = false;
+    signature = versions = resumeDraft = false;
     message = null;
     report = null;
     repo.markEdited(draft);
@@ -367,7 +368,7 @@ class PublishViewModel extends ChangeNotifier {
   void back() {
     if (busy) return;
     report = null;
-    signature = versions = false;
+    signature = versions = resumeDraft = false;
     error = null;
     refresh();
     notifyListeners();
@@ -396,7 +397,7 @@ class PublishViewModel extends ChangeNotifier {
     final visit = _visit;
     await _run(() async {
       signature = false;
-      versions = false;
+      versions = resumeDraft = false;
       final checked = await repo.check(appId);
       if (visit == _visit) report = checked;
     });
@@ -409,6 +410,7 @@ class PublishViewModel extends ChangeNotifier {
         r.included.isNotEmpty &&
         r.included.length == r.results.length &&
         (!r.signatureRisk || signature) &&
+        (!r.resumesDraft || resumeDraft) &&
         (!r.versionRisk || versions);
   }
 
@@ -421,6 +423,7 @@ class PublishViewModel extends ChangeNotifier {
         r,
         acceptSignature: signature,
         acceptVersion: versions,
+        acceptDraft: resumeDraft,
       );
       report = null;
       draft = repo.read(appId);

@@ -14,6 +14,22 @@ String _sign(Fields fields, String secret) {
   ).convert(utf8.encode(plain)).toString();
 }
 
+void business(Object? code, String reason) {
+  if (value(code) == '0') return;
+  final number = int.tryParse(value(code));
+  if (number == null || number == 0) {
+    throw const StoreFailure('商店未返回有效业务码，请查询结果');
+  }
+  final hint = switch (number) {
+    204144660 => '华为仍在编译，请等待处理并核对草稿',
+    20076 => '请在荣耀后台补充应用简介',
+    4000045 || 4000049 => '请核对应用宝安装包架构与上传标志',
+    911215 => 'OPPO 应用正在审核，请核对当前申请',
+    _ => reason,
+  };
+  throw StoreFailure('$hint（错误码 $number）');
+}
+
 extension AndroidStore on StoreClient {
   Future<Json> _hw(
     String path,
@@ -32,7 +48,7 @@ extension AndroidStore on StoreClient {
       json: body,
       write: method != 'GET',
     );
-    require(value(object(r['ret'])['code']) == '0', '华为返回业务错误，请核对应用状态');
+    business(object(r['ret'])['code'], '华为返回业务错误，请核对应用状态');
     return r;
   }
 
@@ -43,13 +59,18 @@ extension AndroidStore on StoreClient {
       headers: {'Authorization': 'Bearer ${await token()}'},
       method: data == null ? 'GET' : 'POST',
       json: data,
-      write: data != null,
+      write: data != null && path != 'get-audit-result',
     );
-    require(r['code'] == 0, '荣耀请求未成功，请检查权限或在审申请');
+    business(r['code'], '荣耀请求未成功，请检查权限或在审申请');
     return r;
   }
 
-  Future<Json> _op(String route, Fields data, {bool post = false}) async {
+  Future<Json> _op(
+    String route,
+    Fields data, {
+    bool post = false,
+    bool refresh = true,
+  }) async {
     final fields = {
       'access_token': await token(),
       'timestamp': '${now ~/ 1000}',
@@ -63,7 +84,14 @@ extension AndroidStore on StoreClient {
       form: post ? fields : null,
       write: route == 'app/upd',
     );
-    require(r['errno'] == 0, 'OPPO 业务请求未成功');
+    if (value(r['errno']) == '800003') {
+      access._tokens.remove((account.id, account.revision));
+      if (refresh && route != 'app/upd') {
+        return _op(route, data, post: post, refresh: false);
+      }
+      throw const StoreFailure('OPPO 令牌失效（800003），请重新核验账号', refused: true);
+    }
+    business(r['errno'], 'OPPO 业务请求未成功');
     return r;
   }
 
@@ -86,13 +114,10 @@ extension AndroidStore on StoreClient {
       files: file == null ? null : {'file': file.multipart('file')},
       write: method != 'app.query.details',
     );
-    require(
-      r['code'] == 0 &&
-          (r['subCode'] == null ||
-              r['subCode'] == '' ||
-              value(r['subCode']) == '0'),
-      'vivo 返回业务错误，请核对应用及资料',
-    );
+    business(r['code'], 'vivo 网关拒绝请求，请核对签名与授权');
+    if (r['subCode'] != null && r['subCode'] != '') {
+      business(r['subCode'], 'vivo 返回业务错误，请核对应用及资料');
+    }
     return r;
   }
 
@@ -111,7 +136,7 @@ extension AndroidStore on StoreClient {
       form: fields,
       write: api == 'update_app',
     );
-    require(r['ret'] == 0, '应用宝拒绝请求，请核对主账号及应用权限');
+    business(r['ret'], '应用宝拒绝请求，请核对主账号及应用权限');
     return r;
   }
 
