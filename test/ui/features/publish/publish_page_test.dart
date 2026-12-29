@@ -497,6 +497,33 @@ void onlineTests() {
     await t.pumpAndSettle();
     expect(apple.first, original);
     expect(ios, findsOneWidget);
+
+    await t.binding.setSurfaceSize(const Size(1264, 681));
+    await t.pumpAndSettle();
+    await t.tap(next);
+    await t.pumpAndSettle();
+    expect(
+      t.getTopLeft(find.text('Android')).dy,
+      t.getTopLeft(find.text('iOS')).dy,
+    );
+    await t.runAsync(vm.check);
+    await t.pumpAndSettle();
+    expect(find.text('预检通过 · 2'), findsOneWidget);
+    expect(
+      t.getTopLeft(find.text('华为')).dy,
+      t.getTopLeft(find.text('Apple')).dy,
+    );
+    expect(
+      find.textContaining(RegExp(r'^SHA-256 [a-f0-9]{64}$')),
+      findsNWidgets(2),
+    );
+    expect(vm.canConfirm, isFalse);
+    await t.binding.setSurfaceSize(const Size(490, 681));
+    await t.pumpAndSettle();
+    expect(
+      t.getTopLeft(find.text('华为')).dy,
+      lessThan(t.getTopLeft(find.text('Apple')).dy),
+    );
   });
 
   testWidgets('单渠道先核对安装包和发布方式，窄窗滚动仍可预检，取消清空保留草稿', (tester) async {

@@ -102,7 +102,7 @@ void main() {
     expect(q.tasks.job(1).phase, TaskPhase.staged);
     expect(q.tasks.job(2).phase, TaskPhase.waiting);
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(1080, 920));
+    await tester.binding.setSurfaceSize(const Size(1264, 681));
     final container = ProviderContainer(
       overrides: [localRepositories.overrideWith((_) => f.local)],
     );
@@ -126,6 +126,12 @@ void main() {
 
     await tap('查看待办');
     expect(find.textContaining('等待重试 1'), findsOneWidget);
+    final logs = find.text('操作记录').hitTestable();
+    expect(logs, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(logs.first).dx,
+      lessThan(tester.getTopLeft(logs.last).dx),
+    );
     await tap('继续提审');
     expect(find.text('修复离线同步问题'), findsOneWidget);
     await tap('审核通过后自动上架');
@@ -144,6 +150,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     await tap('发布记录');
+    expect(find.text('2 个目标 · 华为、荣耀'), findsOneWidget);
     await tap('  #1');
     expect(find.textContaining('提审已受理 1'), findsOneWidget);
     await tap('取消目标');

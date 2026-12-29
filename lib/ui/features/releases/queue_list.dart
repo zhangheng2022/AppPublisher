@@ -255,38 +255,94 @@ class _QueueListState extends ConsumerState<QueueList> {
                     ),
                   ],
                 ),
-              for (final b in visible)
-                FItem(
-                  key: ValueKey(b.id),
-                  prefix: Icon(switch (b.group) {
-                    BatchGroup.attention => FLucideIcons.circleAlert,
-                    BatchGroup.running => FLucideIcons.clock,
-                    BatchGroup.finished => FLucideIcons.history,
-                  }, color: b.attention ? context.theme.colors.error : null),
-                  title: Text(
-                    appId == null
-                        ? '${b.name} · ${versions[b.id]}  #${b.id}'
-                        : '${b.group.label} · ${b.summary}',
-                    style: appId == null
-                        ? null
-                        : context.theme.typography.body.md.copyWith(
-                            fontWeight: .w600,
+              if (visible.isNotEmpty)
+                FCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, b) in visible.indexed) ...[
+                        if (i > 0)
+                          FDivider(
+                            style: .delta(padding: .value(EdgeInsets.zero)),
                           ),
-                    maxLines: 5,
+                        _batch(context, b, versions[b.id] ?? '版本记录异常'),
+                      ],
+                    ],
                   ),
-                  subtitle: Text(
-                    appId != null
-                        ? '${versions[b.id]}  #${b.id}  ·  ${releaseDate(b.created)}  ·  ${b.jobs.length} 个目标'
-                        : '${b.group.label} · ${b.summary}\n${releaseDate(b.created)} · ${b.jobs.length} 个目标',
-                    maxLines: 10,
-                  ),
-                  suffix: const Icon(FLucideIcons.chevronRight),
-                  onPress: () => context.push('/releases/batch/${b.id}'),
                 ),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _batch(BuildContext context, BatchSummary b, String version) {
+    final theme = context.theme;
+    final muted = theme.typography.body.sm.copyWith(
+      color: theme.colors.mutedForeground,
+    );
+    final title = Text(
+      appId == null ? '${b.name} · $version  #${b.id}' : '$version  #${b.id}',
+      style: theme.typography.body.md.copyWith(fontWeight: .w600),
+      maxLines: 5,
+    );
+    final channels = Text(
+      '${b.jobs.length} 个目标 · ${b.jobs.map((j) => j.market.label).toSet().join("、")}',
+      style: muted,
+      maxLines: 5,
+    );
+    final date = Text(releaseDate(b.created), style: muted);
+    final status = Text(
+      '${b.group.label} · ${b.summary}',
+      maxLines: 10,
+      style: theme.typography.body.sm.copyWith(
+        color: b.attention ? theme.colors.error : theme.colors.foreground,
+      ),
+    );
+    return FItem(
+      key: ValueKey(b.id),
+      style: .delta(
+        padding: .value(
+          const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+        ),
+        backgroundColor: FVariants(null, variants: const {}),
+        contentDecoration: .delta([
+          .base(.shapeDelta(color: theme.colors.card)),
+        ]),
+      ),
+      prefix: Icon(switch (b.group) {
+        BatchGroup.attention => FLucideIcons.circleAlert,
+        BatchGroup.running => FLucideIcons.clock,
+        BatchGroup.finished => FLucideIcons.history,
+      }, color: b.attention ? theme.colors.error : null),
+      title: LayoutBuilder(
+        builder: (context, size) {
+          if (size.maxWidth < MediaQuery.textScalerOf(context).scale(600)) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 3,
+              children: [title, status, channels, date],
+            );
+          }
+          return Row(
+            spacing: 16,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [title, channels],
+                ),
+              ),
+              Expanded(child: status),
+              date,
+            ],
+          );
+        },
+      ),
+      suffix: const Icon(FLucideIcons.chevronRight),
+      onPress: () => context.push('/releases/batch/${b.id}'),
     );
   }
 }

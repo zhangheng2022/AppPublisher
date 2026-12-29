@@ -29,7 +29,7 @@ class PlatformPanels extends StatelessWidget {
     builder: (context, constraints) {
       final width = constraints.maxWidth;
       final paired =
-          children.length == 2 &&
+          children.length > 1 &&
           width >= 800 &&
           MediaQuery.textScalerOf(context).scale(14) <= 18;
       return Wrap(

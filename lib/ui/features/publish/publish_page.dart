@@ -407,59 +407,59 @@ class _EditorState extends ConsumerState<_Editor> {
               Text(error, style: TextStyle(color: context.theme.colors.error)),
               if (vm.unsaved) OptionButton('重试保存', false, vm.save),
             ],
-            if (review) ...[
-              const Text('请核对每个渠道的安装包与发布方式。确认后将上传，选择提审的版本会同时送审。'),
-              const SizedBox(height: 14),
-              PreflightPanel(vm, fix, confirm),
-            ] else ...[
+            if (review)
+              PreflightPanel(vm, fix, confirm)
+            else ...[
               if (packages) ...[
                 if (libraryState?.message case final String message)
                   Text(message),
                 if (vm.message case final String message) Text(message),
-                PlatformPanels(
-                  children: [
-                    for (final id in identities)
-                      _platform(
-                        context,
-                        rows.where((r) => r.identity == id).toList(),
-                        missing,
-                      ),
-                  ],
-                ),
               ] else ...[
-                const Text('预检只查询商店，确认后才会上传。单独设置的渠道将保留原方式。'),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final action in [
-                      PublishAction.upload,
-                      PublishAction.automatic,
-                    ])
-                      OptionButton(
-                        action == PublishAction.upload
-                            ? '统一仅上传'
-                            : '统一提审 · 审核通过后自动上架',
-                        unified.isNotEmpty &&
-                            unified.every((r) => r.action == action),
-                        busy || unified.isEmpty
-                            ? null
-                            : () => vm.edit(() {
-                                for (final row in unified) {
-                                  row.action = action;
-                                }
-                              }),
-                      ),
-                  ],
+                SectionHeading(
+                  '发布方式',
+                  action: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final action in [
+                        PublishAction.upload,
+                        PublishAction.automatic,
+                      ])
+                        OptionButton(
+                          action == PublishAction.upload
+                              ? '统一仅上传'
+                              : '统一提审 · 审核通过后自动上架',
+                          unified.isNotEmpty &&
+                              unified.every((r) => r.action == action),
+                          busy || unified.isEmpty
+                              ? null
+                              : () => vm.edit(() {
+                                  for (final row in unified) {
+                                    row.action = action;
+                                  }
+                                }),
+                        ),
+                    ],
+                  ),
                 ),
-                if (unified.isEmpty) const Text('所有渠道均已单独设置。展开渠道可恢复跟随统一方式。'),
+                const SizedBox(height: 6),
+                Text(
+                  unified.isEmpty
+                      ? '所有渠道均已单独设置。展开渠道可恢复跟随统一方式。'
+                      : '预检只查询商店，确认后才会上传。展开渠道可单独设置，统一修改时会跳过该渠道。',
+                  style: context.theme.typography.body.sm.copyWith(
+                    color: context.theme.colors.mutedForeground,
+                  ),
+                ),
                 if (rows.any(
                   (r) =>
                       r.market == Market.xiaomi &&
                       r.action == PublishAction.upload,
                 ))
-                  const Text('小米上传即提审，请选择提审方式或移出本次发布。'),
+                  Text(
+                    '小米上传即提审，请选择提审方式或移出本次发布。',
+                    style: TextStyle(color: context.theme.colors.error),
+                  ),
                 const SizedBox(height: 14),
                 FTextField(
                   readOnly: busy,
@@ -478,15 +478,17 @@ class _EditorState extends ConsumerState<_Editor> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                for (final identity in identities) ...[
-                  SectionHeading(
-                    '${identity.platform} · ${identity.identifier}',
-                  ),
-                  const SizedBox(height: 12),
-                  for (final row in rows.where((r) => r.identity == identity))
-                    _selected(context, row),
-                ],
               ],
+              PlatformPanels(
+                children: [
+                  for (final id in identities)
+                    _platform(
+                      context,
+                      rows.where((r) => r.identity == id).toList(),
+                      missing,
+                    ),
+                ],
+              ),
               if (rows.isEmpty) const Text('请点击「调整渠道」选择本次发布范围。'),
             ],
           ],
@@ -501,15 +503,29 @@ class _EditorState extends ConsumerState<_Editor> {
     Set<DraftTarget> missing,
   ) {
     final identity = rows.first.identity;
+    final theme = context.theme;
+    final muted = theme.typography.body.sm.copyWith(
+      color: theme.colors.mutedForeground,
+    );
+    if (!packages) {
+      return TaskPanel(
+        children: [
+          SectionHeading(
+            identity.platform,
+            action: Text(identity.identifier, style: muted),
+          ),
+          for (final row in rows) ...[
+            FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
+            _selected(context, row),
+          ],
+        ],
+      );
+    }
     final multiple = rows.length > 1;
     final shared = rows.where((r) => !multiple || !r.packageOverride);
     final hashes = shared.expand((r) => r.hashes).nonNulls.toSet();
     final mixed = shared.any((r) => !r.hashes.toSet().containsAll(hashes));
     final count = rows.where(missing.contains).length;
-    final theme = context.theme;
-    final muted = theme.typography.body.sm.copyWith(
-      color: theme.colors.mutedForeground,
-    );
     return TaskPanel(
       children: [
         Column(
@@ -587,7 +603,7 @@ class _EditorState extends ConsumerState<_Editor> {
         .toSet()
         .join(' / ');
     final theme = context.theme;
-    final content = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FItem(
@@ -598,22 +614,18 @@ class _EditorState extends ConsumerState<_Editor> {
             ]),
             padding: .value(const EdgeInsets.all(6)),
           ),
-          prefix: packages ? null : const Icon(FLucideIcons.squareCheck),
           title: Text(
             '${row.market.label}  ·  ${account?.display ?? "原账号已删除"}',
             maxLines: 6,
-            style:
-                (packages
-                        ? theme.typography.body.md
-                        : theme.typography.display.lg)
-                    .copyWith(fontWeight: .w600),
+            style: theme.typography.body.md.copyWith(fontWeight: .w600),
           ),
           subtitle: LayoutBuilder(
             builder: (context, size) => Wrap(
               spacing: 10,
               runSpacing: 2,
               children: [
-                if (!packages) Text(row.identifier, maxLines: 6),
+                if (!packages && row.actionOverride) const Text('单独设置'),
+                if (!packages && row.notes != null) const Text('独立更新说明'),
                 if (open && !stale)
                   Text(
                     '${link.remote.name} · ${link.remote.remoteId}',
@@ -653,10 +665,7 @@ class _EditorState extends ConsumerState<_Editor> {
         if (open) ...[
           FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
           Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: packages ? 4 : 18,
-              vertical: 14,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 10,
@@ -691,11 +700,6 @@ class _EditorState extends ConsumerState<_Editor> {
           ),
         ],
       ],
-    );
-    if (packages) return content;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: FCard(child: content),
     );
   }
 }

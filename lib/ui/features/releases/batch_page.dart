@@ -49,6 +49,9 @@ class BatchPage extends ConsumerWidget {
           );
         }
         final settings = queue.settings;
+        final muted = context.theme.typography.body.sm.copyWith(
+          color: context.theme.colors.mutedForeground,
+        );
         return PublisherPage(
           publishing: true,
           title: '任务详情 · #$id',
@@ -56,24 +59,27 @@ class BatchPage extends ConsumerWidget {
           children: [
             SectionHeading(
               '${b.name} · ${_builds(b)}',
-              action: FBadge(
-                variant: .secondary,
-                child: Text('${b.jobs.length} 个目标'),
-              ),
+              action: _BatchControls(queue, b),
             ),
-            const SizedBox(height: 6),
-            Text(
-              releaseDate(b.created),
-              style: context.theme.typography.body.sm.copyWith(
-                color: context.theme.colors.mutedForeground,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              b.summary,
-              style: context.theme.typography.body.md.copyWith(
-                fontWeight: .w600,
-              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  b.summary,
+                  style: context.theme.typography.body.md.copyWith(
+                    fontWeight: .w600,
+                  ),
+                ),
+                Text('${b.jobs.length} 个目标', style: muted),
+                Text(releaseDate(b.created), style: muted),
+                Text(
+                  '最多并行 ${settings.parallel} 个任务 · 自动重试上限 ${settings.retries} 次',
+                  style: muted,
+                ),
+              ],
             ),
             if (queue.error case final String error)
               FItem(
@@ -82,16 +88,12 @@ class BatchPage extends ConsumerWidget {
                 suffix: const Icon(FLucideIcons.refreshCw),
                 onPress: queue.restart,
               ),
-            const SizedBox(height: 14),
-            _BatchControls(queue, b),
-            const SizedBox(height: 12),
-            Text(
-              '同时执行最多 ${settings.parallel} 个任务 · 最多自动重试 ${settings.retries} 次',
-              style: context.theme.typography.body.sm.copyWith(
-                color: context.theme.colors.mutedForeground,
-              ),
+            const SizedBox(height: 16),
+            PlatformPanels(
+              children: [
+                for (final j in b.jobs) JobPanel(queue, j, key: ValueKey(j.id)),
+              ],
             ),
-            for (final j in b.jobs) JobPanel(queue, j, key: ValueKey(j.id)),
           ],
         );
       },
