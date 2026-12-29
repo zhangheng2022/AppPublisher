@@ -151,19 +151,21 @@ class _EditorState extends ConsumerState<_Editor> {
             .toSet();
         if (files.length != 2 ||
             !kinds.containsAll([ApkKind.arm32, ApkKind.arm64])) {
-          messages.add('${entry.key.identifier} 有多个安装包，请指定共用包或按渠道选择');
+          messages.add('${entry.key.identifier} 有多个安装包，请从历史包中选择或展开渠道单独选包');
           continue;
         }
         if (vm.library.find(files.first)!.info.apkKind == ApkKind.arm64) {
           files.insert(0, files.removeLast());
         }
       }
+      final targets = {
+        for (final row in rows)
+          if (row.identity == entry.key) row.linkId,
+      };
       final notes = vm.applyGroup(
         identity: entry.key,
-        selected: {
-          for (final row in rows)
-            if (row.identity == entry.key) row.linkId,
-        },
+        selected: targets,
+        followPackage: targets.length == 1 ? targets : const {},
         hashes: files,
         action: null,
       );
@@ -274,10 +276,14 @@ class _EditorState extends ConsumerState<_Editor> {
                     !r.candidates(vm.library, vm.appId).any((p) => p.hash == h),
               ),
             )
-            .length;
+            .toSet();
+        final identities = rows.map((r) => r.identity).toSet();
+        final status = packages && !review
+            ? '${rows.length - missing.length}/${rows.length} 个渠道已选包'
+            : '${rows.length} 个渠道';
         return PublisherPage(
           key: ValueKey(step),
-          title: labels[step],
+          title: name,
           publishing: true,
           backLabel: step == 0 ? '返回' : '上一步',
           onBack: () {
@@ -327,14 +333,19 @@ class _EditorState extends ConsumerState<_Editor> {
                           child: const Text('确定清空'),
                         ),
                       ] else ...[
-                        OptionButton(
-                          '清空草稿',
-                          false,
-                          busy ? null : () => setState(() => clearing = true),
+                        FButton(
+                          size: .sm,
+                          variant: .ghost,
+                          mainAxisSize: .min,
+                          onPress: busy
+                              ? null
+                              : () => setState(() => clearing = true),
+                          child: const Text('清空草稿'),
                         ),
                         FButton(
                           mainAxisSize: .min,
-                          onPress: busy || rows.isEmpty || missing > 0
+                          variant: missing.isNotEmpty ? .secondary : .primary,
+                          onPress: busy || rows.isEmpty || missing.isNotEmpty
                               ? null
                               : packages
                               ? next
@@ -351,31 +362,45 @@ class _EditorState extends ConsumerState<_Editor> {
                     ],
                   ),
                 ),
-          header: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SectionHeading(
-                name,
-                action: review
-                    ? null
-                    : OptionButton('调整渠道', false, busy ? null : adjust),
-              ),
-              const SizedBox(height: 8),
-              Text('${rows.length} 个渠道 · ${vm.unsaved ? "尚未保存" : "草稿已保存"}'),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 6,
-                children: [
-                  for (final (i, label) in labels.indexed)
-                    FBadge(
-                      variant: i == step ? .primary : .secondary,
-                      child: Text('${i + 1}  $label'),
+          header: Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
+              runSpacing: 10,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final (i, label) in labels.indexed)
+                      Semantics(
+                        selected: i == step,
+                        child: FBadge(
+                          variant: i == step ? .primary : .secondary,
+                          child: Text('${i + 1}  $label'),
+                        ),
+                      ),
+                  ],
+                ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '$status · ${vm.unsaved ? "尚未保存" : "草稿已保存"}',
+                      style: context.theme.typography.body.sm.copyWith(
+                        color: context.theme.colors.mutedForeground,
+                      ),
                     ),
-                ],
-              ),
-              const SizedBox(height: 20),
-            ],
+                    if (!review)
+                      OptionButton('调整渠道', false, busy ? null : adjust),
+                  ],
+                ),
+              ],
+            ),
           ),
           children: [
             if (vm.error case final String error) ...[
@@ -388,8 +413,33 @@ class _EditorState extends ConsumerState<_Editor> {
               PreflightPanel(vm, fix, confirm),
             ] else ...[
               if (packages) ...[
+                if (libraryState?.message case final String message)
+                  Text(message),
                 if (vm.message case final String message) Text(message),
-                if (missing > 0) Text('还有 $missing 个渠道需要选择有效安装包。'),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    final paired =
+                        identities.length == 2 &&
+                        width >= 800 &&
+                        MediaQuery.textScalerOf(context).scale(14) <= 18;
+                    return Wrap(
+                      spacing: 16,
+                      runSpacing: 16,
+                      children: [
+                        for (final id in identities)
+                          SizedBox(
+                            width: paired ? (width - 16) / 2 : width,
+                            child: _platform(
+                              context,
+                              rows.where((r) => r.identity == id).toList(),
+                              missing,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
               ] else ...[
                 const Text('预检只查询商店，确认后才会上传。单独设置的渠道将保留原方式。'),
                 const SizedBox(height: 10),
@@ -441,34 +491,17 @@ class _EditorState extends ConsumerState<_Editor> {
                     },
                   ),
                 ),
-              ],
-              const SizedBox(height: 18),
-              if (rows.isEmpty) const Text('请点击「调整渠道」选择本次发布范围。'),
-              for (final identity in rows.map((r) => r.identity).toSet()) ...[
-                SectionHeading('${identity.platform} · ${identity.identifier}'),
-                if (packages) ...[
-                  const SizedBox(height: 8),
-                  ImportPanel(vm.appId, identity, key: ValueKey(identity)),
-                  const Text('选择共用包，或展开渠道单独更换。'),
-                  for (final p
-                      in rows
-                          .firstWhere((r) => r.identity == identity)
-                          .candidates(vm.library, vm.appId))
-                    FItem(
-                      prefix: const Icon(FLucideIcons.package),
-                      title: Text(p.filename, maxLines: 6),
-                      subtitle: Text(
-                        '${p.info.version} (${p.info.build}) · ${p.info.apkKind?.label ?? "IPA"} · ${p.info.signature.status.label}',
-                        maxLines: 5,
-                      ),
-                      suffix: const Text('设为共用'),
-                      onPress: busy ? null : () => assign([p.hash]),
-                    ),
+                const SizedBox(height: 18),
+                for (final identity in identities) ...[
+                  SectionHeading(
+                    '${identity.platform} · ${identity.identifier}',
+                  ),
+                  const SizedBox(height: 12),
+                  for (final row in rows.where((r) => r.identity == identity))
+                    _selected(context, row),
                 ],
-                const SizedBox(height: 12),
-                for (final row in rows.where((r) => r.identity == identity))
-                  _selected(context, row),
               ],
+              if (rows.isEmpty) const Text('请点击「调整渠道」选择本次发布范围。'),
             ],
           ],
         );
@@ -476,7 +509,79 @@ class _EditorState extends ConsumerState<_Editor> {
     );
   }
 
-  Widget _selected(BuildContext context, DraftTarget row) {
+  Widget _platform(
+    BuildContext context,
+    List<DraftTarget> rows,
+    Set<DraftTarget> missing,
+  ) {
+    final identity = rows.first.identity;
+    final multiple = rows.length > 1;
+    final shared = rows.where((r) => !multiple || !r.packageOverride);
+    final hashes = shared.expand((r) => r.hashes).nonNulls.toSet();
+    final mixed = shared.any((r) => !r.hashes.toSet().containsAll(hashes));
+    final count = rows.where(missing.contains).length;
+    final theme = context.theme;
+    final muted = theme.typography.body.sm.copyWith(
+      color: theme.colors.mutedForeground,
+    );
+    return TaskPanel(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 4,
+          children: [
+            SectionHeading(
+              identity.platform,
+              action: Text(
+                count == 0
+                    ? '已选包'
+                    : multiple
+                    ? '$count 个渠道待选包'
+                    : '待选包',
+                style: count == 0
+                    ? muted
+                    : muted.copyWith(color: theme.colors.primary),
+              ),
+            ),
+            Text(identity.identifier, style: muted),
+          ],
+        ),
+        ImportPanel(
+          vm.appId,
+          identity,
+          key: ValueKey(identity),
+          candidates: rows.first.candidates(vm.library, vm.appId),
+          selected: mixed ? const {} : hashes,
+          multiple: multiple,
+          onSelect: shared.isEmpty ? null : (p) => assign([p.hash]),
+        ),
+        FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
+        if (multiple)
+          Text(
+            shared.isEmpty
+                ? '各渠道独立选包，展开可更换'
+                : mixed
+                ? '各渠道选包不同，选择共用包可统一更换'
+                : '默认共用安装包，展开渠道可单独更换',
+            style: muted,
+          ),
+        for (final row in rows)
+          _selected(
+            context,
+            row,
+            showPackage:
+                multiple &&
+                (row.packageOverride || missing.contains(row) || mixed),
+          ),
+      ],
+    );
+  }
+
+  Widget _selected(
+    BuildContext context,
+    DraftTarget row, {
+    bool showPackage = false,
+  }) {
     final open = expanded == row.linkId;
     final account = vm.accounts.find(row.accountId);
     final link = vm.accounts.links.where((l) => l.id == row.linkId).firstOrNull;
@@ -496,99 +601,115 @@ class _EditorState extends ConsumerState<_Editor> {
         .toSet()
         .join(' / ');
     final theme = context.theme;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FItem(
+          style: .delta(
+            backgroundColor: FVariants(null, variants: const {}),
+            contentDecoration: .delta([
+              .base(.shapeDelta(color: theme.colors.card)),
+            ]),
+            padding: .value(const EdgeInsets.all(6)),
+          ),
+          prefix: packages ? null : const Icon(FLucideIcons.squareCheck),
+          title: Text(
+            '${row.market.label}  ·  ${account?.display ?? "原账号已删除"}',
+            maxLines: 6,
+            style:
+                (packages
+                        ? theme.typography.body.md
+                        : theme.typography.display.lg)
+                    .copyWith(fontWeight: .w600),
+          ),
+          subtitle: LayoutBuilder(
+            builder: (context, size) => Wrap(
+              spacing: 10,
+              runSpacing: 2,
+              children: [
+                if (!packages) Text(row.identifier, maxLines: 6),
+                if (open && !stale)
+                  Text(
+                    '${link.remote.name} · ${link.remote.remoteId}',
+                    maxLines: 6,
+                  ),
+                if (verified[(identity: row.identity, market: row.market)]
+                    case final Lookup lookup)
+                  Text('线上 ${lookup.version}'),
+                if (!packages || showPackage)
+                  Text(
+                    packages
+                        ? [
+                            version,
+                            if (row.packageOverride) '独立包',
+                            if (files.any(
+                              (p) =>
+                                  p?.info.signature.status ==
+                                  Signature.detected,
+                            ))
+                              Signature.detected.label,
+                          ].join(' · ')
+                        : '$version · ${row.action.label}',
+                    maxLines: 6,
+                    style: TextStyle(color: theme.colors.foreground),
+                  ),
+              ],
+            ),
+          ),
+          suffix: Icon(
+            open ? FLucideIcons.chevronUp : FLucideIcons.chevronDown,
+          ),
+          onPress: () => setState(() {
+            repairIssue = null;
+            expanded = open ? null : row.linkId;
+          }),
+        ),
+        if (open) ...[
+          FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: packages ? 4 : 18,
+              vertical: 14,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [
+                if (repairIssue != null)
+                  Focus(
+                    autofocus: true,
+                    child: Text(
+                      repairIssue!,
+                      key: repairKey,
+                      style: TextStyle(color: context.theme.colors.error),
+                    ),
+                  ),
+                if (stale)
+                  Text(
+                    '账号或绑定已更改，请移除后重新选择。',
+                    style: TextStyle(color: context.theme.colors.error),
+                  ),
+                if (row.origin case final int origin)
+                  Text('修复任务 #$origin · 请换用新构建并重新预检。'),
+                TargetOptions(
+                  vm,
+                  row,
+                  notesFocus,
+                  actionFocus,
+                  packagesOnly: packages,
+                  key: ValueKey((row.linkId, packages)),
+                ),
+                if (repairIssue != null) OptionButton('检查渠道', false, adjust),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+    if (packages) return content;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: FCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FItem(
-              style: .delta(
-                backgroundColor: FVariants(null, variants: const {}),
-                contentDecoration: .delta([
-                  .base(.shapeDelta(color: theme.colors.card)),
-                ]),
-                padding: .value(const EdgeInsets.all(6)),
-              ),
-              prefix: const Icon(FLucideIcons.squareCheck),
-              title: Text(
-                '${row.market.label}  ·  ${account?.display ?? "原账号已删除"}',
-                maxLines: 6,
-                style: theme.typography.display.lg.copyWith(fontWeight: .w600),
-              ),
-              subtitle: LayoutBuilder(
-                builder: (context, size) => Wrap(
-                  spacing: 10,
-                  runSpacing: 2,
-                  children: [
-                    Text(row.identifier, maxLines: 6),
-                    if (open && !stale)
-                      Text(
-                        '${link.remote.name} · ${link.remote.remoteId}',
-                        maxLines: 6,
-                      ),
-                    if (verified[(identity: row.identity, market: row.market)]
-                        case final Lookup lookup)
-                      Text('线上 ${lookup.version}'),
-                    Text(
-                      packages
-                          ? '$version${row.packageOverride ? " · 独立包" : ""}'
-                          : '$version · ${row.action.label}',
-                      maxLines: 6,
-                      style: TextStyle(color: theme.colors.foreground),
-                    ),
-                  ],
-                ),
-              ),
-              suffix: Icon(
-                open ? FLucideIcons.chevronUp : FLucideIcons.chevronDown,
-              ),
-              onPress: () => setState(() {
-                repairIssue = null;
-                expanded = open ? null : row.linkId;
-              }),
-            ),
-            if (open) ...[
-              FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 10,
-                  children: [
-                    if (repairIssue != null)
-                      Focus(
-                        autofocus: true,
-                        child: Text(
-                          repairIssue!,
-                          key: repairKey,
-                          style: TextStyle(color: context.theme.colors.error),
-                        ),
-                      ),
-                    if (stale)
-                      Text(
-                        '账号或绑定已更改，请移除后重新选择。',
-                        style: TextStyle(color: context.theme.colors.error),
-                      ),
-                    if (row.origin case final int origin)
-                      Text('修复任务 #$origin · 请换用新构建并重新预检。'),
-                    TargetOptions(
-                      vm,
-                      row,
-                      notesFocus,
-                      actionFocus,
-                      packagesOnly: packages,
-                      key: ValueKey((row.linkId, packages)),
-                    ),
-                    if (repairIssue != null)
-                      OptionButton('检查渠道', false, adjust),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+      child: FCard(child: content),
     );
   }
 }

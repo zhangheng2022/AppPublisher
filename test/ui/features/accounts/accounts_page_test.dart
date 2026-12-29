@@ -68,8 +68,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tap(WidgetTester tester, String label, {int index = 0}) async {
-    final target = find.text(label).at(index);
+  Future<void> tap(WidgetTester tester, String label) async {
+    final target = find.text(label);
     await tester.ensureVisible(target);
     await tester.pumpAndSettle();
     await tester.tap(target);
@@ -90,6 +90,14 @@ void main() {
     );
     await launch(t);
     await tap(t, '渠道账号');
+    expect(find.text('华为'), findsOneWidget);
+    expect(find.text('小米'), findsNothing);
+    expect(find.text('1 个绑定'), findsOneWidget);
+    expect(find.text('待选择应用并核验'), findsOneWidget);
+    await tap(t, '添加账号');
+    expect(find.text('小米'), findsOneWidget);
+    await tap(t, '取消添加');
+    expect(find.text('小米'), findsNothing);
     await tap(t, '松林科技 · #1');
     expect(find.text('等待核验应用'), findsOneWidget);
     await tap(t, '松林笔记1');
@@ -187,7 +195,7 @@ void main() {
     final vm = _KeyViewModel();
     await launch(t, vm: vm);
     await tap(t, '渠道账号');
-    await tap(t, '添加账号', index: Market.xiaomi.index);
+    await tap(t, '小米');
     final inputs = find.byType(EditableText);
     expect(inputs, findsNWidgets(3));
     expect(t.widget<EditableText>(inputs.last).obscureText, isTrue);
@@ -223,7 +231,7 @@ void main() {
     expect(Focus.of(tester.element(find.text('导入备份'))).hasFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
-    expect(Focus.of(tester.element(find.text('添加账号').first)).hasFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('Apple'))).hasFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.text('模拟账号'), findsNothing);
@@ -234,7 +242,7 @@ void main() {
     await tap(tester, '返回');
     await tester.binding.setSurfaceSize(const Size(320, 240));
     await tester.pumpAndSettle();
-    await tap(tester, '添加账号', index: 1);
+    await tap(tester, '华为');
     await tap(tester, '保存账号');
     expect(find.text('请输入账号名称'), findsOneWidget);
     expect(

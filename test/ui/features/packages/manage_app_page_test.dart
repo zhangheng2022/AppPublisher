@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
 
 import '../wait_for_verification.dart';
 import '../../../data/fixtures/live_fixture.dart';
@@ -51,6 +52,40 @@ void main() {
     }
     await t.pumpAndSettle();
   }
+
+  testWidgets('应用列表合并相同包标识，保留不同标识，宽窗操作同行', (t) async {
+    f.packages.saveApp('松林', [
+      (platform: 'Android', identifier: pkg),
+      (platform: 'iOS', identifier: pkg),
+    ]);
+    f.packages.saveApp('山谷', [
+      (platform: 'Android', identifier: 'cn.example.valley'),
+      (platform: 'iOS', identifier: 'cn.example.valley.ios'),
+    ]);
+    await start(t, const Size(1264, 681));
+    expect(find.text('Android / iOS · $pkg'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Android · cn.example.valley\niOS · cn.example.valley.ios',
+      ),
+      findsOneWidget,
+    );
+    final card = find.ancestor(
+      of: find.text('松林'),
+      matching: find.byType(FCard),
+    );
+    final details = find.descendant(of: card, matching: find.text('应用详情'));
+    final configure = find.descendant(of: card, matching: find.text('配置渠道'));
+    expect(t.getCenter(details).dy, t.getCenter(configure).dy);
+    expect(t.getSize(card).height, lessThan(110));
+    await t.binding.setSurfaceSize(const Size(320, 420));
+    await t.pumpAndSettle();
+    expect(
+      t.getTopLeft(details).dy,
+      greaterThan(t.getTopLeft(find.text('松林')).dy),
+    );
+    expect(find.textContaining('已配置 0 个渠道'), findsNWidgets(2));
+  });
 
   testWidgets('窄窗同名跨平台提醒，关联后不会创建第二个应用，同平台冲突无法强行创建', (t) async {
     f.packages.saveApp('松林', [(platform: 'iOS', identifier: pkg)]);

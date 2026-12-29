@@ -426,6 +426,79 @@ void onlineTests() {
     fixture.requests.clear();
   });
   tearDown(() => fixture.dispose());
+  testWidgets('双平台同屏核对，历史包按需展开，换包只影响当前平台', (t) async {
+    await t.runAsync(() async {
+      final ios = await fixture.add('pine.ipa', ipa(), appId: 1);
+      await fixture.bindOnline(Market.apple, ios);
+      await fixture.add('next.apk', apk(version: '2.6', code: 26));
+    });
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => fixture.local)],
+    );
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.binding.setSurfaceSize(const Size(1264, 681));
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('继续草稿'));
+    await waitForVerification(t);
+
+    final android = find.text('更换 APK');
+    final ios = find.text('更换 IPA');
+    final next = find.text('下一步：准备发布');
+    expect(
+      t.getTopLeft(find.text('Android')).dy,
+      t.getTopLeft(find.text('iOS')).dy,
+    );
+    expect(t.getTopLeft(android).dx, lessThan(t.getTopLeft(ios).dx));
+    expect(t.getBottomLeft(ios).dy, lessThan(t.getTopLeft(next).dy));
+    expect(find.text('pine.apk'), findsOneWidget);
+    expect(find.text('pine.ipa'), findsOneWidget);
+    expect(find.text('next.apk'), findsNothing);
+    expect(find.text('设为共用'), findsNothing);
+    final vm = container.read(publishProvider(1));
+    final apple = vm.draft.rows.singleWhere((r) => r.market == Market.apple);
+    final original = apple.first;
+    final huawei = vm.draft.rows.singleWhere((r) => r.market == Market.huawei);
+    vm.edit(() => huawei.packageOverride = true);
+    await t.pumpAndSettle();
+    await t.tap(find.text('历史包（1）'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('使用此包'));
+    await t.pumpAndSettle();
+    expect(find.text('pine.apk'), findsNothing);
+    expect(find.text('next.apk'), findsOneWidget);
+    expect(vm.library.find(huawei.first!)?.filename, 'next.apk');
+    expect(apple.first, original);
+
+    vm.edit(() => apple.first = null);
+    await t.pumpAndSettle();
+    expect(find.text('待选包'), findsOneWidget);
+    await t.tap(next);
+    await t.pumpAndSettle();
+    expect(find.text('选择 IPA'), findsOneWidget);
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await t.binding.setSurfaceSize(const Size(320, 420));
+    await t.pumpAndSettle();
+    expect(
+      t.getTopLeft(android).dy,
+      lessThan(t.getTopLeft(find.text('选择 IPA')).dy),
+    );
+    final use = find.text('使用此包');
+    await t.ensureVisible(use);
+    await t.pumpAndSettle();
+    await t.tap(use);
+    await t.pumpAndSettle();
+    expect(apple.first, original);
+    expect(ios, findsOneWidget);
+  });
+
   testWidgets('单渠道先核对安装包和发布方式，窄窗滚动仍可预检，取消清空保留草稿', (tester) async {
     final container = ProviderContainer.test(
       overrides: [localRepositories.overrideWith((_) => fixture.local)],

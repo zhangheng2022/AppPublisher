@@ -68,10 +68,15 @@ class HomePage extends ConsumerWidget {
                 const SizedBox(height: 18),
               ],
               for (final entry in library.apps.entries)
-                Builder(
-                  builder: (context) {
+                LayoutBuilder(
+                  builder: (context, constraints) {
                     final id = entry.key;
-                    final identities = library.identities(id);
+                    final platforms = <String, List<String>>{};
+                    for (final identity in library.identities(id)) {
+                      (platforms[identity.identifier] ??= []).add(
+                        identity.platform,
+                      );
+                    }
                     final links =
                         accounts?.links
                             .where((link) => link.target.appId == id)
@@ -96,66 +101,87 @@ class HomePage extends ConsumerWidget {
                         ? '重新核验'
                         : '发布新版本';
                     const fallback = Icon(FLucideIcons.package);
+                    final actions = Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.end,
+                      children: [
+                        FButton(
+                          mainAxisSize: .min,
+                          variant: .ghost,
+                          onPress: () => context.push('/apps/$id'),
+                          child: const Text('应用详情'),
+                        ),
+                        if (batch != null)
+                          FButton(
+                            mainAxisSize: .min,
+                            variant: batch.attention || !draft
+                                ? .primary
+                                : .outline,
+                            onPress: () =>
+                                context.push('/releases/batch/${batch.id}'),
+                            child: Text(batch.attention ? '查看待办' : '查看进度'),
+                          ),
+                        FButton(
+                          mainAxisSize: .min,
+                          variant: batch == null || draft && !batch.attention
+                              ? .primary
+                              : .outline,
+                          onPress: () => context.push('/publish/$id'),
+                          child: Text(label),
+                        ),
+                      ],
+                    );
+                    final wide =
+                        constraints.maxWidth - 32 >=
+                        MediaQuery.textScalerOf(context)
+                            .scale(batch == null ? 600 : 700);
+                    final channels = '已配置 ${links.length} 个渠道';
+                    final info = DetailRow(
+                      icon: icon == null
+                          ? fallback
+                          : Image.memory(
+                              icon,
+                              width: 32,
+                              height: 32,
+                              errorBuilder: (_, _, _) => fallback,
+                            ),
+                      title: entry.value,
+                      description: [
+                        for (final item in platforms.entries)
+                          '${item.value.join(" / ")} · ${item.key}',
+                        if (!wide) channels,
+                        if (batch != null)
+                          '${batch.summary} · #${batch.id} · ${releaseDate(batch.created)}',
+                      ].join('\n'),
+                    );
                     return Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: TaskPanel(
-                        children: [
-                          DetailRow(
-                            icon: icon == null
-                                ? fallback
-                                : Image.memory(
-                                    icon,
-                                    width: 32,
-                                    height: 32,
-                                    errorBuilder: (_, _, _) => fallback,
-                                  ),
-                            title: entry.value,
-                            description: [
-                              for (final identity in identities)
-                                '${identity.platform} · ${identity.identifier}',
-                              '已配置 ${links.length} 个渠道',
-                            ].join('\n'),
-                            action: FButton(
-                              mainAxisSize: .min,
-                              variant: .ghost,
-                              onPress: () => context.push('/apps/$id'),
-                              child: const Text('应用详情'),
-                            ),
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: FCard(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
                           ),
-                          if (batch != null)
-                            Text(
-                              '${batch.summary} · #${batch.id} · ${releaseDate(batch.created)}',
-                            ),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            alignment: WrapAlignment.end,
-                            children: [
-                              if (batch != null)
-                                FButton(
-                                  mainAxisSize: .min,
-                                  variant: batch.attention || !draft
-                                      ? .primary
-                                      : .outline,
-                                  onPress: () => context.push(
-                                    '/releases/batch/${batch.id}',
-                                  ),
-                                  child: Text(
-                                    batch.attention ? '查看待办' : '查看进度',
-                                  ),
+                          child: wide
+                              ? Row(
+                                  spacing: 24,
+                                  children: [
+                                    Expanded(child: info),
+                                    Text(
+                                      channels,
+                                      style: context.theme.typography.body.sm,
+                                    ),
+                                    actions,
+                                  ],
+                                )
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  spacing: 8,
+                                  children: [info, actions],
                                 ),
-                              FButton(
-                                mainAxisSize: .min,
-                                variant:
-                                    batch == null || draft && !batch.attention
-                                    ? .primary
-                                    : .outline,
-                                onPress: () => context.push('/publish/$id'),
-                                child: Text(label),
-                              ),
-                            ],
-                          ),
-                        ],
+                        ),
                       ),
                     );
                   },
