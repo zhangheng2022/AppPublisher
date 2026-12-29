@@ -262,7 +262,9 @@ class _JobState extends State<JobPanel> {
             control: .managed(controller: identifier),
           ),
           FTextField(
-            label: const Text('构建号'),
+            label: Text(
+              j.files.length == 1 ? '构建号' : '全部构建号 · 按 32 / 64 位顺序输入，如 25 / 26',
+            ),
             control: .managed(controller: buildNumber),
           ),
           Wrap(

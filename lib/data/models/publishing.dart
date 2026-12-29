@@ -1,6 +1,17 @@
 import 'accounts.dart';
 import 'packages.dart';
 
+const optionalOppo = {
+  'electronic_cert_url': '电子版权证书地址',
+  'business_username': '商务联系人',
+  'business_email': '商务邮箱',
+  'business_mobile': '商务电话',
+  'customer_contact': '客服联系方式',
+  'age_level': '年龄等级',
+  'adaptive_equipment': '适配设备',
+  'adaptive_type': '适配类型',
+};
+
 extension PackageCapabilities on Market {
   bool get liveManual => this == Market.apple;
   Map<String, String> get fieldsForUpdate => switch (this) {
@@ -15,6 +26,7 @@ extension PackageCapabilities on Market {
       'pic_url': '平台截图地址（逗号分隔）',
       'test_desc': '测试说明（勿填密码）',
       'copyright_url': '平台版权证明地址',
+      ...optionalOppo,
     },
     Market.vivo => const {'compatibleDevice': '兼容设备（1 手机、2 手机和平板、3 平板）'},
     Market.xiaomi => const {'privacyUrl': '隐私政策网址', 'icon': '应用图标 PNG'},

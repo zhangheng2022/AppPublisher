@@ -18,6 +18,7 @@ import '../database/account_store.dart';
 import '../credentials/credential_vault.dart';
 
 part 'apple.dart';
+part 'readiness.dart';
 part 'android.dart';
 part 'xiaomi.dart';
 part 'review_status.dart';

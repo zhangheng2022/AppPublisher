@@ -67,7 +67,9 @@ extension StoreReview on StoreClient {
           _ => _unclear,
         };
       case Market.oppo:
-        if (!await checkAndroid(job)) return _unclear;
+        if (!same(job.files.first.build) || !await checkAndroid(job)) {
+          return _unclear;
+        }
         final info = object((await _op('app/info', {'pkg_name': pkg}))['data']);
         if (info['pkg_name'] != pkg || !same(info['version_code'])) {
           return _unclear;

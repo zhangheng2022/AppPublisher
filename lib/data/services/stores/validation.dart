@@ -7,6 +7,12 @@ import 'store_client.dart';
 void checkExtra(Market market, Fields fields) {
   for (final e in market.fieldsForUpdate.entries) {
     final val = fields[e.key]?.trim() ?? '';
+    if (market == Market.oppo &&
+        optionalOppo.containsKey(e.key) &&
+        val.isEmpty) {
+      continue;
+    }
+    if (e.key == 'test_desc') require(val.runes.length <= 400, '测试说明最多 400 字');
     require(val.isNotEmpty, '请补充${e.value}');
     if (e.key == 'compatibleDevice') {
       require({'1', '2', '3'}.contains(val), '兼容设备请填写 1、2 或 3');

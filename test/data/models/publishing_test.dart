@@ -22,6 +22,15 @@ void main() {
     );
     expect(Market.vivo.fieldsForUpdate.keys, ['compatibleDevice']);
     expect(Market.xiaomi.fieldsForUpdate.keys, ['privacyUrl', 'icon']);
-    expect(Market.oppo.fieldsForUpdate, hasLength(10));
+    expect(
+      Market.oppo.fieldsForUpdate.keys,
+      containsAll([
+        'electronic_cert_url',
+        'copyright_url',
+        'business_email',
+        'test_desc',
+        'adaptive_type',
+      ]),
+    );
   });
 }

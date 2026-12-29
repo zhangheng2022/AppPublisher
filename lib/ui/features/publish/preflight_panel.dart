@@ -78,7 +78,7 @@ class PreflightPanel extends StatelessWidget {
           ],
           if (no.isEmpty && report.versionRisk)
             _Risk(
-              '确认跨平台版本差异 · ${yes.map((r) => r.files.first.info.version).toSet().join(" / ")}',
+              '确认渠道版本差异 · ${yes.map((r) => r.files.first.info.version).toSet().join(" / ")}',
               vm.versions,
               () => vm.acknowledge(versionRisk: !vm.versions),
             ),
@@ -174,6 +174,8 @@ class _Result extends StatelessWidget {
           ],
         ],
         FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
+        if (r.files.map((p) => p.info.build).toSet().length > 1)
+          const Text('双包构建号不同，单个版本码无法核实整组，请在后台逐包核对。'),
         for (final file in r.files) ...[
           Text(
             '${file.filename} · ${file.info.apkKind?.label ?? "IPA"} · ${file.info.version} (${file.info.build})',

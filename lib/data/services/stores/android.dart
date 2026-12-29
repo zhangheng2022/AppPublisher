@@ -74,7 +74,7 @@ extension AndroidStore on StoreClient {
       'timestamp': '$now',
       'format': 'json',
       'v': '1.0',
-      'sign_method': 'hmac',
+      'sign_method': 'HMAC-SHA256',
       'target_app_key': 'developer',
       ...data,
     };
@@ -87,7 +87,10 @@ extension AndroidStore on StoreClient {
       write: method != 'app.query.details',
     );
     require(
-      r['code'] == 0 && (r['subCode'] == null || value(r['subCode']) == '0'),
+      r['code'] == 0 &&
+          (r['subCode'] == null ||
+              r['subCode'] == '' ||
+              value(r['subCode']) == '0'),
       'vivo 返回业务错误，请核对应用及资料',
     );
     return r;
@@ -191,10 +194,12 @@ extension AndroidStore on StoreClient {
           {
             'locale': locale,
             'release': current['releaseId'],
+            if (value(current['auditResult']) == '2')
+              'rejected': current['versionCode'],
             'files': data['fileInfo'],
           },
           block:
-              current['auditResult'] == 1 &&
+              value(current['auditResult']) == '1' &&
                   value(current['versionCode']) ==
                       value(released['versionCode'])
               ? ''
@@ -204,6 +209,9 @@ extension AndroidStore on StoreClient {
         final info = object(
           (await _op('app/info', {'pkg_name': package}))['data'],
         );
+        if (value(info['copyright_url']).isEmpty) {
+          info['copyright_url'] = info['electronic_cert_url'];
+        }
         final defaults = {
           for (final k in Market.oppo.fieldsForUpdate.keys)
             k:
@@ -214,13 +222,19 @@ extension AndroidStore on StoreClient {
                 ? ''
                 : value(info[k]),
         };
+        defaults.removeWhere(
+          (k, v) => v.isEmpty && optionalOppo.containsKey(k),
+        );
         return result(
           info['pkg_name'],
           package,
           info['app_name'],
           info['version_code'],
           info['version_name'],
-          {'status': info['audit_status']},
+          {
+            'status': info['audit_status'],
+            if (value(info['update_info_check']) == '1') 'busy': true,
+          },
           defaults: defaults,
           block:
               value(info['audit_status']) == '111' &&
@@ -240,7 +254,8 @@ extension AndroidStore on StoreClient {
           info['versionName'],
           {'status': info['status'], 'sale': info['saleStatus']},
           defaults: {'compatibleDevice': value(info['compatibleDevice'])},
-          block: info['saleStatus'] == 1 && info['status'] == 3
+          block:
+              value(info['saleStatus']) == '1' && value(info['status']) == '3'
               ? ''
               : 'vivo 应用未上线或审核状态有冲突',
         );
@@ -253,8 +268,11 @@ extension AndroidStore on StoreClient {
           info['app_name'],
           info['VersionCode'],
           info['VersionName'],
-          {'audit': state['audit_status']},
-          block: state['audit_status'] == 3 ? '' : '应用宝上次更新状态需核对',
+          {
+            'audit': state['audit_status'],
+            if (state['version_code'] != null) 'pending': state['version_code'],
+          },
+          block: value(state['audit_status']) == '3' ? '' : '应用宝上次更新状态需核对',
         );
       case Market.xiaomi:
         return xiaomiListing(package);
@@ -374,7 +392,9 @@ extension AndroidStore on StoreClient {
       method: 'PUT',
       body: {
         'fileType': 5,
-        'files': {'fileName': f.name, 'fileDestUrl': f.receipt},
+        'files': [
+          {'fileName': f.name, 'fileDestUrl': f.receipt},
+        ],
       },
     );
   }
@@ -464,7 +484,11 @@ extension AndroidStore on StoreClient {
         );
         return null;
       case Market.tencent:
-        final fields = {'feature': j.notes, 'deploy_type': '1'};
+        final fields = {
+          'feature': j.notes,
+          'deploy_type': '1',
+          if (bodies.length == 1 && j.input['arm64'] == true) 'apk32_flag': '2',
+        };
         for (final b in bodies) {
           final role = b.file.role == 'single'
               ? (j.input['arm64'] == true ? '64' : '32')
@@ -488,6 +512,7 @@ extension AndroidStore on StoreClient {
   // A generic app-level "approved" cannot acknowledge a specific write.
   Future<bool> checkAndroid(ReleaseTask j) async {
     final pkg = j.identifier, version = j.files.first.build;
+    require(j.files.every((f) => f.build == version), '请在后台逐一核实两个构建的受理结果');
     switch (market) {
       case Market.oppo:
         final task = object(
@@ -518,8 +543,8 @@ extension AndroidStore on StoreClient {
         final info = await inspect(pkg, remote: j.remote);
         return info.build == version &&
             (market == Market.vivo
-                ? {2, 3}.contains(info.data['status'])
-                : {1, 3}.contains(info.data['audit']));
+                ? {'2', '3'}.contains(value(info.data['status']))
+                : {'1', '3'}.contains(value(info.data['audit'])));
       default:
         return false;
     }

@@ -89,8 +89,7 @@ class Preflight {
   bool get signatureRisk => included.any((r) => r.unverified);
   bool get versionRisk {
     final targets = included.map((r) => r.files.first.info);
-    return targets.map((i) => i.identity.platform).toSet().length > 1 &&
-        targets.map((i) => i.version).toSet().length > 1;
+    return targets.map((i) => i.version).toSet().length > 1;
   }
 
   final String _fingerprint;
@@ -287,7 +286,13 @@ class PublishRepository {
           t.identifier,
           remote: t.remoteId,
         );
-        require(listing.block.isEmpty, listing.block);
+        listing.requireReady(
+          t.market,
+          t.action,
+          t.origin == null ? null : _store.tasks.job(t.origin!),
+          t.accountId,
+          t.accountRevision,
+        );
         final first = r.files.first.info;
         if (t.market == Market.apple) {
           final local = iosVersion(first.version),
@@ -308,6 +313,10 @@ class PublishRepository {
         }
         r.listing = listing;
         r.extras = {...listing.defaults, ...t.extras};
+        if (t.extras.containsKey('electronic_cert_url') &&
+            !t.extras.containsKey('copyright_url')) {
+          r.extras['copyright_url'] = t.extras['electronic_cert_url']!;
+        }
         if (t.action != PublishAction.upload) checkExtra(t.market, r.extras);
       } on StoreFailure catch (e) {
         r.errors.add(e.message);

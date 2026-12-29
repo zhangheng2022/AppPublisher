@@ -269,7 +269,12 @@ class LiveFixture extends PublishFixture {
             'basicInfo': {'packageName': pkg, 'appId': '123'},
             'releaseInfo': {'versionCode': 1},
             'languageInfo': [
-              {'languageId': 'zh-CN', 'appName': name},
+              {
+                'languageId': 'zh-CN',
+                'appName': name,
+                'intro': '应用介绍',
+                'briefIntro': '简介',
+              },
             ],
           },
         };

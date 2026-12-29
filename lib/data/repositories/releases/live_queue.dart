@@ -156,7 +156,7 @@ extension LiveQueue on ReleaseQueue {
     if (j.phase != TaskPhase.unknown ||
         _working.contains(id) ||
         identifier != j.identifier ||
-        version != j.files.first.build) {
+        version != j.builds) {
       throw const DraftError('请核对完整包标识及构建号，并等待查询结束');
     }
     if (submitted && tasks.steps(id)['intent'] != 'review') {
@@ -199,10 +199,14 @@ extension LiveQueue on ReleaseQueue {
         }
         require(pending == j.files.single.build, '华为待发布版本与确认记录不一致');
       } else {
-        require(
-          info.block.isEmpty && info.stamp == j.input['stamp'],
-          '商店版本或资料变化，请重新预检',
+        info.requireReady(
+          j.market,
+          j.action,
+          j.origin == null ? null : tasks.job(j.origin!),
+          j.account,
+          j.input['revision'] as int,
         );
+        require(info.stamp == j.input['stamp'], '商店版本或资料变化，请重新预检');
       }
       final binding = j.market == Market.huawei && review && bound == null;
       if (j.next == null && !review) {

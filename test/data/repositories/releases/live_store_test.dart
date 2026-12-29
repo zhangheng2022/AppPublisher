@@ -534,7 +534,11 @@ void main() {
     for (final part in ['apk', 'secondApk', 'icon']) {
       expect(text, contains('name="$part"'));
     }
-    queue().resolveManually(1, pkg, '25', submitted: true);
+    expect(
+      () => queue().resolveManually(1, pkg, '25', submitted: true),
+      throwsA(isA<DraftError>()),
+    );
+    queue().resolveManually(1, pkg, '25 / 25', submitted: true);
     expect(job().phase, TaskPhase.submitted);
   });
 
