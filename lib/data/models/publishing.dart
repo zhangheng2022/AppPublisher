@@ -30,7 +30,7 @@ const optionalOppo = {
 extension PackageCapabilities on Market {
   bool requiresField(String key) => switch (this) {
     Market.oppo => !optionalOppo.containsKey(key),
-    Market.xiaomi => key == 'privacyUrl' || key == 'icon',
+    Market.xiaomi => key == 'icon',
     Market.vivo => key == 'compatibleDevice',
     Market.honor => key == 'intro',
     _ => false,
@@ -65,7 +65,7 @@ extension PackageCapabilities on Market {
       'detailDesc': '应用介绍',
     },
     Market.xiaomi => const {
-      'privacyUrl': '隐私政策网址',
+      'privacyUrl': '隐私政策网址（选填）',
       'icon': '应用图标 PNG',
       'brief': '一句话简介',
       'desc': '应用介绍',

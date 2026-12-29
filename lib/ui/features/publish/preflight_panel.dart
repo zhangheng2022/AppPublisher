@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import '../../../data/repositories/publishing/publish_repository.dart';
+import '../../../data/models/accounts.dart';
 import '../../../data/models/publishing.dart';
 import '../../shared/sections.dart';
 import 'publish_view_model.dart';
@@ -200,6 +201,9 @@ class _Result extends StatelessWidget {
                 '主语言 · ${info.data["language"]} · 已开通 ${info.translations.keys.join("、")}',
               ),
             const Text('将更新商店资料并提交审核。'),
+            if (row.market == Market.xiaomi &&
+                (r.extras['privacyUrl'] ?? '').trim().isEmpty)
+              const Text('隐私政策网址 · 本次不提交'),
             if (row.action == PublishAction.scheduled)
               Text(
                 '预约上架 · ${r.extras[releaseTimeKey] ?? "未填写"} 北京时间 UTC+08:00 · 审核和分发可能延迟',
@@ -216,7 +220,8 @@ class _Result extends StatelessWidget {
                 ),
               ),
             for (final field in r.extras.entries)
-              if (row.market.fieldsForUpdate.containsKey(field.key))
+              if (row.market.fieldsForUpdate.containsKey(field.key) &&
+                  field.value.trim().isNotEmpty)
                 Text(
                   '${row.market.fieldsForUpdate[field.key]} · ${row.extras.containsKey(field.key)
                       ? "本次填写"

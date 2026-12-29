@@ -101,6 +101,17 @@ extension XiaomiStore on StoreClient {
         throw StoreFailure('小米$action未返回有效结果，请到小米开发者后台核实');
       }
       // 商店消息可能回显请求内容，只展示错误码和本地说明。
+      if (files != null &&
+          RegExp(
+            r'(?:privacyUrl|隐私政策|隐私协议).{0,16}(?:必填|必选|缺失|为空|有误|不合法|无效|错误|required|missing|invalid)'
+            r'|(?:缺少|请填写|请提供|请补充|missing|invalid).{0,12}(?:privacyUrl|隐私政策|隐私协议)',
+            caseSensitive: false,
+          ).hasMatch(value(r['message']))) {
+        throw StoreFailure(
+          '小米推送失败（错误码 $code），请在“商店资料与修改”中补充或更正隐私政策 HTTPS 网址，重新预检后再提交',
+          refused: true,
+        );
+      }
       final reason = switch (code) {
         -7 => '包名属于其他开发者，请切换到所属账号或在小米后台认领应用',
         -20014 => '请核对小米开发者登录邮箱和自动发布接口的最新私钥',
@@ -190,7 +201,8 @@ extension XiaomiStore on StoreClient {
           'appName': info.app.name,
           if (info.data['suitableType'] case final String type)
             'suitableType': int.parse(type),
-          'privacyUrl': extra['privacyUrl'],
+          if (value(extra['privacyUrl']).isNotEmpty)
+            'privacyUrl': value(extra['privacyUrl']),
           ...info.changes(extra, ['brief', 'desc']),
           'updateDesc': j.notes,
           if (j.action == PublishAction.scheduled)

@@ -56,17 +56,15 @@ void main() {
         Market.apple => ('appStoreVersionLocalizations', 'description'),
         Market.huawei => ('app-info', 'appDesc'),
         Market.honor => ('get-app-detail', 'intro'),
-        Market.xiaomi => ('query', 'privacyUrl'),
+        Market.xiaomi => ('query', 'brief'),
         Market.tencent => ('query_app_detail', 'introduce'),
         Market.oppo => ('info', 'summary'),
         Market.vivo => ('rest', 'simpleDesc'),
       };
-      String sample(String text) =>
-          market == Market.xiaomi ? 'https://example.org/$text' : text;
       final first = f.repo.read(1);
       first.rows.single.first = old.hash;
       first.rows.single.extras.addAll({
-        key: sample('local'),
+        key: 'local',
         releaseTimeKey: '2099-01-01 10:30',
         scheduleVerifiedKey: '2099-01-01 10:30',
       });
@@ -99,30 +97,30 @@ void main() {
           Market.oppo || Market.vivo => object(data['data']),
         };
         record[key] = remote;
+        if (market == Market.xiaomi) {
+          record['privacyUrl'] = 'https://example.org/remote';
+        }
         return reply(data);
       };
       final report = await f.repo.check(1);
       expect(report.results.single.errors, isEmpty);
       final local = report.included.single;
-      expect(local.extras[key], sample('local'));
+      expect(local.extras[key], 'local');
       expect(local.notes, '本次更新说明');
       expect(local.extras.keys, isNot(contains(releaseTimeKey)));
       expect(local.extras.keys, isNot(contains(scheduleVerifiedKey)));
-      remote = sample('store');
+      remote = 'store';
       final checked = await f.repo.check(1);
       expect(checked.included.single.extras[key], remote);
       expect(row.extras, isEmpty);
-      remote = sample('changed');
+      remote = 'changed';
       await expectLater(
         f.repo.confirm(checked, acceptSignature: true, acceptVersion: true),
         throwsA(isA<DraftError>()),
       );
-      row.extras[key] = sample('manual');
+      row.extras[key] = 'manual';
       f.repo.save(next);
-      expect(
-        (await f.repo.check(1)).included.single.extras[key],
-        sample('manual'),
-      );
+      expect((await f.repo.check(1)).included.single.extras[key], 'manual');
       row.extras.clear();
       remote = null;
       f.repo.save(next);
@@ -138,6 +136,9 @@ void main() {
         Market.vivo => 'rest',
       };
       expect(body(f.calls(request).last), contains('local'));
+      if (market == Market.xiaomi) {
+        expect(body(f.calls(request).single), isNot(contains('privacyUrl')));
+      }
     });
   }
 
@@ -175,7 +176,44 @@ void main() {
     final reused = (await f.repo.check(1)).included.single;
     expect(reused.apkIcon, isFalse);
     expect(reused.extras['icon'], icon);
-    expect(reused.extras['privacyUrl'], art);
+    expect(reused.extras, isNot(contains('privacyUrl')));
+    expect(body(f.calls('push').single), contains('"privacyUrl":"$art"'));
+  });
+
+  test('小米首次更新留空省略网址，显式输入仍需 HTTPS', () async {
+    await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
+    final draft = f.repo.read(1);
+    final fields = draft.rows.single.extras;
+    fields['privacyUrl'] = 'http://example.org/policy';
+    f.repo.save(draft);
+    expect(
+      (await f.repo.check(1)).results.single.errors.join(),
+      contains('HTTPS'),
+    );
+    fields.remove('privacyUrl');
+    f.repo.save(draft);
+    await confirm();
+    await send(1);
+    final request = body(f.calls('push').single);
+    expect(request, contains('"synchroType":1'));
+    expect(request, isNot(contains('privacyUrl')));
+  });
+
+  test('小米明确拒绝缺少隐私网址时提示修复，不回显原文或重发', () async {
+    await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
+    final draft = f.repo.read(1);
+    draft.rows.single.extras.remove('privacyUrl');
+    f.repo.save(draft);
+    await confirm();
+    f.intercept = (r) async => r.url.path.endsWith('/push')
+        ? reply({'result': -20029, 'message': 'privacyUrl 不能为空 $key'})
+        : null;
+    await f.local.queue.tick();
+    await f.local.queue.tick();
+    final job = f.store.tasks.job(1);
+    expect(job.phase, TaskPhase.blocked);
+    expect(job.message, allOf(contains('隐私政策'), isNot(contains(key))));
+    expect(f.calls('push'), hasLength(1));
   });
 
   test('WebP 图标按同一规则转为 PNG', () async {
@@ -235,7 +273,8 @@ void main() {
     expect((await f.repo.check(1)).included, isEmpty);
     f.intercept = null;
     final tasks = f.store.tasks;
-    expect(tasks.lastMaterials(1, row, ''), contains('privacyUrl'));
+    expect(tasks.lastMaterials(1, row, ''), contains('icon'));
+    expect(tasks.lastMaterials(1, row, ''), isNot(contains('privacyUrl')));
     for (final change in ['link', 'account', 'revision', 'remote']) {
       final different = DraftTarget(
         linkId: row.linkId + (change == 'link' ? 1 : 0),

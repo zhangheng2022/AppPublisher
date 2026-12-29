@@ -439,11 +439,11 @@ class TaskStore {
         for (final e in previous.extras.entries)
           if (row.market.fieldsForUpdate.containsKey(e.key) &&
               e.key != localizedNotes &&
+              e.key != 'privacyUrl' &&
               !screenshots.containsKey(e.key) &&
               e.value.trim().isNotEmpty &&
               (e.key != 'test_desc' || e.value == '无需测试账号') &&
-              (!(e.key.endsWith('_url') || e.key == 'privacyUrl') ||
-                  !e.value.contains(RegExp('[?@#]'))))
+              (!e.key.endsWith('_url') || !e.value.contains(RegExp('[?@#]'))))
             e.key: e.value,
       };
     } catch (_) {

@@ -160,7 +160,8 @@ class PublishRepository {
   ) => (
     store: {
       for (final e in defaults.entries)
-        if (e.value.trim().isNotEmpty) e.key: e.value,
+        // Keep Xiaomi's URL in the remote fingerprint, but only send a draft override.
+        if (e.key != 'privacyUrl' && e.value.trim().isNotEmpty) e.key: e.value,
     },
     history: _store.tasks.lastMaterials(appId, row, language),
     translations: translations,

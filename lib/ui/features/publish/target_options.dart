@@ -9,7 +9,7 @@ import '../../shared/option_button.dart';
 import '../../shared/schedule_field.dart';
 import 'publish_view_model.dart';
 
-class TargetOptions extends StatelessWidget {
+class TargetOptions extends StatefulWidget {
   const TargetOptions(
     this.vm,
     this.row,
@@ -24,7 +24,16 @@ class TargetOptions extends StatelessWidget {
   final bool packagesOnly;
 
   @override
+  State<TargetOptions> createState() => _TargetOptionsState();
+}
+
+class _TargetOptionsState extends State<TargetOptions> {
+  bool _materialsOpen = false;
+
+  @override
   Widget build(BuildContext context) {
+    final TargetOptions(:vm, :row, :notesFocus, :actionFocus, :packagesOnly) =
+        widget;
     final market = row.market;
     final materials = vm.materials[row];
     String? fallback(String key) =>
@@ -336,11 +345,15 @@ class TargetOptions extends StatelessWidget {
             if (market == Market.xiaomi)
               Text(
                 fallback('icon') == null && !row.extras.containsKey('icon')
-                    ? '小米通常不返回隐私网址和图标。预检时将从 APK 提取图标，确认预览后才会使用。'
+                    ? '预检时将从 APK 提取小米图标，确认预览后才会使用。'
                     : '小米图标 · ${row.extras.containsKey("icon") ? "本次选择" : source("icon")}，请在预检时核对。',
               ),
             for (final key in missing) textField(key),
             FAccordion(
+              control: .lifted(
+                expanded: (_) => _materialsOpen,
+                onChange: (_, open) => setState(() => _materialsOpen = open),
+              ),
               children: [
                 FAccordionItem(
                   title: const Text('商店资料与修改'),
@@ -348,7 +361,10 @@ class TargetOptions extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 8,
                     children: [
-                      const Text('留空优先沿用商店资料，缺失时复用本地确认记录。勿填写密钥或密码。'),
+                      if (market == Market.xiaomi)
+                        const Text('隐私政策网址留空时不提交该字段。如需修改，请填写完整的 HTTPS 网址。')
+                      else
+                        const Text('留空优先沿用商店资料，缺失时复用本地确认记录。勿填写密钥或密码。'),
                       OptionButton(
                         '刷新商店资料',
                         false,
@@ -410,6 +426,6 @@ class TargetOptions extends StatelessWidget {
   }
 
   bool matches(LocalPackage p, int index) =>
-      !row.dual ||
+      !widget.row.dual ||
       p.info.apkKind == (index == 0 ? ApkKind.arm32 : ApkKind.arm64);
 }

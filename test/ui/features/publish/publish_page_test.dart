@@ -669,8 +669,10 @@ void onlineTests() {
     await tap('继续草稿');
     await waitForVerification(t);
     await tap('下一步：准备发布');
-    expect(find.text('隐私政策网址 · 必填'), findsOneWidget);
+    expect(find.text('隐私政策网址 · 必填'), findsNothing);
     await tap('商店资料与修改');
+    final privacy = find.widgetWithText(FTextField, '隐私政策网址（选填）');
+    expect(privacy, findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pumpAndSettle();
     await tap('刷新商店资料');
@@ -683,10 +685,28 @@ void onlineTests() {
     }
     expect(vm.busy, isFalse);
     expect(vm.draft.rows.single.extras, {'privacyUrl': art});
+    await t.pumpAndSettle();
+    final input = find.descendant(
+      of: privacy,
+      matching: find.byType(EditableText),
+    );
+    expect(t.widget<EditableText>(input).controller.text, art);
+    expect(t.widget<EditableText>(input).readOnly, isFalse);
+    await Scrollable.ensureVisible(t.element(input), alignment: 0.5);
+    await t.pumpAndSettle();
+    expect(vm.error, isNull);
+    await t.tap(input);
+    await t.pumpAndSettle();
+    expect(t.widget<EditableText>(input).focusNode.hasFocus, isTrue);
+    await t.enterText(input, '');
+    await t.pumpAndSettle();
+    expect(t.widget<EditableText>(input).controller.text, isEmpty);
+    expect(vm.draft.rows.single.extras, isEmpty);
     await t.runAsync(vm.check);
     await t.pumpAndSettle();
     expect(vm.report?.results.single.errors, isEmpty, reason: vm.error);
     expect(vm.report?.usesApkIcon, isTrue);
+    expect(find.text('隐私政策网址 · 本次不提交'), findsOneWidget);
     expect(
       find.byWidgetPredicate((w) => w is Image && w.semanticLabel == '小米图标预览'),
       findsOneWidget,
