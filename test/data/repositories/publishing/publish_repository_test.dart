@@ -274,7 +274,10 @@ void main() {
       '通用说明二',
       '专业版说明',
     ]);
-    for (final text in ['', '字' * 501, null]) {
+    d.rows.last.notes = '字' * 1000;
+    f.repo.save(d);
+    expect((await f.repo.check(1)).included, hasLength(2));
+    for (final text in ['', '字' * 1001, null]) {
       d.rows.last.notes = text;
       f.repo.save(d);
       expect((await f.repo.check(1)).included.length, text == null ? 2 : 1);

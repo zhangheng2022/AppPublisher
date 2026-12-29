@@ -274,6 +274,9 @@ class StoreClient {
         throw const StoreFailure('商店拒绝访问，请检查凭证及角色权限', refused: true);
       }
       require(status >= 200 && status < 300, '商店返回 HTTP $status，请核对操作结果');
+      if (raw && market == Market.huawei) {
+        require(status == 200, '华为文件服务器未确认上传完成');
+      }
       if (raw || status == 204) return {};
       return object(jsonDecode(utf8.decode(buf.takeBytes())));
     } on StoreFailure {

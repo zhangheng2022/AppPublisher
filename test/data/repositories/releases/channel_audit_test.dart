@@ -43,6 +43,286 @@ void main() {
   }
 
   ReleaseTask job() => f.local.queue.tasks.job(1);
+  test('华为读取官方 urlInfo 层并原样转发 OBS 签名头', () async {
+    await f.bindOnline(Market.huawei, await f.add('app.apk', apk()));
+    await confirm();
+    f.intercept = (r) async => r.url.path.endsWith('/for-obs')
+        ? reply({
+            ...hw,
+            'urlInfo': {
+              'objectId': 'fixture.apk',
+              'method': 'PUT',
+              'url': f.obs,
+              'headers': {
+                'Host': 'obs.myhuaweicloud.com',
+                'Authorization': 'fixture-obs',
+                'x-amz-content-sha256': job().files.single.hash,
+                'Content-Type': 'application/octet-stream',
+              },
+            },
+          })
+        : null;
+    await tick(4);
+    expect(job().phase, TaskPhase.submitted);
+    final put = f.calls('file').single;
+    expect(put.method, 'PUT');
+    expect(put.headers['authorization'], 'fixture-obs');
+    expect(put.headers['x-amz-content-sha256'], job().files.single.hash);
+    expect(
+      body(f.calls('app-file-info').single),
+      contains('"fileDestUrl":"fixture.apk"'),
+    );
+  });
+
+  test('华为 OBS 非 200 响应不能作为上传成功凭证', () async {
+    await f.bindOnline(Market.huawei, await f.add('app.apk', apk()));
+    await confirm();
+    f.intercept = (r) async =>
+        r.method == 'PUT' && r.url.host == 'obs.myhuaweicloud.com'
+        ? http.Response('', 202)
+        : null;
+    await tick(2);
+    expect(job().files.single.receipt, isNull);
+    expect(f.calls('app-file-info'), isEmpty);
+  });
+
+  test('荣耀可省略一句话介绍，仅增量更新指定语言', () async {
+    await f.bindOnline(Market.honor, await f.add('app.apk', apk()));
+    f.intercept = (r) async {
+      if (!r.url.path.endsWith('/get-app-detail')) return null;
+      final result =
+          jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+      (result['data']['languageInfo'][0] as Map<String, dynamic>).remove(
+        'briefIntro',
+      );
+      return reply(result);
+    };
+    await confirm();
+    await tick(2);
+    expect(job().phase, TaskPhase.submitted);
+    final update = body(f.calls('update-language-info').single);
+    expect(update, contains('"setAll":0'));
+    expect(update, isNot(contains('briefIntro')));
+  });
+
+  test('荣耀过期上传地址不发送文件', () async {
+    await f.bindOnline(Market.honor, await f.add('app.apk', apk()));
+    await confirm();
+    f.intercept = (r) async {
+      if (!r.url.path.endsWith('/get-file-upload-url')) return null;
+      final result =
+          jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+      (result['data'][0] as Map<String, dynamic>)['expireTime'] = 1;
+      return reply(result);
+    };
+    await tick(1);
+    expect(f.calls('file-upload'), isEmpty);
+  });
+
+  test('荣耀审核通过后只核对在架版本，重启不重复查询已结束的申请', () async {
+    await f.submit(Market.honor);
+    f.intercept = (r) async => r.url.path.endsWith('get-app-detail')
+        ? reply(f.respond(r)!)
+        : f.status(r);
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.stage, ReviewStage.processing);
+    await f.local.close();
+    f.open();
+    f.intercept = f.status;
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.stage, ReviewStage.listed);
+    expect(f.calls('get-audit-result'), hasLength(1));
+  });
+  test('荣耀审核中按三小时自动复查', () async {
+    await f.submit(Market.honor);
+    f.intercept = (r) async => r.url.path.endsWith('/get-audit-result')
+        ? reply({
+            'code': 0,
+            'data': [
+              {'appId': 123, 'releaseId': 'review', 'auditResult': 0},
+            ],
+          })
+        : f.status(r);
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.due - f.local.queue.now, greaterThan(10799000));
+  });
+
+  test('OPPO 缺少商务邮箱或商店资料超限拦截提审', () async {
+    await f.bindOnline(Market.oppo, await f.add('app.apk', apk()));
+    for (final bad in [
+      {'business_email': ''},
+      {'summary': '带 标点。'},
+      {'detail_desc': '短介绍'},
+      {'adaptive_equipment': '1'},
+      {'pic_url': art},
+    ]) {
+      final d = f.repo.read(1);
+      d.rows.single.extras
+        ..clear()
+        ..addAll({'test_desc': '无需账号', ...bad});
+      f.repo.save(d);
+      expect(
+        (await f.repo.check(1)).included,
+        isEmpty,
+        reason: bad.keys.single,
+      );
+    }
+    expect(f.calls('post'), isEmpty);
+  });
+
+  test('OPPO 合作游戏缺少专属资质不能按普通应用提审', () async {
+    await f.bindOnline(Market.oppo, await f.add('app.apk', apk()));
+    f.intercept = (r) async {
+      if (!r.url.path.endsWith('/app/info')) return null;
+      final info = jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+      (info['data'] as Map<String, dynamic>)['type'] = 8;
+      return reply(info);
+    };
+    expect(
+      (await f.repo.check(1)).results.single.errors.single,
+      contains('合作游戏'),
+    );
+    expect(f.calls('post'), isEmpty);
+  });
+  test('OPPO 上传回显摘要不符时禁止引用资源', () async {
+    await f.bindOnline(Market.oppo, await f.add('app.apk', apk()));
+    await confirm();
+    f.intercept = (r) async => r.url.path.endsWith('/post')
+        ? reply({
+            'errno': 0,
+            'data': {'url': art, 'md5': '0' * 32},
+          })
+        : null;
+    await tick(2);
+    expect(f.calls('upd'), isEmpty);
+    expect(job().files.single.receipt, isNull);
+  });
+
+  test('OPPO 仅返回状态码也识别定时发布和下线', () async {
+    await f.submit(Market.oppo);
+    for (final item in {
+      '1': ReviewStage.reviewing,
+      '7': ReviewStage.processing,
+      '222': ReviewStage.offline,
+    }.entries) {
+      f.intercept = (r) async => reply({
+        'errno': 0,
+        'data': {'pkg_name': pkg, 'version_code': 25, 'audit_status': item.key},
+      });
+      await f.local.queue.refreshReview(1);
+      expect(job().review!.stage, item.value);
+    }
+  });
+
+  test('vivo 流水号对应的版本名冲突时不提审', () async {
+    await f.bindOnline(Market.vivo, await f.add('app.apk', apk()));
+    await confirm();
+    f.intercept = (r) async => body(r).contains('app.upload.apk.app')
+        ? reply({
+            'code': 0,
+            'subCode': '0',
+            'data': {
+              'packageName': pkg,
+              'versionCode': 25,
+              'versionName': 'other',
+              'fileMd5': f.fileMd5,
+              'serialnumber': '88',
+            },
+          })
+        : null;
+    await tick(2);
+    expect(job().files.single.receipt, isNull);
+    expect(
+      f.calls('rest').where((r) => body(r).contains('app.sync.')),
+      isEmpty,
+    );
+  });
+
+  test('应用宝缺少上传流水号时不向 COS 发送 APK', () async {
+    await f.bindOnline(Market.tencent, await f.add('app.apk', apk()));
+    await confirm();
+    f.intercept = (r) async => r.url.path.endsWith('get_file_upload_info')
+        ? reply({'ret': 0, 'pre_sign_url': 'https://cos.myqcloud.com/file'})
+        : null;
+    await tick(1);
+    expect(f.calls('file'), isEmpty);
+  });
+
+  test('小米更新保留商店返回的设备发布类型', () async {
+    await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
+    f.intercept = (r) async {
+      if (!r.url.path.endsWith('/query')) return null;
+      final result =
+          jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+      (result['packageInfo'] as Map<String, dynamic>)['suitableType'] = 2;
+      return reply(result);
+    };
+    await confirm();
+    await tick(1);
+    expect(body(f.calls('push').single), contains('"suitableType":2'));
+  });
+
+  test('Apple 文件提交返回 FAILED 不计为已上传', () async {
+    await f.bindOnline(Market.apple, await f.add('app.ipa', ipa()));
+    await confirm();
+    f.intercept = (r) async => r.url.path.endsWith('/asset')
+        ? reply({
+            'data': {
+              'id': 'asset',
+              'attributes': {
+                'assetDeliveryState': {'state': 'FAILED'},
+              },
+            },
+          })
+        : null;
+    await tick(1);
+    expect(job().files.single.receipt, isNull);
+    expect(job().phase, TaskPhase.unknown);
+  });
+
+  test('Apple 从 v2 地区分页找到可售地区，保持原接口和参数', () async {
+    await f.submit(Market.apple);
+    f.state = 'READY_FOR_DISTRIBUTION';
+    const path = '/v2/appAvailabilities/availability/territoryAvailabilities';
+    f.intercept = (r) async {
+      if (r.url.path == path && !r.url.queryParameters.containsKey('cursor')) {
+        return reply({
+          'data': <Object>[],
+          'links': {
+            'next': 'https://api.appstoreconnect.apple.com$path?cursor=cn',
+          },
+        });
+      }
+      return f.status(r);
+    };
+    await f.local.queue.refreshReview(1);
+    expect(job().review!.stage, ReviewStage.listed);
+    expect(f.calls('territoryAvailabilities').last.url.queryParameters, {
+      'limit': '200',
+      'cursor': 'cn',
+    });
+  });
+
+  test('Apple 查询构建时校验回显版本号', () async {
+    await f.bindOnline(Market.apple, await f.add('app.ipa', ipa()));
+    await confirm();
+    f.intercept = (r) async => r.url.path.endsWith('/builds')
+        ? reply({
+            'data': [
+              {
+                'id': 'build',
+                'attributes': {
+                  'version': '43',
+                  'expired': false,
+                  'processingState': 'VALID',
+                },
+              },
+            ],
+          })
+        : null;
+    await tick(3);
+    expect(f.calls('reviewSubmissionItems'), isEmpty);
+  });
   test('华为读取全网版本及预审意见', () async {
     await f.submit(Market.huawei);
     f.intercept = (r) async => r.url.path.endsWith('/app-info')

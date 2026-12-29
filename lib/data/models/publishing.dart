@@ -14,14 +14,16 @@ const screenshots = {
 bool isListingImage(String key) =>
     key == 'icon' || screenshots.containsKey(key);
 
-const optionalOppo = {
-  'electronic_cert_url': '电子版权证书地址',
+const requiredOppo = {
   'business_username': '商务联系人',
   'business_email': '商务邮箱',
   'business_mobile': '商务电话',
-  'customer_contact': '客服联系方式',
   'age_level': '年龄等级',
   'adaptive_equipment': '适配设备',
+};
+const optionalOppo = {
+  'electronic_cert_url': '电子版权证书地址',
+  'customer_contact': '客服联系方式',
   'adaptive_type': '适配类型',
 };
 
@@ -39,6 +41,7 @@ extension PackageCapabilities on Market {
       'pic_url': '平台截图地址（逗号分隔）',
       'test_desc': '测试说明（勿填密码）',
       'copyright_url': '平台版权证明地址',
+      ...requiredOppo,
       ...optionalOppo,
     },
     Market.apple || Market.huawei => _otherLanguages,
@@ -79,6 +82,7 @@ extension PackageCapabilities on Market {
       {Market.oppo, Market.vivo, Market.tencent, Market.xiaomi}.contains(this);
   int get noteLimit => switch (this) {
     Market.apple => 4000,
+    Market.huawei => 1000,
     Market.vivo => 200,
     _ => 500,
   };

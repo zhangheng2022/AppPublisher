@@ -71,14 +71,17 @@ extension ReviewQueue on ReleaseQueue {
     return work;
   }
 
-  int? _nextReview(ReviewStage stage, int id) {
+  int? _nextReview(ReviewStage stage, ReleaseTask job) {
     if (stage.finished || stage == ReviewStage.conflict) return null;
+    if (job.market == Market.honor) {
+      return now + const Duration(hours: 3).inMilliseconds;
+    }
     final minutes = switch (stage) {
       ReviewStage.processing || ReviewStage.releasing => 5,
       ReviewStage.ready => 60,
       _ => 15,
     };
-    return now + minutes * 60000 + (id * 7919) % 30000;
+    return now + minutes * 60000 + (job.id * 7919) % 30000;
   }
 
   void _record(
@@ -111,7 +114,7 @@ extension ReviewQueue on ReleaseQueue {
             manual ||
                 j.market == Market.xiaomi && result.stage == ReviewStage.unknown
             ? null
-            : _nextReview(result.stage, j.id),
+            : _nextReview(result.stage, j),
         limited: manual ? j.review!.limited : 0,
         releasing: intent,
         receipt: receipt,

@@ -256,6 +256,13 @@ extension AndroidStore on StoreClient {
         final info = object(
           (await _op('app/info', {'pkg_name': package}))['data'],
         );
+        for (final key in ['copyright_url', 'pic_url']) {
+          info[key] = value(info[key])
+              .split(',')
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .join(',');
+        }
         if (value(info['copyright_url']).isEmpty) {
           info['copyright_url'] = info['electronic_cert_url'];
         }
@@ -280,6 +287,7 @@ extension AndroidStore on StoreClient {
           info['version_name'],
           {
             'status': info['audit_status'],
+            if (info['type'] != null) 'type': value(info['type']),
             if (value(info['update_info_check']) == '1' ||
                 value(info['audit_status']) == '444' &&
                     _oppoStatus(info).stage != ReviewStage.rejected)
@@ -344,7 +352,7 @@ extension AndroidStore on StoreClient {
     final id = {'appId': j.remote};
     switch (market) {
       case Market.huawei:
-        final r = await _hw('upload-url/for-obs', {
+        final response = await _hw('upload-url/for-obs', {
           ...id,
           'fileName': f.name,
           'sha256': f.hash,
@@ -352,14 +360,18 @@ extension AndroidStore on StoreClient {
           'releaseType': '1',
           'userAgent': 'AppPublisher',
         });
+        final r = response.containsKey('urlInfo')
+            ? object(response['urlInfo'])
+            : response;
         require(r['method'] == 'PUT');
+        final headers = Fields.from(object(r['headers']));
+        for (final e in headers.entries) {
+          if (e.key.toLowerCase() == 'x-amz-content-sha256') {
+            require(e.value.toLowerCase() == f.hash, '华为上传签名的文件摘要与本地不符');
+          }
+        }
         final objectId = requiredValue(r['objectId']);
-        await put(
-          requiredValue(r['url']),
-          Fields.from(object(r['headers'])),
-          body.read(),
-          f.size,
-        );
+        await put(requiredValue(r['url']), headers, body.read(), f.size);
         return objectId;
       case Market.honor:
         final item = rows(
@@ -375,7 +387,9 @@ extension AndroidStore on StoreClient {
         final url = destination(requiredValue(item['uploadUrl']));
         final oid = requiredValue(item['objectId']);
         require(
-          item['fileName'] == f.name &&
+          (int.tryParse(oid) ?? 0) > 0 &&
+              (int.tryParse(value(item['expireTime'])) ?? 0) > now ~/ 1000 &&
+              item['fileName'] == f.name &&
               url.host == Uri.parse(_honor).host &&
               url.path == '/openapi/v1/publish/file-upload' &&
               url.queryParameters['appId'] == j.remote &&
@@ -401,7 +415,17 @@ extension AndroidStore on StoreClient {
           write: true,
         );
         business(r['errno'], 'OPPO 上传失败');
-        final resource = Uri.parse(requiredValue(object(r['data'])['url']));
+        final uploaded = object(r['data']);
+        require(
+          (uploaded['file_extension'] == null ||
+                  value(uploaded['file_extension']).toLowerCase() == 'apk') &&
+              (uploaded['file_size'] == null ||
+                  value(uploaded['file_size']) == '${f.size}') &&
+              (uploaded['md5'] == null ||
+                  value(uploaded['md5']).toLowerCase() == await body.digest()),
+          'OPPO 回执中的文件类型、大小或摘要不匹配',
+        );
+        final resource = Uri.parse(requiredValue(uploaded['url']));
         require(
           resource.hasAuthority &&
               !resource.hasQuery &&
@@ -422,6 +446,8 @@ extension AndroidStore on StoreClient {
         require(
           data['packageName'] == j.identifier &&
               value(data['versionCode']) == f.build &&
+              (data['versionName'] == null ||
+                  value(data['versionName']) == f.version) &&
               value(data['fileMd5']).toLowerCase() == hash,
         );
         return requiredValue(data['serialnumber']);
@@ -430,13 +456,14 @@ extension AndroidStore on StoreClient {
           'file_type': 'apk',
           'file_name': f.name,
         });
+        final serial = requiredValue(config['serial_number']);
         await put(
           requiredValue(config['pre_sign_url']),
           {},
           body.read(),
           f.size,
         );
-        return requiredValue(config['serial_number']);
+        return serial;
       default:
         throw const StoreFailure('此商店不支持独立上传 APK');
     }
@@ -506,8 +533,10 @@ extension AndroidStore on StoreClient {
           'setAll': 0,
           'languageInfoList': [
             {
-              for (final k in ['languageId', 'appName', 'intro', 'briefIntro'])
+              for (final k in ['languageId', 'appName', 'intro'])
                 k: extra[k] ?? lang[k],
+              if (value(extra['briefIntro'] ?? lang['briefIntro']).isNotEmpty)
+                'briefIntro': extra['briefIntro'] ?? lang['briefIntro'],
               'newFeature': j.notes,
             },
           ],
@@ -595,10 +624,22 @@ extension AndroidStore on StoreClient {
     }
   }
 
+  Future<bool> _oppoAccepted(ReleaseTask job) async {
+    final observation = await reviewStatus(job);
+    return {
+      ReviewStage.reviewing,
+      ReviewStage.processing,
+      ReviewStage.listed,
+    }.contains(observation.stage);
+  }
+
   // A generic app-level "approved" cannot acknowledge a specific write.
   Future<bool> checkAndroid(ReleaseTask j, {required bool timedOut}) async {
     final pkg = j.identifier, version = j.files.first.build;
-    require(j.files.every((f) => f.build == version), '请在后台逐一核实两个构建的受理结果');
+    if (!j.files.every((f) => f.build == version)) {
+      require(market == Market.oppo, '请在后台逐一核实两个构建的受理结果');
+      return _oppoAccepted(j);
+    }
     switch (market) {
       case Market.oppo:
         final task = object(
@@ -621,12 +662,7 @@ extension AndroidStore on StoreClient {
           return true;
         }
         if (state != '2' && !timedOut) return false;
-        final observation = await reviewStatus(j);
-        return {
-          ReviewStage.reviewing,
-          ReviewStage.processing,
-          ReviewStage.listed,
-        }.contains(observation.stage);
+        return _oppoAccepted(j);
       case Market.honor:
         final r = object(
           (await _hon('get-app-current-release', {'appId': j.remote}))['data'],

@@ -339,11 +339,30 @@ void main() {
       ..second = b.hash;
     f.repo.save(d);
     expect((await f.repo.check(1)).included, hasLength(1));
-    await send(TaskPhase.unknown);
+    await send(TaskPhase.processing);
+    f.local.queue.tasks.checkpoint(1, 'pollStart', '1');
+    f.local.queue.tasks.db.execute('UPDATE release_jobs SET due=0');
+    await f.local.queue.tick();
+    expect(f.local.queue.tasks.job(1).phase, TaskPhase.unknown);
     f.local.queue.resolveManually(1, pkg, '25 / 26', submitted: true);
+    f.requests.clear();
     f.intercept = f.status;
     await f.local.queue.refreshReview(1);
     expect(f.local.queue.tasks.job(1).review!.stage, ReviewStage.unknown);
+    expect(f.calls('multi-info'), hasLength(1));
+    f.intercept = (r) async => reply({
+      'errno': 0,
+      'data': {
+        'pkg_name': pkg,
+        'pkg_symbol': 1,
+        'apk_info': {
+          'a': {'version_code': '25', 'cpu_code': '32', 'audit_status': '111'},
+          'b': {'version_code': '26', 'cpu_code': '64', 'audit_status': '111'},
+        },
+      },
+    });
+    await f.local.queue.refreshReview(1);
+    expect(f.local.queue.tasks.job(1).review!.stage, ReviewStage.listed);
   });
   test('荣耀介绍缺失时阻止提审', () async {
     await f.bindOnline(Market.honor, await f.add('pine.apk', apk()));

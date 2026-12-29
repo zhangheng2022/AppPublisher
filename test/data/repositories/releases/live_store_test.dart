@@ -569,6 +569,7 @@ void main() {
             'data': [
               {
                 'fileName': 'other.apk',
+                'expireTime': 4070908800,
                 'objectId': '88',
                 'uploadUrl': 'https://appmarket-openapi-drcn.cloud.honor.com/openapi/v1/publish/file-upload?appId=123&objectId=88',
               },

@@ -22,7 +22,7 @@ Observation _oppoStatus(Json info) {
           (refusal.contains('撤销审核') || refusal.contains('撤回审核'))) {
     return const Observation(ReviewStage.withdrawn);
   }
-  if ({'下架', '已下架', '冻结', '已冻结'}.contains(label)) {
+  if ({'下架', '已下架', '冻结', '已冻结', '下线'}.contains(label)) {
     return const Observation(ReviewStage.offline);
   }
   if (['下架', '冻结', '撤销', '撤回'].any(label.contains)) return _unclear;
@@ -38,7 +38,13 @@ Observation _oppoStatus(Json info) {
       {'', '上线', '已上线', '已发布', '已上架'}.contains(label)) {
     return _listed;
   }
-  return _unclear;
+  return switch (status) {
+    '1' || '4' || '00' => _reviewing,
+    '2' || '6' || '7' || '11' => _processing,
+    '3' || '5' || '-11' => _rejected(refusal),
+    '22' || '222' => const Observation(ReviewStage.offline),
+    _ => _unclear,
+  };
 }
 
 extension StoreReview on StoreClient {
@@ -87,20 +93,24 @@ extension StoreReview on StoreClient {
                 !{'0', '1', '2'}.contains(value(release['auditResult'])))) {
           return _unclear;
         }
-        final matches = rows(
-          (await _hon('get-audit-result', {}, {
-            'appId': [
-              {'appId': int.parse(job.remote), 'releaseId': id},
-            ],
-          }))['data'],
-        ).where((e) => value(e['releaseId']) == id);
-        if (matches.length != 1) return _unclear;
-        final audit = matches.single;
-        if ((audit['appId'] != null && value(audit['appId']) != job.remote) ||
-            (audit['versionCode'] != null && !same(audit['versionCode']))) {
-          return _unclear;
+        final approved = checkpoints['approved'] == id;
+        Json? audit;
+        if (!approved) {
+          final matches = rows(
+            (await _hon('get-audit-result', {}, {
+              'appId': [
+                {'appId': int.parse(job.remote), 'releaseId': id},
+              ],
+            }))['data'],
+          ).where((e) => value(e['releaseId']) == id);
+          if (matches.length != 1) return _unclear;
+          audit = matches.single;
+          if ((audit['appId'] != null && value(audit['appId']) != job.remote) ||
+              (audit['versionCode'] != null && !same(audit['versionCode']))) {
+            return _unclear;
+          }
         }
-        final verdict = value(audit['auditResult']);
+        final verdict = approved ? '1' : value(audit?['auditResult']);
         if (current &&
             value(release['auditResult']) != verdict &&
             verdict == '1') {
@@ -113,6 +123,7 @@ extension StoreReview on StoreClient {
             value(basic['appId']) != job.remote) {
           return _unclear;
         }
+        if (verdict == '1' && !approved) remember('approved', id);
         return switch (verdict) {
           '0' => _reviewing,
           '1' =>
@@ -120,7 +131,7 @@ extension StoreReview on StoreClient {
                 ? _listed
                 : _processing,
           '2' => _rejected(
-            audit['auditMessage'] ??
+            audit?['auditMessage'] ??
                 (current
                     ? release['auditMessage'] ?? release['auditReason']
                     : null),
@@ -128,6 +139,37 @@ extension StoreReview on StoreClient {
           _ => _unclear,
         };
       case Market.oppo:
+        if (job.files.length == 2) {
+          final multi = object(
+            (await _op('app/multi-info', {'pkg_name': pkg}))['data'],
+          );
+          if (multi['pkg_name'] != pkg || value(multi['pkg_symbol']) != '1') {
+            return _unclear;
+          }
+          final versions = object(multi['apk_info']).values
+              .map(object)
+              .toList();
+          final results = <Observation>[];
+          for (final file in job.files) {
+            final matches = versions.where(
+              (v) =>
+                  value(v['cpu_code']) == file.role &&
+                  value(v['version_code']) == file.build,
+            );
+            if (matches.length != 1) return _unclear;
+            final entry = matches.single;
+            if (entry['app_id'] != null &&
+                    value(entry['app_id']) != value(multi['app_id']) ||
+                entry['version_name'] != null &&
+                    value(entry['version_name']) != file.version) {
+              return _unclear;
+            }
+            results.add(_oppoStatus(entry));
+          }
+          return results.first.stage == results.last.stage
+              ? results.first
+              : _unclear;
+        }
         final info = object((await _op('app/info', {'pkg_name': pkg}))['data']);
         if (info['pkg_name'] != pkg || !same(info['version_code'])) {
           return _unclear;
@@ -272,11 +314,15 @@ extension StoreReview on StoreClient {
       if (itemState != 'APPROVED' || attrs['downloadable'] != true) {
         return _unclear;
       }
-      final availability = await _apple(
-        'apps/${j.remote}/appAvailabilityV2',
-        query: {'include': 'territoryAvailabilities'},
+      // The v1 include is capped at 50 territories. Read the paginated v2 collection.
+      final availability = await _apple('apps/${j.remote}/appAvailabilityV2');
+      final id = _id(object(availability['data']));
+      final territories = await _list(
+        'appAvailabilities/$id/territoryAvailabilities',
+        {'limit': '200'},
+        AppleStore._apiV2,
       );
-      final available = rows(availability['included']).any((entry) {
+      final available = territories.any((entry) {
         if (entry['type'] != 'territoryAvailabilities') return false;
         final region = _attrs(entry);
         return region['available'] == true &&

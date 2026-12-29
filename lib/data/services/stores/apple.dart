@@ -46,9 +46,11 @@ Json _latestPublishedIos(List<Json> versions) {
 
 extension AppleStore on StoreClient {
   static const _api = 'https://api.appstoreconnect.apple.com/v1';
+  static const _apiV2 = 'https://api.appstoreconnect.apple.com/v2';
 
   Future<Json> _apple(
     String path, {
+    String api = _api,
     Fields? query,
     String? type,
     String? id,
@@ -57,7 +59,7 @@ extension AppleStore on StoreClient {
   }) async {
     require(market == Market.apple);
     return request(
-      '$_api/$path',
+      '$api/$path',
       method: type == null
           ? 'GET'
           : id == null
@@ -79,13 +81,17 @@ extension AppleStore on StoreClient {
     );
   }
 
-  Future<List<Json>> _list(String path, [Fields? query]) async {
+  Future<List<Json>> _list(
+    String path, [
+    Fields? query,
+    String api = _api,
+  ]) async {
     final records = <Json>[];
     final cursors = <String>{};
     var params = query;
     int? total;
     while (true) {
-      final result = await _apple(path, query: params);
+      final result = await _apple(path, query: params, api: api);
       records.addAll(rows(result['data']));
       final paging = (result['meta'] as Json?)?['paging'] as Json?;
       total ??= paging?['total'] as int?;
@@ -93,7 +99,7 @@ extension AppleStore on StoreClient {
       var cursor = paging?['nextCursor'] as String?;
       if (next != null) {
         // Only take the cursor. Keep credentials and filters on the original endpoint.
-        final endpoint = Uri.parse('$_api/$path');
+        final endpoint = Uri.parse('$api/$path');
         final uri = endpoint.resolve(next);
         final values = uri.queryParametersAll['cursor'];
         require(
@@ -294,11 +300,22 @@ extension AppleStore on StoreClient {
       offset += length;
     }
     require(offset == f.size, 'Apple 文件分段不完整');
-    await _apple(
+    final confirmation = await _apple(
       'buildUploadFiles/$fileId',
       type: 'buildUploadFiles',
       id: fileId,
       attrs: {'uploaded': true},
+    );
+    final asset = object(confirmation['data']);
+    final delivery = _attrs(asset)['assetDeliveryState'];
+    require(
+      _id(asset) == fileId &&
+          (delivery == null ||
+              {
+                'UPLOAD_COMPLETE',
+                'COMPLETE',
+              }.contains(object(delivery)['state'])),
+      'Apple 未确认当前文件已提交，请核实构建处理状态',
     );
     return upload;
   }
@@ -323,7 +340,8 @@ extension AppleStore on StoreClient {
     );
     final state = object(a['state'])['state'];
     require(state != 'FAILED', 'Apple 构建上传处理失败，请检查构建');
-    if (state != 'COMPLETE') return null;
+    if (state == 'AWAITING_UPLOAD' || state == 'PROCESSING') return null;
+    require(state == 'COMPLETE', 'Apple 构建上传状态无法识别');
     final build = _linkedId(record, 'build');
     final matches = await _list('builds', {
       'filter[app]': app,
@@ -336,8 +354,9 @@ extension AppleStore on StoreClient {
     final b = _attrs(matches.single);
     require(
       _id(matches.single) == build &&
+          b['version'] == file.build &&
           b['expired'] == false &&
-          !{'FAILED', 'INVALID'}.contains(b['processingState']),
+          {'PROCESSING', 'VALID'}.contains(b['processingState']),
       'Apple 构建无效或已过期',
     );
     return b['processingState'] == 'VALID' ? build : null;

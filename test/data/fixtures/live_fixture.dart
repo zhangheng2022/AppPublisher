@@ -229,8 +229,13 @@ class LiveFixture extends PublishFixture {
             ],
           }),
         );
-      case 'part':
       case 'asset':
+        return data(
+          item('asset', {
+            'assetDeliveryState': {'state': 'UPLOAD_COMPLETE'},
+          }),
+        );
+      case 'part':
       case 'locale':
       case 'file':
         return {};
@@ -246,7 +251,11 @@ class LiveFixture extends PublishFixture {
         });
       case 'builds':
         return data([
-          item('build', {'expired': false, 'processingState': 'VALID'}),
+          item('build', {
+            'version': '42.1',
+            'expired': false,
+            'processingState': 'VALID',
+          }),
         ]);
       case 'appStoreVersionLocalizations':
         return data([
@@ -342,7 +351,8 @@ class LiveFixture extends PublishFixture {
               'fileName':
                   ((jsonDecode(body(r)) as List<dynamic>).single
                       as Json)['fileName'],
-              'objectId': '88',
+              'objectId': 88,
+              'expireTime': 4070908800,
               'uploadUrl': 'https://appmarket-openapi-drcn.cloud.honor.com/openapi/v1/publish/file-upload?appId=123&objectId=88',
             },
           ],
@@ -371,13 +381,20 @@ class LiveFixture extends PublishFixture {
         return {
           'errno': 0,
           'data': {
+            'type': 7,
             'second_category_id': '123',
             'third_category_id': '123',
             'summary': '123',
-            'detail_desc': '123',
+            'detail_desc': '用于隔离验证的合成应用资料，包含足够长度的应用功能说明。',
+            'business_username': '测试开发者',
+            'business_email': 'fixture@example.org',
+            'business_mobile': '10000000000',
+            'age_level': '3',
+            'adaptive_equipment': '4',
             'privacy_source_url': art,
             'icon_url': art,
-            'pic_url': art,
+            'pic_url':
+                '$art,https://static.example.com/b.png,https://static.example.com/c.png',
             'test_desc': '123',
             'copyright_url': art,
             'pkg_name': pkg,
@@ -401,6 +418,15 @@ class LiveFixture extends PublishFixture {
         };
       case 'upd':
         return {'errno': 0};
+      case 'multi-info':
+        return {
+          'errno': 0,
+          'data': {
+            'pkg_name': pkg,
+            'pkg_symbol': 1,
+            'apk_info': <String, dynamic>{},
+          },
+        };
       case 'task-state':
         return {
           'errno': 0,

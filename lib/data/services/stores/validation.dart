@@ -88,6 +88,7 @@ void checkExtra(Market market, Fields fields) {
     if (val.isEmpty &&
         (e.key == localizedNotes ||
             const {
+              'briefIntro',
               'brief',
               'desc',
               'simpleDesc',
@@ -95,6 +96,10 @@ void checkExtra(Market market, Fields fields) {
             }.contains(e.key) ||
             screenshots.containsKey(e.key) && !fields.containsKey(e.key))) {
       continue;
+    }
+    if (e.key == 'intro') require(val.runes.length <= 8000, '荣耀应用简介最多 8000 字');
+    if (e.key == 'briefIntro') {
+      require(val.runes.length <= 80, '荣耀一句话介绍最多 80 字');
     }
     if (e.key == 'brief') {
       require(
@@ -116,6 +121,31 @@ void checkExtra(Market market, Fields fields) {
     }
     if (e.key == 'test_desc') require(val.runes.length <= 400, '测试说明最多 400 字');
     require(val.isNotEmpty, '请补充${e.value}');
+    if (e.key == 'summary') {
+      require(
+        val.runes.length <= 13 &&
+            !RegExp(r'[\s\p{P}]', unicode: true).hasMatch(val),
+        'OPPO 一句话简介最多 13 字，不能含标点和空格',
+      );
+    }
+    if (e.key == 'detail_desc') {
+      require(val.runes.length >= 20, 'OPPO 软件介绍至少 20 字');
+    }
+    if (e.key == 'pic_url') {
+      require(
+        val.split(',').length >= 3 && val.split(',').length <= 5,
+        'OPPO 竖版截图需要 3 至 5 张',
+      );
+    }
+    if (e.key == 'age_level') {
+      require((int.tryParse(val) ?? 0) > 0, '请核对 OPPO 年龄等级');
+    }
+    if (e.key == 'adaptive_equipment') {
+      require({'4', '5', '6'}.contains(val), 'OPPO 适配设备请填写 4、5 或 6');
+    }
+    if (e.key == 'adaptive_type') {
+      require({'1', '2'}.contains(val), 'OPPO 适配方式请填写 1 或 2');
+    }
     if (e.key == 'compatibleDevice') {
       require({'1', '2', '3'}.contains(val), '兼容设备请填写 1、2 或 3');
     }

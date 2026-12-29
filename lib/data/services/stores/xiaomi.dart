@@ -124,6 +124,11 @@ extension XiaomiStore on StoreClient {
     require(r['packageInfo'] != null, '小米未查到该包名的应用，请核对安装包和开发者账号');
     require(r['updateVersion'] == true, '小米未授权更新此应用');
     final info = object(r['packageInfo']);
+    require(
+      info['suitableType'] == null ||
+          {'0', '1', '2'}.contains(value(info['suitableType'])),
+      '小米设备发布类型无法识别，请先在后台核对',
+    );
     return Listing(
       (
         name: requiredValue(info['appName']),
@@ -134,6 +139,8 @@ extension XiaomiStore on StoreClient {
       requiredValue(info['versionCode']),
       {
         'online': value(info['onlineVersionCode']),
+        if (info['suitableType'] != null)
+          'suitableType': requiredValue(info['suitableType']),
         for (final key in ['brief', 'desc'])
           if (info[key] != null) key: value(info[key]),
       },
@@ -180,6 +187,8 @@ extension XiaomiStore on StoreClient {
         'appInfo': {
           'packageName': j.identifier,
           'appName': info.app.name,
+          if (info.data['suitableType'] case final String type)
+            'suitableType': int.parse(type),
           'privacyUrl': extra['privacyUrl'],
           for (final k in ['brief', 'desc'])
             if (extra[k]?.isNotEmpty == true) k: extra[k],

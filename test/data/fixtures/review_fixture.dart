@@ -80,7 +80,11 @@ class ReviewFixture extends LiveFixture {
         });
       case 'appAvailabilityV2':
         return reply({
-          'included': [
+          'data': {'type': 'appAvailabilities', 'id': 'availability'},
+        });
+      case 'territoryAvailabilities':
+        return reply({
+          'data': [
             {
               'type': 'territoryAvailabilities',
               'attributes': {
@@ -118,6 +122,21 @@ class ReviewFixture extends LiveFixture {
         return reply({
           'code': 0,
           'data': {'versionCode': 25, 'releaseId': 'review', 'auditResult': 1},
+        });
+      case 'multi-info':
+        return reply({
+          'errno': 0,
+          'data': {
+            'pkg_name': pkg,
+            'pkg_symbol': 1,
+            'apk_info': {
+              'a': {
+                'version_code': '25',
+                'cpu_code': '32',
+                'audit_status': '111',
+              },
+            },
+          },
         });
       case 'info':
         return reply({
