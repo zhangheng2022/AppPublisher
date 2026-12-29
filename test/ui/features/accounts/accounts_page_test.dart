@@ -103,7 +103,8 @@ void main() {
     await tap(t, '松林笔记1');
     expect(find.text('华为 · 松林科技 · #1'), findsOneWidget);
     expect(find.textContaining('cn.example.pine2'), findsOneWidget);
-    expect(find.text('Apple'), findsOneWidget);
+    expect(find.text('iOS'), findsOneWidget);
+    expect(find.text('Apple'), findsNothing);
     expect(find.text('选择渠道账号'), findsNothing);
     final manage = Focus.of(t.element(find.text('管理渠道账号')));
     for (var i = 0; i < 4 && !manage.hasFocus; i++) {
@@ -115,6 +116,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('导入备份'), findsOneWidget);
     await tap(t, '返回');
+    expect(find.text('暂无可用账号'), findsOneWidget);
+    await tap(t, '添加账号');
     expect(find.text('Apple'), findsOneWidget);
     await tap(t, '返回');
     await tap(t, '停用账号');

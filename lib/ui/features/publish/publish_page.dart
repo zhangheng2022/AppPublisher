@@ -416,29 +416,15 @@ class _EditorState extends ConsumerState<_Editor> {
                 if (libraryState?.message case final String message)
                   Text(message),
                 if (vm.message case final String message) Text(message),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    final paired =
-                        identities.length == 2 &&
-                        width >= 800 &&
-                        MediaQuery.textScalerOf(context).scale(14) <= 18;
-                    return Wrap(
-                      spacing: 16,
-                      runSpacing: 16,
-                      children: [
-                        for (final id in identities)
-                          SizedBox(
-                            width: paired ? (width - 16) / 2 : width,
-                            child: _platform(
-                              context,
-                              rows.where((r) => r.identity == id).toList(),
-                              missing,
-                            ),
-                          ),
-                      ],
-                    );
-                  },
+                PlatformPanels(
+                  children: [
+                    for (final id in identities)
+                      _platform(
+                        context,
+                        rows.where((r) => r.identity == id).toList(),
+                        missing,
+                      ),
+                  ],
                 ),
               ] else ...[
                 const Text('预检只查询商店，确认后才会上传。单独设置的渠道将保留原方式。'),

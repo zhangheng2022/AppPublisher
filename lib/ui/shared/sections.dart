@@ -19,6 +19,31 @@ class TaskPanel extends StatelessWidget {
   );
 }
 
+class PlatformPanels extends StatelessWidget {
+  const PlatformPanels({required this.children, super.key});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final paired =
+          children.length == 2 &&
+          width >= 800 &&
+          MediaQuery.textScalerOf(context).scale(14) <= 18;
+      return Wrap(
+        spacing: 16,
+        runSpacing: 16,
+        children: [
+          for (final child in children)
+            SizedBox(width: paired ? (width - 16) / 2 : width, child: child),
+        ],
+      );
+    },
+  );
+}
+
 class SectionHeading extends StatelessWidget {
   const SectionHeading(this.title, {this.action, super.key});
   final String title;

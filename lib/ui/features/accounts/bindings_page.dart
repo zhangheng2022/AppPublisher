@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../data/models/accounts.dart';
+import '../../../data/models/packages.dart';
 import '../../shared/sections.dart';
 import '../../../data/models/publishing.dart';
 import '../packages/library_view_model.dart';
@@ -33,7 +34,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
   final choices = <Channel, int>{};
   final results = <Channel, Lookup>{};
   final errors = <Channel, String>{};
-  bool initialized = false, saved = false;
+  bool initialized = false, saved = false, adding = false;
   int? removing;
   bool get publishing => widget.onVerified != null;
 
@@ -127,282 +128,331 @@ class _BindingsState extends ConsumerState<BindingsPage> {
   Widget build(BuildContext context) {
     final library = ref.watch(libraryProvider).value?.library;
     final appId = widget.appId;
-    return AccountPage(publishing ? '选择渠道账号' : '渠道配置', (state, vm) {
-      final data = state.data;
-      if (library == null) return [const Text('正在读取应用…')];
-      final ids = library.identities(appId);
-      if (ids.isEmpty) return [const Text('请先在应用详情中登记包标识')];
-      if (!initialized) init(data);
-      final heading = context.theme.typography.display.lg;
-      return [
-        SectionHeading(
-          library.apps[appId]!,
-          action: FButton(
-            mainAxisSize: .min,
-            variant: .outline,
-            onPress: state.busy ? null : () => context.push('/accounts'),
-            child: const Text('管理渠道账号'),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          publishing
-              ? '本次可临时取消渠道。更换账号并核验成功后，会更新应用的长期配置。'
-              : '选择账号并核验后保存。取消勾选不会解绑已有账号。',
-        ),
-        if (publishing && !state.busy)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ClearDraft(appId, leave: true),
-          ),
-        for (final selected in ids)
-          Builder(
-            builder: (context) {
-              final target = (appId: appId, identity: selected);
-              final pending = data.waiting.where((p) => p.identity == selected);
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 20),
-                  Text(
-                    '${selected.platform} · ${selected.identifier}',
-                    style: heading,
+    return AccountPage(
+      publishing ? '选择渠道账号' : '渠道配置',
+      (state, vm) {
+        final data = state.data;
+        if (library == null) return [const Text('正在读取应用…')];
+        final ids = library.identities(appId);
+        if (ids.isEmpty) return [const Text('请先在应用详情中登记包标识')];
+        if (!initialized) init(data);
+        final theme = context.theme;
+        final muted = theme.typography.body.sm.copyWith(
+          color: theme.colors.mutedForeground,
+        );
+        final markets = Market.values.where(
+          (m) => ids.any((id) => id.platform == m.platform),
+        );
+        final empty = !data.accounts.any(
+          (a) => a.usable && markets.contains(a.market),
+        );
+        return [
+          SectionHeading(
+            library.apps[appId]!,
+            action: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FButton(
+                  mainAxisSize: .min,
+                  size: .sm,
+                  variant: .ghost,
+                  onPress: state.busy ? null : () => context.push('/accounts'),
+                  child: const Text('管理渠道账号'),
+                ),
+                if (!empty)
+                  FButton(
+                    mainAxisSize: .min,
+                    size: .sm,
+                    variant: .outline,
+                    prefix: Icon(adding ? FLucideIcons.x : FLucideIcons.plus),
+                    onPress: state.busy
+                        ? null
+                        : () => setState(() => adding = !adding),
+                    child: Text(adding ? '取消添加' : '添加账号'),
                   ),
-                  if (pending.isNotEmpty) ...[
-                    const SizedBox(height: 24),
-                    Text('待恢复绑定 · ${pending.length}', style: heading),
-                    const SizedBox(height: 10),
-                    for (final p in pending)
-                      Builder(
-                        builder: (context) {
-                          final a = data.find(p.accountId)!;
-                          final current = data.current(target, a.market);
-                          final conflict =
-                              current != null &&
-                              (current.accountId != a.id ||
-                                  current.remote.remoteId != p.remote.remoteId);
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 8,
-                              children: [
-                                Text(
-                                  '${a.market.label} · ${a.display}\n${p.remote.name} · ${p.remote.remoteId}',
-                                ),
-                                if (!a.usable)
-                                  Text(a.status)
-                                else if (conflict)
-                                  const Text('已有其他绑定，已保留本机配置。')
-                                else ...[
-                                  if (p.changed)
-                                    const Text('凭证已更换，请核对账号与商店应用后再恢复。'),
-                                  FButton(
-                                    variant: .outline,
-                                    mainAxisSize: .min,
-                                    size: .sm,
-                                    onPress: state.busy
-                                        ? null
-                                        : () async {
-                                            if (await vm.restore(
-                                                  p,
-                                                  target,
-                                                  a,
-                                                ) &&
-                                                mounted) {
-                                              setState(
-                                                () =>
-                                                    choices[(
-                                                          identity: selected,
-                                                          market: a.market,
-                                                        )] =
-                                                        a.id,
-                                              );
-                                            }
-                                          },
-                                    child: Text(
-                                      p.changed ? '已核对，恢复绑定' : '恢复绑定',
-                                    ),
-                                  ),
-                                ],
-                                ForgetBinding(p, key: ValueKey(p)),
-                              ],
-                            ),
-                          );
-                        },
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            empty
+                ? '暂无可用账号，请先选择渠道添加账号。'
+                : publishing
+                ? '每个渠道选一个账号。更换账号并核验成功后会更新长期配置，取消勾选只影响本次发布。'
+                : '选择账号并核验后保存。取消勾选不会解绑已有账号。',
+            style: muted,
+          ),
+          if (empty || adding) ...[
+            const SizedBox(height: 12),
+            marketButtons(
+              context,
+              markets,
+              state.busy,
+              () => setState(() => adding = false),
+            ),
+          ],
+          if (!empty ||
+              choices.isNotEmpty ||
+              data.waiting.any((p) => ids.contains(p.identity))) ...[
+            const SizedBox(height: 18),
+            PlatformPanels(
+              children: [for (final id in ids) _platform(id, state, vm)],
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
+              runSpacing: 10,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      saved ? '已保存渠道配置' : '已选 ${choices.length} 个渠道',
+                      style: theme.typography.body.md.copyWith(
+                        fontWeight: .w600,
+                      ),
+                    ),
+                    Text('确认后授权所选账号按包标识查询商店应用，不会上传或提审。', style: muted),
+                  ],
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FButton(
+                      mainAxisSize: .min,
+                      variant: saved
+                          ? .outline
+                          : choices.isEmpty
+                          ? .secondary
+                          : .primary,
+                      onPress: choices.isEmpty || state.busy
+                          ? null
+                          : () => verify(true),
+                      child: Text(
+                        state.busy
+                            ? '正在核验…'
+                            : errors.isNotEmpty
+                            ? '重新核验'
+                            : '确认并核验',
+                      ),
+                    ),
+                    if (saved)
+                      FButton(
+                        mainAxisSize: .min,
+                        onPress: state.busy
+                            ? null
+                            : () => context.pushReplacement('/publish/$appId'),
+                        child: const Text('发布新版本'),
                       ),
                   ],
-
-                  const SizedBox(height: 8),
-                  for (final m in Market.values.where(
-                    (m) => m.platform == selected.platform,
-                  ))
-                    Builder(
-                      builder: (context) {
-                        final key = (identity: selected, market: m);
-                        final picked = choices[key];
-                        final options = data.accounts.where(
-                          (a) => a.market == m && (a.usable || a.id == picked),
-                        );
-                        final old = data.current(target, m);
-                        final info = results[key];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (options.isEmpty && picked == null)
-                                FItem(
-                                  title: Text(m.label),
-                                  subtitle: const Text('添加渠道账号'),
-                                  suffix: const Icon(FLucideIcons.plus),
-                                  onPress: state.busy
-                                      ? null
-                                      : () => context.push(
-                                          '/accounts/new/${m.name}',
-                                        ),
-                                )
-                              else ...[
-                                for (final a in options)
-                                  FItem(
-                                    selected: picked == a.id,
-                                    prefix: Icon(
-                                      picked == a.id
-                                          ? FLucideIcons.squareCheck
-                                          : FLucideIcons.square,
-                                    ),
-                                    title: Text(
-                                      '${m.label} · ${a.display}',
-                                      maxLines: 5,
-                                    ),
-                                    subtitle: Text(
-                                      !a.usable
-                                          ? a.status
-                                          : old?.accountId == a.id
-                                          ? '${old!.remote.name} · ${old.status}'
-                                          : picked == a.id && old != null
-                                          ? '将替换原绑定 · ${old.remote.name}'
-                                          : '按包标识查询商店应用',
-                                      maxLines: 5,
-                                    ),
-                                    onPress: state.busy
-                                        ? null
-                                        : () => setState(() {
-                                            saved = false;
-                                            results.remove(key);
-                                            errors.remove(key);
-                                            if (picked == a.id) {
-                                              choices.remove(key);
-                                            } else {
-                                              choices[key] = a.id;
-                                            }
-                                          }),
-                                  ),
-                                if (picked != null && data.find(picked) == null)
-                                  FButton(
-                                    variant: .outline,
-                                    onPress: state.busy
-                                        ? null
-                                        : () => setState(() {
-                                            choices.remove(key);
-                                            errors.remove(key);
-                                          }),
-                                    child: Text('移出已删除的${m.label}账号'),
-                                  ),
-                                if (info != null)
-                                  Text(
-                                    '核验通过 · ${info.candidates.single.name} · ${info.version}',
-                                  ),
-                                if (errors[key] case final String message)
-                                  Text(
-                                    message,
-                                    style: TextStyle(
-                                      color: context.theme.colors.error,
-                                    ),
-                                  ),
-                                if (!publishing && old != null)
-                                  Wrap(
-                                    spacing: 8,
-                                    children: [
-                                      FButton(
-                                        mainAxisSize: .min,
-                                        size: .sm,
-                                        variant: .ghost,
-                                        onPress: state.busy
-                                            ? null
-                                            : () async {
-                                                if (removing != old.id) {
-                                                  setState(
-                                                    () => removing = old.id,
-                                                  );
-                                                  return;
-                                                }
-                                                if (await vm.unlink(old) &&
-                                                    mounted) {
-                                                  setState(() {
-                                                    removing = null;
-                                                    choices.remove(key);
-                                                    results.remove(key);
-                                                    errors.remove(key);
-                                                    saved = false;
-                                                  });
-                                                }
-                                              },
-                                        child: Text(
-                                          removing == old.id ? '确认解除绑定' : '解绑',
-                                        ),
-                                      ),
-                                      if (removing == old.id)
-                                        FButton(
-                                          mainAxisSize: .min,
-                                          variant: .outline,
-                                          onPress: () =>
-                                              setState(() => removing = null),
-                                          child: const Text('取消'),
-                                        ),
-                                    ],
-                                  ),
-                              ],
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                ],
-              );
-            },
-          ),
-        const FDivider(),
-        Text('已选 ${choices.length} 个渠道。确认后授权使用所选账号查询商店，不会上传或提审。'),
-        if (saved) const Text('已保存渠道配置'),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          children: [
-            FButton(
-              mainAxisSize: .min,
-              onPress: choices.isEmpty || state.busy
-                  ? null
-                  : () => verify(true),
-              child: Text(
-                state.busy
-                    ? '正在核验…'
-                    : errors.isNotEmpty
-                    ? '重新核验'
-                    : '确认并核验',
-              ),
+                ),
+              ],
             ),
-            if (saved)
+          ],
+          if (publishing && !state.busy)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ClearDraft(appId, leave: true),
+            ),
+        ];
+      },
+      onBack: widget.onBack,
+      maxWidth: 1056,
+    );
+  }
+
+  Widget _platform(
+    Identity selected,
+    AccountState state,
+    AccountsViewModel vm,
+  ) {
+    final data = state.data;
+    final target = (appId: widget.appId, identity: selected);
+    final pending = data.waiting.where((p) => p.identity == selected);
+    final theme = context.theme;
+    final muted = theme.typography.body.sm.copyWith(
+      color: theme.colors.mutedForeground,
+    );
+    final channels = <Widget>[];
+    for (final m in Market.values.where(
+      (m) => m.platform == selected.platform,
+    )) {
+      final key = (identity: selected, market: m);
+      final picked = choices[key];
+      final old = data.current(target, m);
+      final options = data.accounts.where(
+        (a) =>
+            a.market == m &&
+            (a.usable || a.id == picked || a.id == old?.accountId),
+      );
+      final info = results[key];
+      channels.addAll([
+        for (final a in options)
+          Semantics(
+            checked: picked == a.id,
+            child: FItem(
+              selected: picked == a.id,
+              style: .delta(
+                backgroundColor: FVariants(null, variants: const {}),
+                padding: .value(
+                  const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+                ),
+              ),
+              prefix: Icon(
+                picked == a.id ? FLucideIcons.squareCheck : FLucideIcons.square,
+              ),
+              title: Text(
+                '${m.label} · ${a.display}',
+                maxLines: 5,
+                style: theme.typography.body.md.copyWith(fontWeight: .w600),
+              ),
+              subtitle: !a.usable
+                  ? Text(a.status)
+                  : old?.accountId == a.id
+                  ? Text('${old!.remote.name} · ${old.status}', maxLines: 5)
+                  : picked == a.id && old != null
+                  ? Text('将替换原绑定 · ${old.remote.name}', maxLines: 5)
+                  : null,
+              onPress: state.busy || !a.usable && picked != a.id
+                  ? null
+                  : () => setState(() {
+                      saved = false;
+                      results.remove(key);
+                      errors.remove(key);
+                      if (picked == a.id) {
+                        choices.remove(key);
+                      } else {
+                        choices[key] = a.id;
+                      }
+                    }),
+            ),
+          ),
+        if (picked != null && data.find(picked) == null)
+          FButton(
+            variant: .outline,
+            onPress: state.busy
+                ? null
+                : () => setState(() {
+                    choices.remove(key);
+                    errors.remove(key);
+                  }),
+            child: Text('移出已删除的${m.label}账号'),
+          ),
+        if (info != null)
+          Text('核验通过 · ${info.candidates.single.name} · ${info.version}'),
+        if (errors[key] case final String message)
+          Text(message, style: TextStyle(color: theme.colors.error)),
+        if (!publishing && old != null)
+          Wrap(
+            spacing: 8,
+            children: [
               FButton(
                 mainAxisSize: .min,
-                variant: .outline,
-                onPress: () => context.pushReplacement('/publish/$appId'),
-                child: const Text('发布新版本'),
+                size: .sm,
+                variant: .ghost,
+                onPress: state.busy
+                    ? null
+                    : () async {
+                        if (removing != old.id) {
+                          setState(() => removing = old.id);
+                          return;
+                        }
+                        if (await vm.unlink(old) && mounted) {
+                          setState(() {
+                            removing = null;
+                            choices.remove(key);
+                            results.remove(key);
+                            errors.remove(key);
+                            saved = false;
+                          });
+                        }
+                      },
+                child: Text(removing == old.id ? '确认解除绑定' : '解绑'),
               ),
+              if (removing == old.id)
+                FButton(
+                  mainAxisSize: .min,
+                  variant: .outline,
+                  onPress: () => setState(() => removing = null),
+                  child: const Text('取消'),
+                ),
+            ],
+          ),
+      ]);
+    }
+    return TaskPanel(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [
+            SectionHeading(selected.platform),
+            Text(selected.identifier, style: muted),
           ],
         ),
-      ];
-    }, onBack: widget.onBack);
+        if (pending.isNotEmpty) ...[
+          Text('待恢复绑定 · ${pending.length}'),
+          for (final p in pending)
+            Builder(
+              builder: (context) {
+                final a = data.find(p.accountId)!;
+                final current = data.current(target, a.market);
+                final conflict =
+                    current != null &&
+                    (current.accountId != a.id ||
+                        current.remote.remoteId != p.remote.remoteId);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 8,
+                    children: [
+                      Text(
+                        '${a.market.label} · ${a.display}\n${p.remote.name} · ${p.remote.remoteId}',
+                      ),
+                      if (!a.usable)
+                        Text(a.status)
+                      else if (conflict)
+                        const Text('已有其他绑定，已保留本机配置。')
+                      else ...[
+                        if (p.changed) const Text('凭证已更换，请核对账号与商店应用后再恢复。'),
+                        FButton(
+                          variant: .outline,
+                          mainAxisSize: .min,
+                          size: .sm,
+                          onPress: state.busy
+                              ? null
+                              : () async {
+                                  if (await vm.restore(p, target, a) &&
+                                      mounted) {
+                                    setState(
+                                      () =>
+                                          choices[(
+                                                identity: selected,
+                                                market: a.market,
+                                              )] =
+                                              a.id,
+                                    );
+                                  }
+                                },
+                          child: Text(p.changed ? '已核对，恢复绑定' : '恢复绑定'),
+                        ),
+                      ],
+                      ForgetBinding(p, key: ValueKey(p)),
+                    ],
+                  ),
+                );
+              },
+            ),
+        ],
+        if (channels.isEmpty && pending.isEmpty) Text('暂无可用账号', style: muted),
+        ...channels,
+      ],
+    );
   }
 }

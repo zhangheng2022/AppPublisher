@@ -19,6 +19,80 @@ void main() {
   });
   tearDown(() => f.dispose());
 
+  testWidgets('发布选账号只列出已有账号，双平台同屏，添加后返回保留勾选', (t) async {
+    await t.runAsync(() async {
+      await f.add('pine.ipa', ipa(), appId: 1);
+      await f.account(Market.apple);
+    });
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    await t.binding.setSurfaceSize(const Size(1264, 681));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    container.read(routerProvider).go('/publish/1');
+    await t.pumpAndSettle();
+
+    final android = find.text('小米 · test-xiaomi · #1');
+    final ios = find.text('Apple · test-apple · #2');
+    expect(t.getTopLeft(android).dy, t.getTopLeft(ios).dy);
+    expect(t.getTopLeft(android).dx, lessThan(t.getTopLeft(ios).dx));
+    expect(find.text('添加渠道账号'), findsNothing);
+    expect(find.text('华为'), findsNothing);
+    expect(find.text('添加账号'), findsOneWidget);
+    await t.tap(android);
+    await t.pumpAndSettle();
+    await t.tap(find.text('添加账号'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('华为'));
+    await t.pumpAndSettle();
+    expect(find.text('Client ID'), findsOneWidget);
+    await t.tap(find.text('返回'));
+    await t.pumpAndSettle();
+    expect(find.text('已选 1 个渠道'), findsOneWidget);
+    await t.tap(ios);
+    await t.pumpAndSettle();
+    expect(find.text('已选 2 个渠道'), findsOneWidget);
+    expect(find.text('确认并核验').hitTestable(), findsOneWidget);
+    expect(f.requests, isEmpty);
+    await t.binding.setSurfaceSize(const Size(320, 420));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(android).dy, lessThan(t.getTopLeft(ios).dy));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('平台无可用账号时直接展示适用渠道入口', (t) async {
+    final id = f.packages.saveApp('仅 iOS', [
+      (platform: 'iOS', identifier: pkg),
+    ]);
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    container.read(routerProvider).go('/publish/$id');
+    await t.pumpAndSettle();
+    expect(find.text('Apple'), findsOneWidget);
+    expect(find.text('小米'), findsNothing);
+    expect(find.text('确认并核验'), findsNothing);
+    await t.tap(find.text('Apple'));
+    await t.pumpAndSettle();
+    expect(find.text('选择 .p8 私钥'), findsOneWidget);
+    expect(f.requests, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('小米按包标识查询，显示错误码，重新查询成功后才能确认绑定', (t) async {
     final container = ProviderContainer.test(
       overrides: [localRepositories.overrideWith((_) => f.local)],
