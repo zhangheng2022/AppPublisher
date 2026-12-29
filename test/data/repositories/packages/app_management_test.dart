@@ -28,7 +28,9 @@ void main() {
     );
     f.repo.save(second);
     final db = f.store.tasks.db;
-    db.execute('DROP TABLE retired_apps; PRAGMA user_version=10');
+    db.execute(
+      'DROP TABLE removed_packages; DROP TABLE retired_apps; PRAGMA user_version=10',
+    );
     await f.local.close();
     f.open();
     expect(f.store.tasks.db.userVersion, 11);
@@ -136,5 +138,70 @@ void main() {
     expect(f.store.copy(a.hash).existsSync(), isFalse);
     expect(f.store.copy(b.hash).existsSync(), isTrue);
     expect(f.repo.library.apps.keys, [2]);
+  });
+
+  test('移除平台仅清理指定标识，下次启动仍保留另一端草稿和渠道', () async {
+    final a = await f.add('demo.apk', apk());
+    final b = await f.add('demo.ipa', ipa(), appId: 1);
+    final draft = f.repo.read(1)..notes = '通用说明';
+    draft.rows.add(await f.bind(Market.huawei, a));
+    draft.rows.add(await f.bind(Market.apple, b));
+    f.repo.save(draft);
+    expect(() => f.packages.deletePackage(a.hash), blocked);
+    f.packages.retireApp(1, remove: a.info.identity);
+    expect(f.packages.owner(a.info.identity), isNull);
+    expect(f.accounts.state.accounts, hasLength(2));
+    expect(f.accounts.state.links.single.target.identity, b.info.identity);
+    expect(f.repo.read(1).rows.single.first, b.hash);
+    expect(f.repo.read(1).notes, '通用说明');
+    expect(f.store.copy(a.hash).existsSync(), isFalse);
+    expect(f.store.copy(b.hash).existsSync(), isTrue);
+    expect(() => f.packages.retireApp(1, remove: b.info.identity), blocked);
+    await f.local.close();
+    f.open();
+    expect(f.repo.library.identities(1).single, b.info.identity);
+    expect(f.repo.read(1).rows.single.first, b.hash);
+    expect(f.packages.saveApp('重新登记', [a.info.identity]), 2);
+  });
+
+  test('单包删除覆盖待归属项、已清理记录、占用与已结束批次', () async {
+    final path = zip('${f.root.path}/unknown.apk', apk());
+    await f.packages.importFiles([path.path]);
+    final hash = f.repo.library.packages.single.hash;
+    expect(f.repo.library.find(hash)!.appId, isNull);
+    f.packages.deletePackage(hash);
+    expect(f.repo.library.find(hash), isNull);
+    expect(f.packages.state.batch, isEmpty);
+    expect(path.existsSync(), isTrue);
+    final a = await f.add('demo.apk', apk());
+    final b = await f.add('next.apk', apk(version: '2.6', code: 26));
+    f.packages.clean({b.hash});
+    f.packages.deletePackage(b.hash);
+    expect(f.repo.library.find(b.hash), isNull);
+    await f.bindOnline(Market.huawei, a, action: PublishAction.upload);
+    await f.repo.confirm(
+      await f.repo.check(1),
+      acceptSignature: true,
+      acceptVersion: true,
+    );
+    expect(() => f.packages.deletePackage(a.hash), blocked);
+    final tasks = f.store.tasks;
+    tasks.db.execute(
+      "UPDATE release_jobs SET phase='submitted'; INSERT INTO reviews(job,stage,source) VALUES(1,'reviewing','store')",
+    );
+    expect(() => f.packages.deletePackage(a.hash), blocked);
+    tasks.db.execute("UPDATE reviews SET stage='listed'");
+    f.packages.deletePackage(a.hash);
+    expect(f.repo.library.find(a.hash), isNull);
+    expect(f.store.copy(a.hash).existsSync(), isFalse);
+    expect(f.accounts.state.links, hasLength(1));
+    expect(tasks.job(1).files.single.hash, a.hash);
+    await f.packages.importFiles(
+      ['${f.root.path}/demo.apk'],
+      preferred: 1,
+      expected: a.info.identity,
+    );
+    expect(f.repo.library.find(a.hash)!.cached, isTrue);
+    expect(tasks.db.select('PRAGMA foreign_key_check'), isEmpty);
   });
 }

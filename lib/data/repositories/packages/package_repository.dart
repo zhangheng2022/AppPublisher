@@ -222,7 +222,7 @@ class PackageRepository {
         ? null
         : owner != _preferred && _preferred != null
         ? '与所选应用不一致，请核对原归属'
-        : _signerChanged(info)
+        : _store.signerChanged(info)
         ? '签名身份与历史记录不同，请核对'
         : null;
     final existing = _store.copy(hash);
@@ -252,16 +252,6 @@ class PackageRepository {
     );
   }
 
-  bool _signerChanged(PackageInfo info) {
-    final signer = info.signature.signer;
-    if (signer == null) return false;
-    final known = _library.packages
-        .where((p) => p.appId != null && p.info.identity == info.identity)
-        .map((p) => p.info.signature.signer)
-        .nonNulls;
-    return known.isNotEmpty && !known.contains(signer);
-  }
-
   int? get batchTarget => _preferred;
   Identity? get batchIdentity => _expected;
   int? suggested(String hash) =>
@@ -274,13 +264,38 @@ class PackageRepository {
     return id;
   }
 
-  void retireApp(int source, {int? destination}) {
+  void deletePackage(String hash) {
     if (_busy || _closed) throw const ImportFailure('请等待安装包导入完成');
-    if (_library.forApp(source).any((p) => _references.containsKey(p.hash))) {
+    if (_references.containsKey(hash)) throw const ImportFailure('安装包仍在使用');
+    _store.deletePackage(hash);
+    for (var i = _batch.length - 1; i >= 0; i--) {
+      if (_batch[i].hash == hash) {
+        _batch.removeAt(i);
+        _paths.removeAt(i);
+      }
+    }
+    _message = null;
+    _refresh();
+  }
+
+  void retireApp(int source, {int? destination, Identity? remove}) {
+    if (_busy || _closed) throw const ImportFailure('请等待安装包导入完成');
+    if (_library
+        .forApp(source)
+        .any(
+          (p) =>
+              (remove == null || p.info.identity == remove) &&
+              _references.containsKey(p.hash),
+        )) {
       throw const ImportFailure('安装包仍在使用，请先关闭安装包详情');
     }
-    _store.retireApp(source, destination: destination);
-    if (_preferred == source) {
+    if (remove == null) {
+      _store.retireApp(source, destination: destination);
+    } else {
+      _store.removeIdentity(source, remove);
+    }
+    _message = null;
+    if (_preferred == source && (remove == null || _expected == remove)) {
       _preferred = null;
       _expected = null;
       _batch = [];

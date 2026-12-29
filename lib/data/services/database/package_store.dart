@@ -114,7 +114,7 @@ class PackageStore {
       },
       [
         for (final row in _db.select(
-          'SELECT * FROM packages WHERE app IS NULL OR app NOT IN (SELECT app FROM retired_apps) ORDER BY imported DESC,rowid DESC',
+          'SELECT * FROM packages WHERE hash NOT IN (SELECT hash FROM removed_packages) ORDER BY imported DESC,rowid DESC',
         ))
           LocalPackage(
             hash: row['hash'] as String,
@@ -210,25 +210,29 @@ class PackageStore {
     }
   }
 
+  void _requireIdle(int id) {
+    _requireActive(id);
+    if (drafts.unsaved.any((d) => d.appId == id)) {
+      throw const ImportFailure('有尚未保存的草稿，请先保存');
+    }
+    if (tasks
+        .summaries(app: id)
+        .expand((b) => b.jobs)
+        .any(
+          (j) =>
+              !j.phase.terminal ||
+              j.stage != null && !j.stage!.finished ||
+              j.phase == TaskPhase.submitted && j.stage == null,
+        )) {
+      throw const ImportFailure('有未结束的发布、审核或上架任务，请先到发布记录处理');
+    }
+  }
+
   void retireApp(int source, {int? destination}) {
     transaction(() {
       if (source == destination) throw const ImportFailure('请选择不同的应用');
       for (final id in [source, ?destination]) {
-        _requireActive(id);
-        if (drafts.unsaved.any((d) => d.appId == id)) {
-          throw const ImportFailure('有尚未保存的草稿，请先保存');
-        }
-        if (tasks
-            .summaries(app: id)
-            .expand((b) => b.jobs)
-            .any(
-              (j) =>
-                  !j.phase.terminal ||
-                  j.stage != null && !j.stage!.finished ||
-                  j.phase == TaskPhase.submitted && j.stage == null,
-            )) {
-          throw const ImportFailure('有未结束的发布、审核或上架任务，请先到发布记录处理');
-        }
+        _requireIdle(id);
       }
       if (destination != null) {
         drafts.merge(source, destination);
@@ -249,16 +253,7 @@ class PackageStore {
       _db.execute('DELETE FROM draft_targets WHERE app=?', [source]);
       _db.execute('DELETE FROM drafts WHERE app=?', [source]);
       if (destination == null) {
-        final protected = {...drafts.protected, ...tasks.protected};
-        for (final row in _db.select('SELECT hash FROM packages WHERE app=?', [
-          source,
-        ])) {
-          final hash = row['hash'] as String;
-          copy(hash);
-          if (protected.contains(hash)) {
-            throw const ImportFailure('安装包仍被其他草稿或任务使用');
-          }
-        }
+        _markDeleted('app=?', [source]);
       }
       _db.execute('INSERT INTO retired_apps VALUES(?,?)', [
         source,
@@ -268,23 +263,100 @@ class PackageStore {
     if (destination == null) _cleanDeleted();
   }
 
-  // Commit the removal first. A locked copy will be retried at next startup.
-  void _cleanDeleted() {
-    for (final row in _db.select('''
-      SELECT hash FROM packages WHERE app IN (SELECT app FROM retired_apps)
-        AND (cached=1 OR hash NOT IN (SELECT hash FROM release_files))
-    ''')) {
+  void removeIdentity(int app, Identity id) {
+    transaction(() {
+      _requireIdle(app);
+      if (owner(id) != app ||
+          _db.select('SELECT 1 FROM identities WHERE app=? LIMIT 2', [
+                app,
+              ]).length <
+              2) {
+        throw const ImportFailure('请保留至少一个平台，或返回应用详情删除整个应用');
+      }
+      final args = [app, id.platform, id.identifier];
+      const filter = 'app=? AND platform=? AND identifier=?';
+      final draft = drafts.read(app);
+      draft.rows.removeWhere((row) => row.identity == id);
+      drafts.write(draft);
+      _db.execute('DELETE FROM bindings WHERE $filter', args);
+      _db.execute('DELETE FROM identities WHERE $filter', args);
+      _markDeleted(filter, args);
+    });
+    _cleanDeleted();
+  }
+
+  void deletePackage(String hash) {
+    transaction(() {
+      if (_db.select(
+        'SELECT 1 FROM packages WHERE hash=? AND hash NOT IN (SELECT hash FROM removed_packages)',
+        [hash],
+      ).isEmpty) {
+        throw const ImportFailure('安装包已删除');
+      }
+      if (_db
+          .select(
+            '''
+        SELECT 1 FROM release_files f JOIN release_jobs j ON j.id=f.job
+        LEFT JOIN reviews v ON v.job=j.id
+        WHERE f.hash=? AND j.phase='submitted' AND COALESCE(v.stage,'') NOT IN ('listed','rejected')
+      ''',
+            [hash],
+          )
+          .isNotEmpty) {
+        throw const ImportFailure('审核或上架尚未结束，请稍后再删除');
+      }
+      _markDeleted('hash=?', [hash]);
+    });
+    _cleanDeleted();
+  }
+
+  void _markDeleted(String filter, List<Object> args) {
+    final protected = {...drafts.protected, ...tasks.protected};
+    for (final row in _db.select(
+      'SELECT hash FROM packages WHERE $filter',
+      args,
+    )) {
       final hash = row['hash'] as String;
+      copy(hash);
+      if (protected.contains(hash)) {
+        throw const ImportFailure('安装包仍被草稿或发布任务使用，请先换包或处理任务');
+      }
+      _db.execute('INSERT OR IGNORE INTO removed_packages VALUES(?)', [hash]);
+    }
+  }
+
+  // Locked copies are retried on startup. Keep history and signer evidence.
+  void _cleanDeleted() {
+    if (_db.select('SELECT 1 FROM removed_packages LIMIT 1').isEmpty) return;
+    for (final row in _db.select('''
+      SELECT hash FROM removed_packages JOIN packages USING(hash) WHERE cached=1
+    ''')) {
       try {
-        _removeCopy(hash);
-        _db.execute(
-          'DELETE FROM packages WHERE hash=? AND hash NOT IN (SELECT hash FROM release_files)',
-          [hash],
-        );
+        _removeCopy(row['hash'] as String);
       } on FileSystemException {
         continue;
       }
     }
+    _db.execute('''
+      DELETE FROM packages WHERE cached=0 AND hash IN (SELECT hash FROM removed_packages)
+        AND hash NOT IN (SELECT hash FROM release_files)
+        AND (signer IS NULL OR NOT EXISTS (
+          SELECT 1 FROM identities i WHERE i.app=packages.app
+           AND i.platform=packages.platform AND i.identifier=packages.identifier))
+    ''');
+  }
+
+  bool signerChanged(PackageInfo info) {
+    final signer = info.signature.signer;
+    if (signer == null) return false;
+    final known = _db.select(
+      '''
+      SELECT DISTINCT signer FROM packages p JOIN identities i USING(platform,identifier,app)
+      WHERE p.platform=? AND p.identifier=? AND signer IS NOT NULL
+    ''',
+      [info.identity.platform, info.identity.identifier],
+    );
+    return known.isNotEmpty && !known.any((r) => r['signer'] == signer);
   }
 
   void register(
@@ -303,7 +375,9 @@ class PackageStore {
       '''
       INSERT INTO packages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(hash) DO UPDATE SET used=excluded.used, apk_kind=excluded.apk_kind,
-        app=CASE WHEN packages.app IN (SELECT app FROM retired_apps) THEN excluded.app ELSE packages.app END,
+        app=CASE WHEN packages.hash IN (SELECT hash FROM removed_packages) THEN excluded.app ELSE packages.app END,
+        conflict=CASE WHEN packages.hash IN (SELECT hash FROM removed_packages) THEN excluded.conflict ELSE packages.conflict END,
+        filename=CASE WHEN packages.hash IN (SELECT hash FROM removed_packages) THEN excluded.filename ELSE packages.filename END,
         signature=CASE WHEN excluded.signature='detected' THEN signature ELSE excluded.signature END,
         signer=coalesce(excluded.signer,signer)
     ''',
@@ -330,6 +404,7 @@ class PackageStore {
     // Persist the index first. Recovery can then reconcile either side of the rename.
     if (!reuse) staging.renameSync(copy(hash).path);
     _mark(hash, true);
+    _db.execute('DELETE FROM removed_packages WHERE hash=?', [hash]);
   }
 
   void block(String hash, Signature signature) {

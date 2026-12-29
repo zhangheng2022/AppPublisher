@@ -7,6 +7,7 @@ import '../../../data/models/accounts.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
 import '../../shared/sections.dart';
+import '../../shared/confirm_removal.dart';
 import '../packages/library_view_model.dart';
 import 'accounts_view_model.dart';
 
@@ -289,6 +290,17 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
           ),
         ),
         if (!a.deleting) ...[
+          for (final p in state.data.waiting.where((p) => p.accountId == a.id))
+            TaskPanel(
+              children: [
+                Text('待恢复绑定 · ${p.remote.name}'),
+                Text('${p.identity.platform} · ${p.identity.identifier}'),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ForgetBinding(p, key: ValueKey(p)),
+                ),
+              ],
+            ),
           if (links.isEmpty)
             BindingEmptyState(
               icon: FLucideIcons.link2Off,
@@ -444,6 +456,20 @@ class BindingEmptyState extends StatelessWidget {
           action,
         ],
       ),
+    );
+  }
+}
+
+class ForgetBinding extends ConsumerWidget {
+  const ForgetBinding(this.pending, {super.key});
+  final PendingBinding pending;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final busy = ref.watch(accountsProvider).value?.busy != false;
+    return ConfirmRemoval(
+      '移除待恢复绑定',
+      '放弃恢复「${pending.remote.name}」的这条备份记录？保留账号和现有绑定。',
+      busy ? null : () => ref.read(accountsProvider.notifier).forget(pending),
     );
   }
 }

@@ -7,6 +7,7 @@ import '../../../data/models/accounts.dart';
 import '../../shared/sections.dart';
 import '../../../data/models/publishing.dart';
 import '../packages/library_view_model.dart';
+import '../publish/clear_draft.dart';
 import 'accounts_page.dart';
 import 'accounts_view_model.dart';
 
@@ -149,6 +150,11 @@ class _BindingsState extends ConsumerState<BindingsPage> {
               ? '本次可临时取消渠道。更换账号并核验成功后，会更新应用的长期配置。'
               : '选择账号并核验后保存。取消勾选不会解绑已有账号。',
         ),
+        if (publishing && !state.busy)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ClearDraft(appId, leave: true),
+          ),
         for (final selected in ids)
           Builder(
             builder: (context) {
@@ -219,6 +225,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                                     ),
                                   ),
                                 ],
+                                ForgetBinding(p, key: ValueKey(p)),
                               ],
                             ),
                           );

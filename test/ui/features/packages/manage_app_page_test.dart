@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../wait_for_verification.dart';
 import '../../../data/fixtures/live_fixture.dart';
 import '../../../data/fixtures/package_fixtures.dart';
 
@@ -105,6 +106,64 @@ void main() {
     expect(find.text('创建第一个应用'), findsOneWidget);
     expect(f.repo.library.apps, isEmpty);
     expect(f.accounts.state.accounts, hasLength(1));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('渠道核验失效可直接删除草稿，安装包详情单独删除不影响账号', (t) async {
+    await t.runAsync(() async {
+      final file = await f.add('demo.apk', apk());
+      await f.bindOnline(Market.huawei, file);
+      f.accounts.connect(f.accounts.state.accounts.single, false);
+    });
+    f.requests.clear();
+    await start(t, const Size(420, 520));
+    await tap(t, '继续草稿');
+    await tap(t, '删除草稿');
+    await tap(t, '确认删除草稿');
+    expect(f.repo.has(1), isFalse);
+    expect(f.requests, isEmpty);
+    expect(f.accounts.state.links, hasLength(1));
+    await tap(t, '应用详情');
+    await tap(t, 'demo.apk');
+    await tap(t, '删除安装包');
+    await tap(t, '确认删除安装包');
+    expect(f.repo.library.packages, isEmpty);
+    expect(f.repo.library.apps, hasLength(1));
+    expect(f.accounts.state.accounts, hasLength(1));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('可移除单个待恢复绑定、平台和自选图标', (t) async {
+    await t.runAsync(() async {
+      final file = await f.add('demo.apk', apk());
+      final ios = await f.add('demo.ipa', ipa(), appId: 1);
+      await f.bindOnline(Market.xiaomi, file);
+      final a = await f.account(Market.apple);
+      f.store.accounts.deferBinding(a.id, ios.info.identity, (
+        identifier: pkg,
+        remoteId: '123',
+        name: 'Pine',
+      ));
+    });
+    await start(t, const Size(900, 700));
+    await tap(t, '继续草稿');
+    await waitForVerification(t);
+    await tap(t, '下一步：准备发布');
+    await tap(t, '移除图标');
+    expect(f.repo.read(1).rows.single.extras.containsKey('icon'), isFalse);
+    expect(f.repo.read(1).rows.single.extras['privacyUrl'], art);
+    await tap(t, '应用管理');
+    await tap(t, '应用详情');
+    await tap(t, '渠道配置');
+    await tap(t, '移除待恢复绑定');
+    await tap(t, '确认移除待恢复绑定');
+    expect(f.accounts.state.waiting, isEmpty);
+    expect(f.accounts.state.links, hasLength(1));
+    await tap(t, '返回');
+    await tap(t, '移除平台');
+    await tap(t, '确认移除平台');
+    expect(f.repo.library.identities(1).single.platform, 'iOS');
+    expect(f.accounts.state.accounts, hasLength(2));
     await t.pumpWidget(const SizedBox());
   });
 }

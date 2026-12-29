@@ -7,6 +7,8 @@ import '../../../data/models/packages.dart';
 import '../../../data/services/packages/package_reader.dart';
 import '../../publisher_shell.dart';
 import '../../shared/file_size.dart';
+import '../../shared/confirm_removal.dart';
+import '../publish/clear_draft.dart';
 import '../../shared/sections.dart';
 import '../accounts/accounts_view_model.dart';
 import '../releases/queue_list.dart';
@@ -330,7 +332,26 @@ class AppPage extends ConsumerWidget {
           const Text('未找到本地应用')
         else ...[
           for (final identity in library!.identities(id))
-            Text('${identity.platform} · ${identity.identifier}'),
+            Wrap(
+              key: ValueKey(identity),
+              spacing: 10,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('${identity.platform} · ${identity.identifier}'),
+                if (library.identities(id).length > 1)
+                  ConfirmRemoval(
+                    '移除平台',
+                    '移除 ${identity.platform} · ${identity.identifier} 的标识、绑定、草稿渠道及安装包缓存？保留其他平台、账号、原件和历史记录。不会下架应用。',
+                    () => ref
+                        .read(libraryProvider.notifier)
+                        .removeIdentity(id, identity),
+                  ),
+              ],
+            ),
+          if (ref.watch(libraryProvider).value?.message
+              case final String message)
+            Text(message),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -342,6 +363,7 @@ class AppPage extends ConsumerWidget {
                 onPress: () => context.push('/apps/$id/merge'),
                 child: const Text('合并应用'),
               ),
+              ClearDraft(id),
               FButton(
                 mainAxisSize: .min,
                 variant: .ghost,
@@ -503,6 +525,28 @@ class _PackagePageState extends ConsumerState<PackagePage> {
                 ),
                 onPress: () => setState(() => technical = !technical),
                 child: const Text('SHA-256 与签名身份'),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConfirmRemoval(
+                '删除安装包',
+                '删除「${item.filename}」的本地记录和缓存副本？保留原始文件、应用、渠道和发布历史。',
+                state.busy
+                    ? null
+                    : () {
+                        release?.call();
+                        release = null;
+                        if (vm.deletePackage(item.hash)) {
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go(appId == null ? '/' : '/apps/$appId');
+                          }
+                        } else {
+                          release = vm.retain(item.hash);
+                        }
+                      },
               ),
             ),
             if (technical) ...[

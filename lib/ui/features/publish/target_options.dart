@@ -289,15 +289,26 @@ class TargetOptions extends StatelessWidget {
             const Text('留空时沿用商店资料。请补齐必填项，勿填写密钥或密码。'),
             for (final field in market.fieldsForUpdate.entries)
               if (field.key == 'icon')
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OptionButton(
-                    row.extras.containsKey('icon')
-                        ? '更换已选 PNG 图标'
-                        : '选择 PNG 图标',
-                    false,
-                    () => vm.icon(row),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    OptionButton(
+                      row.extras.containsKey('icon')
+                          ? '更换已选 PNG 图标'
+                          : '选择 PNG 图标',
+                      false,
+                      vm.busy ? null : () => vm.icon(row),
+                    ),
+                    if (row.extras.containsKey('icon'))
+                      OptionButton(
+                        '移除图标',
+                        false,
+                        vm.busy
+                            ? null
+                            : () => vm.edit(() => row.extras.remove('icon')),
+                      ),
+                  ],
                 )
               else
                 FTextField(

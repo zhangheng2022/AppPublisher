@@ -249,6 +249,15 @@ extension AccountTransfer on AccountRepository {
     }
   }
 
+  void forgetBinding(PendingBinding pending) {
+    store.transaction(() {
+      if (!state.waiting.contains(pending)) {
+        throw const AccountError('待恢复绑定已变化，请重新核对');
+      }
+      store.forgetBinding(pending.accountId, pending.identity);
+    });
+  }
+
   Future<void> restoreBinding(
     PendingBinding pending,
     AppTarget target,

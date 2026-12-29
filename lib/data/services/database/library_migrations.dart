@@ -24,6 +24,8 @@ extension _LibraryMigrations on PackageStore {
           version TEXT NOT NULL, build TEXT NOT NULL, label TEXT, icon BLOB, signature TEXT NOT NULL, signer TEXT,
           app INTEGER REFERENCES apps, conflict TEXT, cached INTEGER NOT NULL, imported INTEGER NOT NULL, used INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS removed_packages(
+          hash TEXT PRIMARY KEY REFERENCES packages(hash) ON DELETE CASCADE);
         CREATE TABLE IF NOT EXISTS policy(id INTEGER PRIMARY KEY, mode TEXT NOT NULL, threshold INTEGER NOT NULL);
         INSERT OR IGNORE INTO policy VALUES(1,'manual',3);
       ''');

@@ -105,6 +105,8 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
       _track(() => _repo.previewBackup(path, password));
   Future<bool> importBackup(AccountImport plan) =>
       _change(() => _repo.importBackup(plan));
+  Future<bool> forget(PendingBinding pending) =>
+      _change(() => _repo.forgetBinding(pending));
   Future<bool> restore(PendingBinding p, AppTarget target, Account a) =>
       _change(() => _repo.restoreBinding(p, target, a));
 

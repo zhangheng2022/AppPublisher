@@ -134,7 +134,12 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
   int saveApp(String name, List<Identity> additions, {int? appId}) =>
       _repo.saveApp(name, additions, appId: appId);
 
-  void retireApp(int source, {int? destination}) {
+  bool removeIdentity(int app, Identity id) =>
+      _apply(() => retireApp(app, remove: id));
+
+  bool deletePackage(String hash) => _apply(() => _repo.deletePackage(hash));
+
+  void retireApp(int source, {int? destination, Identity? remove}) {
     final ids = {source, ?destination};
     if (ref.read(accountsProvider).value?.busy != false ||
         ref
@@ -142,7 +147,7 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
             .any((vm) => ids.contains(vm.appId) && (vm.busy || vm.unsaved))) {
       throw const ImportFailure('请等待账号核验、预检或草稿保存完成后重试');
     }
-    _repo.retireApp(source, destination: destination);
+    _repo.retireApp(source, destination: destination, remove: remove);
     for (final id in ids) {
       ref.invalidate(publishProvider(id));
     }

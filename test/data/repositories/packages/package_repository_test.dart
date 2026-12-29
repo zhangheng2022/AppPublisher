@@ -198,6 +198,23 @@ void main() {
     );
   });
 
+  test('删除最后一个安装包仍保留已确认签名依据', () async {
+    override = (status: Signature.verified, signer: 'old');
+    final prev = await add(create('first.apk', apk()));
+    repo.deletePackage(prev.hash);
+    expect(library().packages, isEmpty);
+    expect(store.copy(prev.hash).existsSync(), isFalse);
+    override = (status: Signature.verified, signer: 'new');
+    await repo.importFiles(
+      [create('two.apk', apk(version: '2.6', code: 26))],
+      preferred: prev.appId,
+      expected: prev.info.identity,
+    );
+    final imported = library().packages.single;
+    expect(imported.appId, isNull);
+    expect(imported.conflict, contains('签名'));
+  });
+
   test('签名变化保留原映射，验签失败无法通过确认绕过', () async {
     override = (status: Signature.verified, signer: 'old');
     final prev = await add(create('first.apk', apk()));
