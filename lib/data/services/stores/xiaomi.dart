@@ -93,12 +93,35 @@ extension XiaomiStore on StoreClient {
       files: files ?? {},
       write: files != null,
     );
-    require(r['result'] == 0, '小米拒绝请求，请检查凭证与发布资料');
+    final result = r['result'];
+    if (result != 0) {
+      final action = files == null ? '查询' : '推送';
+      final code = int.tryParse(value(result), radix: 10);
+      if (code == null || code == 0) {
+        throw StoreFailure('小米$action未返回有效结果，请到小米开发者后台核实');
+      }
+      // 商店消息可能回显请求内容，只展示错误码和本地说明。
+      final reason = switch (code) {
+        -7 => '包名属于其他开发者，请切换到所属账号或在小米后台认领应用',
+        -20014 => '请核对小米开发者登录邮箱和自动发布接口的最新私钥',
+        -20002 => '请求签名校验失败，请核对小米自动发布接口的公钥文件',
+        -10000 => '请求格式或签名异常，请核对公钥文件和接口参数',
+        -20029 => '应用请求数据格式有误',
+        -20030 => '签名数据格式有误',
+        -2 => '安装包与提交的包名不一致',
+        -32 => '请先在小米后台创建对应包名的应用',
+        -92 => '安装包不符合要求，请检查是否重复提交同一版本',
+        -20034 => '测试账号资料格式有误',
+        _ => '请在小米开发者后台核对账号权限和应用状态',
+      };
+      throw StoreFailure('小米$action失败（错误码 $code），$reason');
+    }
     return r;
   }
 
   Future<Listing> xiaomiListing(String package) async {
     final r = await _mi({'packageName': package});
+    require(r['packageInfo'] != null, '小米未查到该包名的应用，请核对安装包和开发者账号');
     require(r['updateVersion'] == true, '小米未授权更新此应用');
     final info = object(r['packageInfo']);
     return Listing(

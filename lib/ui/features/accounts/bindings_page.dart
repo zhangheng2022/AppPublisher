@@ -355,23 +355,28 @@ class _MatchState extends State<_MatchForm> {
       children: [
         SectionHeading(manual ? '填写商店资料' : '核验商店应用'),
         if (a.online) ...[
-          Text('将用 ${a.display} 查询商店应用和当前版本。请核对后再绑定。'),
-          FTextField(
-            control: .managed(
-              controller: remoteId,
-              onChange: (_) => setState(() {
-                candidate = null;
-                result = null;
-                error = null;
-              }),
-            ),
-            label: Text(
-              a.market == Market.apple
-                  ? '数字 Apple ID（选填，留空按 Bundle ID 查询）'
-                  : '商店应用 ID（选填）',
-            ),
-            enabled: !looking,
+          Text(
+            a.market.needsId
+                ? '将用 ${a.display} 查询商店应用和当前版本。请核对后再绑定。'
+                : '将用 ${a.display} 按包名查询应用和当前版本，无需填写应用 ID。',
           ),
+          if (a.market.needsId)
+            FTextField(
+              control: .managed(
+                controller: remoteId,
+                onChange: (_) => setState(() {
+                  candidate = null;
+                  result = null;
+                  error = null;
+                }),
+              ),
+              label: Text(
+                a.market == Market.apple
+                    ? '数字 Apple ID（选填，留空按 Bundle ID 查询）'
+                    : '商店应用 ID（选填）',
+              ),
+              enabled: !looking,
+            ),
           FButton(
             mainAxisSize: .min,
             variant: result == null ? .primary : .outline,
