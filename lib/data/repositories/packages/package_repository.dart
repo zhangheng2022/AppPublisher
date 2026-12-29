@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../models/packages.dart';
@@ -24,8 +25,11 @@ typedef LibraryState = ({
 });
 
 class PackageRepository {
-  PackageRepository(this._store, {this.reader = readPackage})
-    : _library = _store.snapshot() {
+  PackageRepository(
+    this._store, {
+    this.reader = readPackage,
+    this.transport = http.Client.new,
+  }) : _library = _store.snapshot() {
     if (!_store.upgraded) _autoClean();
   }
   final PackageStore _store;
@@ -59,7 +63,40 @@ class PackageRepository {
     return _busy ? (_stopped ??= Completer<void>()).future : null;
   }
 
-  void cancel() => _cancelled = true;
+  final http.Client Function() transport;
+  http.Client? _download;
+  void cancel() {
+    _cancelled = true;
+    _download?.close();
+  }
+
+  Future<void> importUrl(
+    String address,
+    int preferred,
+    Identity expected, {
+    String digest = '',
+  }) async {
+    final uri = Uri.tryParse(address.trim());
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.port != 443) {
+      throw const ImportFailure('请使用不含账号密码的 HTTPS 直链');
+    }
+    final sha = digest.trim().toLowerCase();
+    if (sha.isNotEmpty && !RegExp(r'^[a-f0-9]{64}$').hasMatch(sha)) {
+      throw const ImportFailure('SHA-256 应为 64 位十六进制字符');
+    }
+    await _importBatch(
+      [expected.platform == 'iOS' ? 'download.ipa' : 'download.apk'],
+      preferred: preferred,
+      expected: expected,
+      uri: uri,
+      digest: sha,
+    );
+  }
 
   void _refresh() {
     _library = _store.snapshot();
@@ -75,6 +112,20 @@ class PackageRepository {
     int? preferred,
     int? retryIndex,
     Identity? expected,
+  }) => _importBatch(
+    paths,
+    preferred: preferred,
+    retryIndex: retryIndex,
+    expected: expected,
+  );
+
+  Future<void> _importBatch(
+    List<String> paths, {
+    int? preferred,
+    int? retryIndex,
+    Identity? expected,
+    Uri? uri,
+    String digest = '',
   }) async {
     if (_busy || _closed || paths.isEmpty) return;
     _busy = true;
@@ -119,19 +170,29 @@ class PackageRepository {
 
         try {
           _checkCancelled();
-          update('正在复制', progress: 0);
+          final status = uri == null ? '正在复制' : '正在下载';
+          update(status, progress: 0);
           final result = await _import(
             _paths[i],
-            (n) => update(n >= 1 ? '解析与校验' : '正在复制', progress: n),
+            (n) => update(n >= 1 ? '解析与校验' : status, progress: n),
+            uri,
+            digest,
           );
           update(result.status, hash: result.hash);
         } catch (e) {
           update(switch (e) {
             ImportFailure() => e.message,
             FileSystemException() => '无法读写文件，请检查权限、原文件和磁盘空间',
-            _ => '导入失败，请检查本地存储后重试',
-          }, retry: true);
+            _ =>
+              _cancelled
+                  ? '已取消'
+                  : uri != null
+                  ? '下载失败，请核对直链、有效期和网络'
+                  : '导入失败，请检查本地存储后重试',
+          }, retry: uri == null);
         } finally {
+          _download?.close();
+          _download = null;
           try {
             if (_store.staging.existsSync()) _store.staging.deleteSync();
           } on FileSystemException {
@@ -155,15 +216,38 @@ class PackageRepository {
   Future<({String status, String hash})> _import(
     String path,
     void Function(double) progress,
+    Uri? uri,
+    String digest,
   ) async {
     final ext = p.extension(path).toLowerCase();
     if (!const {'.apk', '.ipa'}.contains(ext)) {
       throw const ImportFailure('仅支持 IPA 和 APK 文件');
     }
-    final file = File(path);
-    if (!await file.exists()) throw const ImportFailure('找不到原文件，请重新选择');
-    final size = await file.length();
-    if (size < 22) throw const ImportFailure('安装包为空或不完整');
+    final Stream<List<int>> input;
+    final int size;
+    if (uri == null) {
+      final file = File(path);
+      if (!await file.exists()) throw const ImportFailure('找不到原文件，请重新选择');
+      size = await file.length();
+      input = file.openRead();
+    } else {
+      final client = _download = transport();
+      final request = http.Request('GET', uri)..followRedirects = false;
+      request.headers['Accept-Encoding'] = 'identity';
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 45));
+      _checkCancelled();
+      if (response.statusCode != 200 || response.isRedirect) {
+        throw const ImportFailure('下载地址无效或发生跳转，请使用有效直链');
+      }
+      size = response.contentLength ?? -1;
+      if (size < 0 && digest.isEmpty) {
+        throw const ImportFailure('未提供文件长度，请填写预期 SHA-256');
+      }
+      input = response.stream.timeout(const Duration(seconds: 60));
+    }
+    if (size >= 0 && size < 22) throw const ImportFailure('安装包为空或不完整');
     final staging = _store.staging;
     if (FileSystemEntity.typeSync(staging.path, followLinks: false) !=
         FileSystemEntityType.notFound) {
@@ -172,11 +256,12 @@ class PackageRepository {
     final output = await staging.open(mode: FileMode.writeOnly);
     var done = 0, last = 0;
     Stream<List<int>> copy() async* {
-      await for (final bytes in file.openRead()) {
+      await for (final bytes in input) {
         _checkCancelled();
         await output.writeFrom(bytes);
         done += bytes.length;
-        final percent = done * 100 ~/ size;
+        if (size >= 0 && done > size) throw const ImportFailure('文件超过声明长度');
+        final percent = size > 0 ? done * 100 ~/ size : 0;
         if (percent > last && percent < 100) {
           last = percent;
           progress(done / size);
@@ -192,7 +277,10 @@ class PackageRepository {
     } finally {
       await output.close();
     }
-    if (done != size) throw const ImportFailure('文件在导入时发生了变化，请重试');
+    if (digest.isNotEmpty && hash != digest) {
+      throw const ImportFailure('SHA-256 不一致，已丢弃下载文件');
+    }
+    if (size >= 0 && done != size) throw const ImportFailure('文件在导入时发生了变化，请重试');
     _checkCancelled();
     progress(1);
     final info = await reader(staging.path, ext);
@@ -229,13 +317,13 @@ class PackageRepository {
     final reuse =
         previous?.cached == true &&
         await existing.exists() &&
-        await existing.length() == size &&
+        await existing.length() == done &&
         (await sha256.bind(existing.openRead()).single).toString() == hash;
     _checkCancelled();
     _store.register(
       hash,
       p.basename(path),
-      size,
+      done,
       info,
       conflict == null ? owner : null,
       conflict,

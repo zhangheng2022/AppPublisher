@@ -191,7 +191,9 @@ class AccountRepository {
           current,
           target,
           List.unmodifiable([info.app]),
-          version: info.version,
+          version: info.onlineVersion,
+          build: info.onlineBuild,
+          issue: info.block,
         );
         _proof[result] = true;
         return result;

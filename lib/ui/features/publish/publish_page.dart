@@ -633,7 +633,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   ),
                 if (verified[(identity: row.identity, market: row.market)]
                     case final Lookup lookup)
-                  Text('线上 ${lookup.version}'),
+                  Text('线上 ${lookup.online}'),
                 if (!packages || showPackage)
                   Text(
                     packages

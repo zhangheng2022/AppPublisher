@@ -161,8 +161,20 @@ class Accounts {
 typedef Channel = ({Identity identity, Market market});
 
 class Lookup {
-  const Lookup(this.account, this.target, this.candidates, {this.version = ''});
-  final String version;
+  const Lookup(
+    this.account,
+    this.target,
+    this.candidates, {
+    this.version = '',
+    this.build = '',
+    this.issue = '',
+  });
+  final String version, build, issue;
+  String get online => [
+    if (version.isNotEmpty) version,
+    if (build.isNotEmpty) '构建 $build',
+    if (version.isEmpty && build.isEmpty) '待核实',
+  ].join(' · ');
   final Account account;
   final AppTarget target;
   final List<StoreApp> candidates;

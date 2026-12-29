@@ -343,8 +343,15 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                   }),
             child: Text('移出已删除的${m.label}账号'),
           ),
-        if (info != null)
-          Text('核验通过 · ${info.candidates.single.name} · ${info.version}'),
+        if (info != null) ...[
+          Text('核验通过 · ${info.candidates.single.name} · ${info.online}'),
+          Text(
+            '凭证与应用读取通过 · 应用 ID ${info.candidates.single.remoteId}\n${info.issue.isEmpty ? "未发现阻塞申请" : info.issue} · 上传和提审权限未验证',
+            style: theme.typography.body.sm.copyWith(
+              color: theme.colors.mutedForeground,
+            ),
+          ),
+        ],
         if (errors[key] case final String message)
           Text(message, style: TextStyle(color: theme.colors.error)),
         if (!publishing && old != null)

@@ -33,7 +33,14 @@ class ImportPanel extends ConsumerStatefulWidget {
 }
 
 class _ImportPanelState extends ConsumerState<ImportPanel> {
-  bool hovering = false, history = false;
+  bool hovering = false, history = false, remote = false;
+  final url = TextEditingController(), digest = TextEditingController();
+  @override
+  void dispose() {
+    url.dispose();
+    digest.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -185,6 +192,20 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                               : '更换 $format',
                         ),
                       ),
+                    if (enabled)
+                      FButton(
+                        size: .sm,
+                        variant: .ghost,
+                        mainAxisSize: .min,
+                        onPress: () => setState(() {
+                          remote = !remote;
+                          if (!remote) {
+                            url.clear();
+                            digest.clear();
+                          }
+                        }),
+                        child: Text(remote ? '收起链接' : '从链接导入'),
+                      ),
                     if (hasHistory && !quickPick)
                       FButton(
                         size: .sm,
@@ -203,6 +224,39 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
             ),
           ),
         ),
+        if (state?.message case final message?)
+          Text(message, style: TextStyle(color: theme.colors.error)),
+        if (remote && enabled) ...[
+          FTextField(
+            label: Text('$format 下载直链'),
+            hint: 'https://…',
+            control: .managed(controller: url),
+          ),
+          FTextField(
+            label: const Text('预期 SHA-256（可选）'),
+            control: .managed(controller: digest),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FButton(
+              mainAxisSize: .min,
+              size: .sm,
+              onPress: () async {
+                final address = url.text, sha = digest.text;
+                url.clear();
+                digest.clear();
+                setState(() => remote = false);
+                await vm.download(
+                  address,
+                  sha,
+                  widget.preferred,
+                  widget.identity,
+                );
+              },
+              child: const Text('下载并校验'),
+            ),
+          ),
+        ],
         if (hasHistory && (quickPick || history))
           for (final p in others) file(p, selected: false),
         if (async.hasError) Text('无法打开本地数据。请关闭其他窗口或检查文件夹权限。', style: quiet),

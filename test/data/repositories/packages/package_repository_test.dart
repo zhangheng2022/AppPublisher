@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:app_publisher/data/models/packages.dart';
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:app_publisher/data/repositories/packages/package_repository.dart';
 import 'package:app_publisher/data/repositories/packages/retention.dart';
 import 'package:app_publisher/data/services/packages/package_reader.dart';
@@ -60,6 +63,39 @@ void main() {
     }
     return library().find(hash)!;
   }
+
+  test('下载复用本地校验，不保留链接，拒绝重定向和摘要不符', () async {
+    const id = (platform: 'Android', identifier: 'cn.example.pine');
+    final bytes = File(create('a.apk', apk())).readAsBytesSync();
+    var status = 200;
+    repo = PackageRepository(
+      store,
+      reader: repo.reader,
+      transport: () => MockClient((r) async {
+        expect(r.followRedirects, false);
+        return http.Response.bytes(bytes, status);
+      }),
+    );
+    final app = repo.saveApp('松林', [id]);
+    const address = 'https://files.example.org/object?auth=private';
+    await expectLater(
+      repo.importUrl('http://example.org', app, id),
+      throwsA(isA<ImportFailure>()),
+    );
+    await repo.importUrl(address, app, id, digest: '0' * 64);
+    expect(repo.state.batch.single.status, contains('不一致'));
+    expect(store.staging.existsSync(), isFalse);
+    status = 302;
+    await repo.importUrl(address, app, id);
+    expect(repo.state.batch.single.hash, isNull);
+    status = 200;
+    final digest = sha256.convert(bytes).toString();
+    await repo.importUrl(address, app, id, digest: digest);
+    expect(repo.state.batch.single.hash, digest);
+    expect(library().find(digest)!.filename, 'download.apk');
+    expect(library().find(digest)!.appId, app);
+    expect(repo.state.batch.toString(), isNot(contains('private')));
+  });
 
   test('无包建应用、追加平台、标识冲突回滚和指定平台导入', () async {
     const android = (platform: 'Android', identifier: 'cn.example.pine');

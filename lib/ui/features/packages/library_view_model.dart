@@ -68,6 +68,19 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
     }
   }
 
+  Future<void> download(
+    String url,
+    String digest,
+    int app,
+    Identity target,
+  ) async {
+    try {
+      await _repo.importUrl(url, app, target, digest: digest);
+    } catch (e) {
+      _error(e);
+    }
+  }
+
   Future<void> drop(
     List<DropItem> files,
     int preferred,
