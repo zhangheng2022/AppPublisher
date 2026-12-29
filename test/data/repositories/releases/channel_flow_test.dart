@@ -477,6 +477,27 @@ void main() {
     expect(f.local.queue.tasks.job(1).review!.stage, ReviewStage.compliance);
   });
 
+  test('荣耀送审失联后不能用同构建的另一申请认领受理', () async {
+    await f.bindOnline(Market.honor, await f.add('app.apk', apk()));
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('submit-audit')) throw const FormatException();
+      if (r.url.path.endsWith('get-app-current-release') &&
+          f.calls('submit-audit').isNotEmpty) {
+        return reply({
+          'code': 0,
+          'data': {'releaseId': 'other', 'versionCode': 25, 'auditResult': 1},
+        });
+      }
+      return null;
+    };
+    await send(TaskPhase.unknown);
+    await f.local.close();
+    f.open();
+    f.local.queue.reconcile(1);
+    await f.local.queue.tick();
+    expect(f.local.queue.tasks.job(1).phase, TaskPhase.unknown);
+    expect(f.calls('submit-audit'), hasLength(1));
+  });
   test('荣耀使用对应申请的审核意见', () async {
     await f.submit(Market.honor);
     f.intercept = (r) async => r.url.path.endsWith('get-audit-result')
@@ -492,6 +513,30 @@ void main() {
     expect(rev.stage, ReviewStage.rejected);
     expect(rev.detail, contains('补充资料'));
     expect(f.calls('get-audit-result'), hasLength(1));
+  });
+  test('荣耀历史申请缺少审核意见时不使用后续申请的原因', () async {
+    await f.submit(Market.honor);
+    f.intercept = (r) async => switch (r.url.pathSegments.last) {
+      'get-app-current-release' => reply({
+        'code': 0,
+        'data': {
+          'releaseId': 'other',
+          'auditResult': 2,
+          'auditMessage': '其他版本原因',
+        },
+      }),
+      'get-audit-result' => reply({
+        'code': 0,
+        'data': [
+          {'releaseId': 'review', 'auditResult': 2},
+        ],
+      }),
+      _ => await f.status(r),
+    };
+    await f.local.queue.refreshReview(1);
+    final review = f.local.queue.tasks.job(1).review!;
+    expect(review.stage, ReviewStage.rejected);
+    expect(review.detail, isNot(contains('其他版本原因')));
   });
   test('小米包版本与在架版本分离', () async {
     await f.bindOnline(Market.xiaomi, await f.add('pine.apk', apk()));

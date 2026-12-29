@@ -97,6 +97,46 @@ void main() {
     expect(repo.state.batch.toString(), isNot(contains('private')));
   });
 
+  test('直链截断、过大、取消、空间不足或签名无效时清理临时文件', () async {
+    const id = (platform: 'Android', identifier: 'cn.example.pine');
+    final bytes = File(create('a.apk', apk())).readAsBytesSync();
+    final app = repo.saveApp('松林', [id]);
+    const url = 'https://files.example.org/object?auth=private';
+    for (final scenario in ['截断', '过大', '取消', '空间', '签名', '无长度']) {
+      fail = scenario == '空间';
+      override = scenario == '签名'
+          ? (status: Signature.invalid, signer: null)
+          : null;
+      Stream<List<int>> stream() async* {
+        yield bytes.sublist(0, 20);
+        if (scenario == '取消') repo.cancel();
+        if (scenario != '截断') yield bytes.sublist(20);
+      }
+
+      repo = PackageRepository(
+        store,
+        reader: repo.reader,
+        transport: () => MockClient.streaming(
+          (r, b) async => http.StreamedResponse(
+            stream(),
+            200,
+            contentLength: switch (scenario) {
+              '过大' => 7 << 30,
+              '无长度' => null,
+              _ => bytes.length,
+            },
+          ),
+        ),
+      );
+      await repo.importUrl(url, app, id);
+      final result = repo.state.batch.single;
+      expect(result.hash, isNull, reason: scenario);
+      expect(result.status, isNot(contains('private')));
+      expect(store.staging.existsSync(), isFalse);
+      expect(library().packages, isEmpty);
+    }
+  });
+
   test('无包建应用、追加平台、标识冲突回滚和指定平台导入', () async {
     const android = (platform: 'Android', identifier: 'cn.example.pine');
     const ios = (platform: 'iOS', identifier: 'cn.example.pine');

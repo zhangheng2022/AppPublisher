@@ -511,7 +511,8 @@ extension AndroidStore on StoreClient {
         }
         await _op('app/upd', {
           for (final e in extra.entries)
-            if (market.fieldsForUpdate.containsKey(e.key)) e.key: e.value,
+            if (market.fieldsForUpdate.containsKey(e.key) && e.value.isNotEmpty)
+              e.key: e.value,
           'pkg_name': j.identifier,
           'version_code': f.build,
           'apk_url': jsonEncode(apks),
@@ -592,14 +593,18 @@ extension AndroidStore on StoreClient {
         final r = object(
           (await _hon('get-app-current-release', {'appId': j.remote}))['data'],
         );
-        return value(r['versionCode']) == version &&
-            {0, 1}.contains(r['auditResult']);
+        final id = checkpoints['review'] ?? j.receipt;
+        return id != null &&
+            id.isNotEmpty &&
+            value(r['releaseId']) == id &&
+            value(r['versionCode']) == version &&
+            {'0', '1'}.contains(value(r['auditResult']));
       case Market.huawei:
         final r = object(
           (await _hw('app-info', {'appId': j.remote}))['appInfo'],
         );
         return value(r['versionCode']) == version &&
-            {4, 5}.contains(r['releaseState']);
+            {'4', '5', '12'}.contains(value(r['releaseState']));
       case Market.vivo:
       case Market.tencent:
         final info = await inspect(pkg, remote: j.remote);

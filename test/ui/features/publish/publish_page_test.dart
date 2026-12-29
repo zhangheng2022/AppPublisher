@@ -426,6 +426,58 @@ void onlineTests() {
     fixture.requests.clear();
   });
   tearDown(() => fixture.dispose());
+  testWidgets('预约编辑和直链输入支持窄窗切换主题，修改时间需重新核实', (t) async {
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => fixture.local)],
+    );
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    await t.binding.setSurfaceSize(const Size(720, 640));
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(Finder finder) async {
+      await t.ensureVisible(finder.first);
+      await t.pumpAndSettle();
+      await t.tap(finder.first);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('继续草稿'));
+    await waitForVerification(t);
+    await tap(find.text('从链接导入'));
+    expect(find.textContaining('APK 下载直链'), findsOneWidget);
+    await tap(find.text('收起链接'));
+    await tap(find.text('下一步：准备发布'));
+    await tap(find.text('商店预约上架'));
+    final field = find.widgetWithText(FTextField, '预约上架 · 北京时间 UTC+08:00');
+    final input = find.descendant(
+      of: field,
+      matching: find.byType(EditableText),
+    );
+    await t.enterText(input, '2099-06-01 10:30');
+    await t.pumpAndSettle();
+    await tap(find.text('我已核实此应用和时间支持预约'));
+    final row = container.read(publishProvider(1)).draft.rows.single;
+    expect(row.extras[scheduleVerifiedKey], '2099-06-01 10:30');
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await t.binding.setSurfaceSize(const Size(320, 420));
+    await t.pumpAndSettle();
+    await t.enterText(input, '2099-06-01 11:30');
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pumpAndSettle();
+    expect(row.extras.containsKey(scheduleVerifiedKey), isFalse);
+    await tap(find.text('审核通过后自动上架'));
+    expect(row.extras.containsKey(releaseTimeKey), isFalse);
+    expect(fixture.calls('file'), isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('双平台同屏核对，历史包按需展开，换包只影响当前平台', (t) async {
     await t.runAsync(() async {
       final ios = await fixture.add('pine.ipa', ipa(), appId: 1);

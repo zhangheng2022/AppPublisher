@@ -174,7 +174,14 @@ class PackageRepository {
           update(status, progress: 0);
           final result = await _import(
             _paths[i],
-            (n) => update(n >= 1 ? '解析与校验' : status, progress: n),
+            (n, bytes) => update(
+              n == null
+                  ? '已下载 ${(bytes / 1048576).toStringAsFixed(1)} MB'
+                  : n >= 1
+                  ? '解析与校验'
+                  : status,
+              progress: n,
+            ),
             uri,
             digest,
           );
@@ -215,7 +222,7 @@ class PackageRepository {
 
   Future<({String status, String hash})> _import(
     String path,
-    void Function(double) progress,
+    void Function(double?, int) progress,
     Uri? uri,
     String digest,
   ) async {
@@ -223,6 +230,7 @@ class PackageRepository {
     if (!const {'.apk', '.ipa'}.contains(ext)) {
       throw const ImportFailure('仅支持 IPA 和 APK 文件');
     }
+    const maxDownload = 6 << 30;
     final Stream<List<int>> input;
     final int size;
     if (uri == null) {
@@ -242,6 +250,7 @@ class PackageRepository {
         throw const ImportFailure('下载地址无效或发生跳转，请使用有效直链');
       }
       size = response.contentLength ?? -1;
+      if (size > maxDownload) throw const ImportFailure('下载文件超过 6 GiB');
       if (size < 0 && digest.isEmpty) {
         throw const ImportFailure('未提供文件长度，请填写预期 SHA-256');
       }
@@ -258,13 +267,16 @@ class PackageRepository {
     Stream<List<int>> copy() async* {
       await for (final bytes in input) {
         _checkCancelled();
-        await output.writeFrom(bytes);
         done += bytes.length;
         if (size >= 0 && done > size) throw const ImportFailure('文件超过声明长度');
-        final percent = size > 0 ? done * 100 ~/ size : 0;
-        if (percent > last && percent < 100) {
-          last = percent;
-          progress(done / size);
+        if (uri != null && done > maxDownload) {
+          throw const ImportFailure('下载文件超过 6 GiB');
+        }
+        await output.writeFrom(bytes);
+        final step = size > 0 ? done * 100 ~/ size : 1 + (done >> 20);
+        if (step > last && done != size) {
+          last = step;
+          progress(size > 0 ? done / size : null, done);
         }
         yield bytes;
       }
@@ -282,7 +294,7 @@ class PackageRepository {
     }
     if (size >= 0 && done != size) throw const ImportFailure('文件在导入时发生了变化，请重试');
     _checkCancelled();
-    progress(1);
+    progress(1, done);
     final info = await reader(staging.path, ext);
     _checkCancelled();
     final previous = _library.find(hash);

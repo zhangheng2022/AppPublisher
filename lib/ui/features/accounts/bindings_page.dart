@@ -346,7 +346,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
         if (info != null) ...[
           Text('核验通过 · ${info.candidates.single.name} · ${info.online}'),
           Text(
-            '凭证与应用读取通过 · 应用 ID ${info.candidates.single.remoteId}\n${info.issue.isEmpty ? "未发现阻塞申请" : info.issue} · 上传和提审权限未验证',
+            info.diagnosis,
             style: theme.typography.body.sm.copyWith(
               color: theme.colors.mutedForeground,
             ),

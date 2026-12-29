@@ -111,6 +111,18 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
       _change(() => _repo.restoreBinding(p, target, a));
 
   Future<bool> refresh() => _change(_repo.initialize);
+  Future<Lookup?> diagnose(Account account, AppLink link) async {
+    Lookup? result;
+    await _change(() async {
+      result = await _repo.query(
+        account,
+        link.target,
+        remote: link.remote.remoteId,
+      );
+    });
+    return result;
+  }
+
   Future<bool> revoke(Account a) => _change(() => _repo.connect(a, false));
   Future<bool> toggle(Account a) => _change(() => _repo.toggle(a));
   Future<bool> unlink(AppLink link) => _change(() => _repo.unlink(link));

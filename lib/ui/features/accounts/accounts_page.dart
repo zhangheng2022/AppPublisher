@@ -277,6 +277,7 @@ class AccountDetailsPage extends ConsumerStatefulWidget {
 
 class _DetailsState extends ConsumerState<AccountDetailsPage> {
   bool confirmStop = false;
+  final diagnostics = <(int, int, String), Lookup>{};
   @override
   Widget build(BuildContext context) {
     final library = ref.watch(libraryProvider).value?.library;
@@ -393,7 +394,7 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
             const SizedBox(height: 24),
             SectionHeading('应用绑定 · ${links.length}', action: appsButton),
             const SizedBox(height: 8),
-            for (final link in links)
+            for (final link in links) ...[
               FItem(
                 prefix: const Icon(FLucideIcons.appWindow),
                 title: Text(
@@ -414,6 +415,35 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
                       ?.hash,
                 ),
               ),
+              if (a.online && a.usable) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FButton(
+                    mainAxisSize: .min,
+                    size: .sm,
+                    variant: .outline,
+                    onPress: state.busy
+                        ? null
+                        : () async {
+                            final key = (
+                              link.id,
+                              a.revision,
+                              link.remote.remoteId,
+                            );
+                            setState(() => diagnostics.remove(key));
+                            final result = await vm.diagnose(a, link);
+                            if (mounted && result != null) {
+                              setState(() => diagnostics[key] = result);
+                            }
+                          },
+                    child: const Text('只读诊断'),
+                  ),
+                ),
+                if (diagnostics[(link.id, a.revision, link.remote.remoteId)]
+                    case final result?)
+                  Text(result.diagnosis),
+              ],
+            ],
           ],
           const FDivider(),
           if (confirmStop && a.enabled) ...[

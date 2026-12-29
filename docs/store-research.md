@@ -6,6 +6,10 @@
 
 本次阅读了商店官方接口及后台帮助，核对了 Apple OpenAPI 4.6.1、Google Android Publisher v3 Discovery（revision 20261216）和一个 Dart 解析库的源码。下文的能力是文档结论，排期与产品行为是建议。真实账号验证仅覆盖 Apple 只读查询，没有上传、提审或发布任何应用。
 
+## 三阶段改进后的联调
+
+见[七渠道验收清单](channel-acceptance.md)。下文保留早期调研背景。新版本区分文件送达、提审受理、审核结论和实际在架。
+
 ## M7 审核与上架
 
 [状态映射](../lib/data/services/stores/review_status.dart)与[合成回包](../test/data/fixtures/review_fixture.dart)对应下表。字段组合用于离线验证，真实账号权限、状态码含义及返回字段仍须逐渠道联调。只读查询不能代替用户确认。表中的版本码 25 是测试数据。
@@ -14,13 +18,13 @@
 | --- | --- | --- |
 | [Apple](https://developer.apple.com/documentation/appstoreconnectapi/review-submissions) | 应用、iOS 版本、构建和审核条目匹配，版本为 `READY_FOR_DISTRIBUTION`，至少一个可售地区返回 `AVAILABLE` | 仅手动模式且条目通过、版本待开发者放行时开放[单目标请求](https://developer.apple.com/documentation/appstoreconnectapi/app-store-version-release-requests)。需验证角色权限和地区分发延迟 |
 | [华为](https://developer.huawei.com/consumer/cn/doc/APPGallery-connect-References/agcapi-app-info-query-0000001158365045/) | 包名查到唯一应用，`releaseState=0` 且 `onShelfVersionCode=25` | 须区分待审版本与旧在架版本，核对驳回原因字段 |
-| [荣耀](https://developer.honor.com/cn/doc/guides/101359) | 当前申请 ID、应用及包名一致，`auditResult=1`，申请及详情版本均为 25 | 当前申请改变后转待核实。须核实详情中在架版本字段及授权 |
-| [小米](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134) | 推送受理后到后台核对，人工填写包名、版本及构建 | 无自动在架结论，停止轮询，允许追加更正 |
+| [荣耀](https://developer.honor.com/cn/doc/guides/101359) | 当前申请 ID、应用及包名一致，`auditResult=1`，申请及详情版本均为 25 | 按已保存的申请 ID 查询审核意见，当前申请改变时不得认领其在架结果。须核实详情中在架版本字段及授权 |
+| [小米](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134) | 仅当包名和在架字段 `onlineVersionCode` 均匹配本次全部构建时确认 | 允许手动刷新，缺少证据时到后台核实，保留人工更正历史 |
 | [OPPO](https://open.oppomobile.com/documentation/page/info?id=11001) | 更新任务成功，详情包名一致、版本码 25、`audit_status=111`，无待更新标识 | 仅异步任务成功不能证明在架。需核对审核组合状态 |
 | [vivo](https://dev.vivo.com.cn/documentCenter/doc/346) | 包名及版本码匹配，`status=3` 且 `saleStatus=1` | 核对上架范围和双包版本依据，单侧匹配不计入在架 |
 | [应用宝](https://wikinew.open.qq.com/index.html#/iwiki/4015262492) | 账号应用 ID、包名及详情版本匹配，更新状态 `audit_status=3`，若带版本码须一致 | 需复核更新状态与在架版本归属，驳回结果必须能归属本次构建 |
 
-[审核队列测试](../test/data/repositories/releases/review_queue_test.dart)逐个模拟六家可查询渠道的成功、无权限、未知状态、错误版本和损坏回包。小米验证无查询和更正历史。联调时按渠道记录账号角色、脱敏版本、查询时间、后台实际状态与接口差异，先用只读请求比对。真实放行须单独明确授权，不保留密钥、签名地址和原始回包。
+[审核队列测试](../test/data/repositories/releases/review_queue_test.dart)逐个模拟六家可查询渠道的成功、无权限、未知状态、错误版本和损坏回包。小米验证主动刷新及人工更正历史。联调时按渠道记录账号角色、脱敏版本、查询时间、后台实际状态与接口差异，先用只读请求比对。真实放行须单独明确授权，不保留密钥、签名地址和原始回包。
 
 ## M6 接口验收
 

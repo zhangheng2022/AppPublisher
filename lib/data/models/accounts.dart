@@ -170,6 +170,19 @@ class Lookup {
     this.issue = '',
   });
   final String version, build, issue;
+  String get diagnosis {
+    final auth = switch (account.market) {
+      Market.huawei || Market.honor || Market.oppo => '令牌可用',
+      _ => '签名请求通过',
+    };
+    final status = issue.isNotEmpty
+        ? issue
+        : account.market == Market.xiaomi
+        ? '当前审核申请需后台核实'
+        : '未发现阻塞申请';
+    return '凭证格式通过 · $auth\n应用读取通过 · ID ${candidates.single.remoteId} · $online\n$status\n上传、提审和预约权限未验证';
+  }
+
   String get online => [
     if (version.isNotEmpty) version,
     if (build.isNotEmpty) '构建 $build',

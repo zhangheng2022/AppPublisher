@@ -228,7 +228,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
           Text(message, style: TextStyle(color: theme.colors.error)),
         if (remote && enabled) ...[
           FTextField(
-            label: Text('$format 下载直链'),
+            label: Text('$format 下载直链（最大 6 GiB）'),
             hint: 'https://…',
             control: .managed(controller: url),
           ),

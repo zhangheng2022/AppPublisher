@@ -85,8 +85,9 @@ extension StoreReview on StoreClient {
                 : _processing,
           '2' => _rejected(
             audit['auditMessage'] ??
-                release['auditMessage'] ??
-                release['auditReason'],
+                (current
+                    ? release['auditMessage'] ?? release['auditReason']
+                    : null),
           ),
           _ => _unclear,
         };
