@@ -312,7 +312,9 @@ extension AppleStore on StoreClient {
     String build,
   ) async {
     require(
-      j.action == PublishAction.manual || j.action == PublishAction.automatic,
+      j.action == PublishAction.manual ||
+          j.action == PublishAction.automatic ||
+          j.action == PublishAction.scheduled,
     );
     final app = _relation('apps', j.remote);
     final existing = listing.data['draftId'] as String?;
@@ -332,9 +334,14 @@ extension AppleStore on StoreClient {
           attrs: {
             if (existing == null) 'platform': 'IOS',
             'versionString': j.version,
-            'releaseType': j.action == PublishAction.manual
-                ? 'MANUAL'
-                : 'AFTER_APPROVAL',
+            if (j.action == PublishAction.scheduled) ...{
+              'earliestReleaseDate': releaseInstant(j.extras[releaseTimeKey])!
+                  .toIso8601String(),
+              'releaseType': 'SCHEDULED',
+            } else
+              'releaseType': j.action == PublishAction.manual
+                  ? 'MANUAL'
+                  : 'AFTER_APPROVAL',
           },
           links: {
             if (existing == null) 'app': app,

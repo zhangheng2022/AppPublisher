@@ -186,7 +186,7 @@ class PublishRepository {
         second: j.files.length == 2 ? hash(1) : null,
         notes: j.notes == draft.notes ? null : j.notes,
         action: j.action,
-        extras: j.extras,
+        extras: {...j.extras}..remove(scheduleVerifiedKey),
       ),
     );
     _store.transaction(() {
@@ -326,6 +326,11 @@ class PublishRepository {
         }
         r.listing = listing;
         r.extras = {...listing.defaults, ...t.extras};
+        checkSchedule(
+          t.action,
+          r.extras,
+          DateTime.now().millisecondsSinceEpoch,
+        );
         if (t.extras.containsKey('electronic_cert_url') &&
             !t.extras.containsKey('copyright_url')) {
           r.extras['copyright_url'] = t.extras['electronic_cert_url']!;

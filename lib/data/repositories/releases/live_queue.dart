@@ -182,6 +182,7 @@ extension LiveQueue on ReleaseQueue {
     final review =
         combined || j.next == null && j.action != PublishAction.upload;
     try {
+      checkSchedule(j.action, j.extras, now);
       final api = client = await _session(j);
       final info = await api.inspect(j.identifier, remote: j.remote);
       if (_closed) return;
@@ -242,6 +243,7 @@ extension LiveQueue on ReleaseQueue {
           PackageBody(file, _store.copy(file.hash), progress),
       ];
       api.beforeWrite = () {
+        checkSchedule(j.action, extra, now);
         require(!_closed);
         final current = tasks.job(j.id);
         require(

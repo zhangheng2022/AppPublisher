@@ -231,6 +231,17 @@ extension StoreReview on StoreClient {
       return _unclear;
     }
     if (state == 'PENDING_DEVELOPER_RELEASE') {
+      if (j.action == PublishAction.scheduled &&
+          itemState == 'APPROVED' &&
+          attrs['releaseType'] == 'SCHEDULED') {
+        final confirmed = DateTime.tryParse(
+          value(attrs['earliestReleaseDate']),
+        );
+        return confirmed != null &&
+                confirmed.toUtc() == releaseInstant(j.extras[releaseTimeKey])
+            ? _processing
+            : _unclear;
+      }
       return j.action == PublishAction.manual &&
               attrs['releaseType'] == 'MANUAL' &&
               itemState == 'APPROVED'

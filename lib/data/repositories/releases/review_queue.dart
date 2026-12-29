@@ -90,6 +90,17 @@ extension ReviewQueue on ReleaseQueue {
     String? event,
   }) {
     final manual = source == Evidence.manual;
+    if (!manual &&
+        j.action == PublishAction.scheduled &&
+        result.stage == ReviewStage.processing) {
+      final instant = releaseInstant(j.extras[releaseTimeKey]);
+      if (instant != null && instant.millisecondsSinceEpoch > now) {
+        result = const Observation(
+          ReviewStage.scheduled,
+          '商店待上架，实际可用时间以在架核实为准',
+        );
+      }
+    }
     _store.transaction(
       () => tasks.updateReview(
         j,

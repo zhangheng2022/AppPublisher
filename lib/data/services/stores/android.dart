@@ -430,7 +430,10 @@ extension AndroidStore on StoreClient {
     List<PackageBody> bodies,
     Fields extra,
   ) async {
-    require(j.action == PublishAction.automatic, '此渠道尚未确认手动上架能力');
+    final scheduled = j.action == PublishAction.scheduled;
+    require(j.action == PublishAction.automatic || scheduled, '此渠道尚未确认手动上架能力');
+    final time = scheduled ? extra[releaseTimeKey]! : '';
+    final isoTime = '${time.replaceFirst(" ", "T")}:00+0800';
     final f = j.files.first;
     final id = {'appId': j.remote};
     switch (market) {
@@ -445,7 +448,15 @@ extension AndroidStore on StoreClient {
           method: 'PUT',
           body: {'lang': info.data['language'], 'newFeatures': j.notes},
         );
-        await _hw('app-submit', id, method: 'POST', body: {});
+        await _hw(
+          'app-submit',
+          {
+            ...id,
+            if (scheduled) ...{'releaseType': '1', 'releaseTime': isoTime},
+          },
+          method: 'POST',
+          body: {},
+        );
         return null;
       case Market.honor:
         await _hon('update-file-info', id, {
@@ -465,7 +476,10 @@ extension AndroidStore on StoreClient {
           ],
         });
         final receipt = requiredValue(
-          (await _hon('submit-audit', id, {'releaseType': 1}))['data'],
+          (await _hon('submit-audit', id, {
+            'releaseType': scheduled ? 2 : 1,
+            if (scheduled) 'releaseTime': isoTime,
+          }))['data'],
         );
         remember('review', receipt);
         return receipt;
@@ -481,12 +495,14 @@ extension AndroidStore on StoreClient {
           });
         }
         await _op('app/upd', {
-          ...extra,
+          for (final e in extra.entries)
+            if (market.fieldsForUpdate.containsKey(e.key)) e.key: e.value,
           'pkg_name': j.identifier,
           'version_code': f.build,
           'apk_url': jsonEncode(apks),
           'update_desc': j.notes,
-          'online_type': '1',
+          'online_type': scheduled ? '2' : '1',
+          if (scheduled) 'sche_online_time': '$time:00',
         }, post: true);
         return null;
       case Market.vivo:
@@ -495,7 +511,8 @@ extension AndroidStore on StoreClient {
           dual ? 'app.sync.update.subpackage.app' : 'app.sync.update.app',
           {
             'packageName': j.identifier,
-            'onlineType': '1',
+            'onlineType': scheduled ? '2' : '1',
+            if (scheduled) 'scheOnlineTime': '$time:00',
             'compatibleDevice': extra['compatibleDevice']!,
             'updateDesc': j.notes,
             if (dual) ...{
@@ -511,7 +528,10 @@ extension AndroidStore on StoreClient {
       case Market.tencent:
         final fields = {
           'feature': j.notes,
-          'deploy_type': '1',
+          'deploy_type': scheduled ? '2' : '1',
+          if (scheduled)
+            'deploy_time':
+                '${releaseInstant(time)!.millisecondsSinceEpoch ~/ 1000}',
           if (bodies.length == 1 && j.input['arm64'] == true) 'apk32_flag': '2',
         };
         for (final b in bodies) {

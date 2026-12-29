@@ -32,6 +32,112 @@ void main() {
     expect(q.tasks.job(1).phase, expected);
   }
 
+  const time = '2099-06-01 10:30';
+  const appointment = {releaseTimeKey: time, scheduleVerifiedKey: time};
+  final utc = DateTime.utc(2099, 6, 1, 2, 30);
+
+  for (final market in Market.values) {
+    test('${market.label} 原生预约按北京时间转换，仅提审一次', () async {
+      final file = market == Market.apple
+          ? await f.add('app.ipa', ipa())
+          : await f.add('app.apk', apk());
+      await f.bindOnline(market, file, action: PublishAction.scheduled);
+      final draft = f.repo.read(1);
+      draft.rows.single.extras.addAll(appointment);
+      f.repo.save(draft);
+      await send();
+      final job = f.local.queue.tasks.job(1);
+      expect(job.extras[releaseTimeKey], time);
+      switch (market) {
+        case Market.huawei:
+          expect(
+            f.calls('app-submit').single.url.queryParameters['releaseTime'],
+            '2099-06-01T10:30:00+0800',
+          );
+        case Market.honor:
+          expect(
+            jsonDecode(body(f.calls('submit-audit').single)),
+            containsPair('releaseTime', '2099-06-01T10:30:00+0800'),
+          );
+        case Market.oppo:
+          final fields = f.calls('upd').single.bodyFields;
+          expect(fields, containsPair('sche_online_time', '$time:00'));
+          expect(fields.containsKey(releaseTimeKey), isFalse);
+        case Market.vivo:
+          expect(
+            f
+                .calls('rest')
+                .singleWhere((r) => body(r).contains('app.sync.update.app'))
+                .bodyFields['scheOnlineTime'],
+            '$time:00',
+          );
+        case Market.tencent:
+          expect(
+            f.calls('update_app').single.bodyFields['deploy_time'],
+            '${utc.millisecondsSinceEpoch ~/ 1000}',
+          );
+        case Market.xiaomi:
+          expect(
+            body(f.calls('push').single),
+            contains('"onlineTime":${utc.millisecondsSinceEpoch}'),
+          );
+        case Market.apple:
+          final text = body(
+            f.calls('appStoreVersions').singleWhere((r) => r.method == 'POST'),
+          );
+          expect(text, contains('"SCHEDULED"'));
+          expect(text, contains(utc.toIso8601String()));
+          await f.local.close();
+          f.open();
+          f.scheduled = utc;
+          f.intercept = f.status;
+          await f.local.queue.refreshReview(1);
+          expect(
+            f.local.queue.tasks.job(1).review!.stage,
+            ReviewStage.scheduled,
+          );
+          expect(f.local.queue.tasks.job(1).review!.canRelease, isFalse);
+          final late = ReleaseQueue(
+            f.store,
+            live: f.live,
+            clock: () => utc.add(const Duration(days: 1)),
+          );
+          await late.refreshReview(1);
+          expect(late.tasks.job(1).review!.stage, ReviewStage.processing);
+          f.state = 'READY_FOR_DISTRIBUTION';
+          await late.refreshReview(1);
+          expect(late.tasks.job(1).review!.stage, ReviewStage.listed);
+          expect(f.calls('appStoreVersionReleaseRequests'), isEmpty);
+          expect(
+            f.calls('appStoreVersions').where((r) => r.method == 'POST'),
+            hasLength(1),
+          );
+          late.close();
+      }
+    });
+  }
+
+  test('暂存后预约必须重新确认有效时间及资格，记录与重试时间独立', () async {
+    await f.bindOnline(
+      Market.honor,
+      await f.add('app.apk', apk()),
+      action: PublishAction.upload,
+    );
+    await send(TaskPhase.staged);
+    final q = f.local.queue;
+    void schedule(Map<String, String> fields) =>
+        q.submit(1, PublishAction.scheduled, '修复已知问题', details: fields);
+    for (final date in ['2099-02-29 12:00', '2001-01-01 10:00', '', time]) {
+      expect(() => schedule({releaseTimeKey: date}), throwsA(isA<Exception>()));
+    }
+    expect(f.calls('submit-audit'), isEmpty);
+    schedule(appointment);
+    expect(q.tasks.job(1).extras[releaseTimeKey], time);
+    await q.tick();
+    await q.tick();
+    expect(f.calls('submit-audit'), hasLength(1));
+  });
+
   test('应用宝纯 ARM64 明确不传 32 位包', () async {
     await f.bindOnline(
       Market.tencent,

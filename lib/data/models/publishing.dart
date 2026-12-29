@@ -35,6 +35,7 @@ extension PackageCapabilities on Market {
   String? liveProblem(PublishAction action, String notes) {
     if (action == PublishAction.upload) return null;
     if (action != PublishAction.automatic &&
+        action != PublishAction.scheduled &&
         !(liveManual && action == PublishAction.manual)) {
       return '请明确选择可用的上线方式';
     }
@@ -58,11 +59,26 @@ extension PackageCapabilities on Market {
   };
 }
 
+const releaseTimeKey = 'beijingTime';
+const scheduleVerifiedKey = 'verifiedSchedule';
+
+DateTime? releaseInstant(String? text) {
+  if (text == null ||
+      !RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$').hasMatch(text)) {
+    return null;
+  }
+  final utc = DateTime.tryParse('$text:00+08:00');
+  if (utc == null) return null;
+  final local = utc.add(const Duration(hours: 8)).toIso8601String();
+  return local.startsWith(text.replaceFirst(' ', 'T')) ? utc : null;
+}
+
 enum PublishAction {
   upload('仅上传'),
   review('上传并提审 · 待选上线方式'),
   manual('上传并提审 · 手动上架'),
-  automatic('上传并提审 · 审核通过后自动上架');
+  automatic('上传并提审 · 审核通过后自动上架'),
+  scheduled('上传并提审 · 商店预约上架');
 
   const PublishAction(this.label);
   final String label;
@@ -83,7 +99,7 @@ class DraftTarget {
     this.first,
     this.second,
     this.notes,
-    this.action = PublishAction.upload,
+    this._action = PublishAction.upload,
     Map<String, String>? extras,
   }) : extras = extras ?? {};
   final Map<String, String> extras;
@@ -94,7 +110,15 @@ class DraftTarget {
   final String identifier, remoteId;
   bool dual, packageOverride, actionOverride;
   String? first, second, notes;
-  PublishAction action;
+  PublishAction _action;
+  PublishAction get action => _action;
+  set action(PublishAction next) {
+    if (next != PublishAction.scheduled) {
+      extras.remove(releaseTimeKey);
+      extras.remove(scheduleVerifiedKey);
+    }
+    _action = next;
+  }
 
   Identity get identity => (platform: market.platform, identifier: identifier);
   String get label => '${market.label} · $identifier';

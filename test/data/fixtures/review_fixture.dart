@@ -11,6 +11,7 @@ class ReviewFixture extends LiveFixture {
       build = 'build',
       item = 'APPROVED';
   bool available = true;
+  DateTime? scheduled;
   Future<void> submit(Market m, {bool manual = false}) async {
     final file = m == Market.apple
         ? await add('pine.ipa', ipa())
@@ -49,7 +50,9 @@ class ReviewFixture extends LiveFixture {
                   'appVersionState': state,
                   'versionString': '2.5',
                   'platform': 'IOS',
-                  'releaseType': 'MANUAL',
+                  'releaseType': scheduled == null ? 'MANUAL' : 'SCHEDULED',
+                  if (scheduled != null)
+                    'earliestReleaseDate': scheduled!.toIso8601String(),
                   'downloadable': true,
                 },
                 'relationships': {

@@ -143,7 +143,8 @@ extension XiaomiStore on StoreClient {
     Fields extra,
   ) async {
     require(
-      j.action == PublishAction.automatic &&
+      (j.action == PublishAction.automatic ||
+              j.action == PublishAction.scheduled) &&
           bodies.isNotEmpty &&
           bodies.length <= 2,
     );
@@ -169,6 +170,9 @@ extension XiaomiStore on StoreClient {
           'appName': info.app.name,
           'privacyUrl': extra['privacyUrl'],
           'updateDesc': j.notes,
+          if (j.action == PublishAction.scheduled)
+            'onlineTime': releaseInstant(extra[releaseTimeKey])!
+                .millisecondsSinceEpoch,
         },
       },
       files: files,

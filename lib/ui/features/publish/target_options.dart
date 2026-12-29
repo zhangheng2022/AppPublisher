@@ -6,6 +6,7 @@ import '../../../data/models/packages.dart';
 import '../../../data/models/publishing.dart';
 import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';
+import '../../shared/schedule_field.dart';
 import 'publish_view_model.dart';
 
 class TargetOptions extends StatelessWidget {
@@ -183,10 +184,21 @@ class TargetOptions extends StatelessWidget {
                 row.action == PublishAction.automatic,
                 () => action(PublishAction.automatic),
               ),
+              choice(
+                '商店预约上架',
+                row.action == PublishAction.scheduled,
+                () => action(PublishAction.scheduled),
+              ),
             ],
           ),
+          if (row.action == PublishAction.scheduled)
+            ScheduleField(
+              row.extras,
+              vm.busy ? null : (edit) => vm.edit(edit, typing: true),
+              key: ValueKey(row.linkId),
+            ),
           if (!manual && row.action == PublishAction.review)
-            const Text('此渠道只支持自动上架，请确认上架方式。'),
+            const Text('请确认上架方式。'),
         ],
       ],
     );

@@ -9,6 +9,7 @@ import '../../../data/repositories/releases/release_queue.dart';
 import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
+import '../../shared/schedule_field.dart';
 import 'review_panel.dart';
 import 'release_date.dart';
 
@@ -87,6 +88,15 @@ class _JobState extends State<JobPanel> {
           j.action.label,
           style: theme.typography.body.md.copyWith(fontWeight: .w600),
         ),
+        if (j.action == PublishAction.scheduled) ...[
+          Text('预约上架 · ${j.extras[releaseTimeKey]} 北京时间 UTC+08:00'),
+          if ((releaseInstant(j.extras[releaseTimeKey])
+                          ?.millisecondsSinceEpoch ??
+                      0) <=
+                  q.now &&
+              j.review?.stage.finished == false)
+            const Text('预约时间已到，仍需核实商店实际状态。'),
+        ],
         if (j.notes.isNotEmpty) Text('更新说明 · ${j.notes}', style: quiet),
         FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
         if (j.origin case final int origin)
@@ -171,8 +181,15 @@ class _JobState extends State<JobPanel> {
                 review == PublishAction.automatic,
                 () => setState(() => choice = PublishAction.automatic),
               ),
+              OptionButton(
+                '商店预约上架',
+                review == PublishAction.scheduled,
+                () => setState(() => choice = PublishAction.scheduled),
+              ),
             ],
           ),
+          if (review == PublishAction.scheduled)
+            ScheduleField(changes, setState),
           if (j.files.any((f) => f.expired(q.now)))
             const Text('上传结果已过期，重新上传前会请你确认。'),
           Wrap(
@@ -183,7 +200,17 @@ class _JobState extends State<JobPanel> {
                 '确认真实提审',
                 true,
                 () => run(
-                  () => q.submit(j.id, review, notes.text, details: changes),
+                  () => q.submit(
+                    j.id,
+                    review,
+                    notes.text,
+                    details: {
+                      for (final e in changes.entries)
+                        if (review == PublishAction.scheduled ||
+                            j.market.fieldsForUpdate.containsKey(e.key))
+                          e.key: e.value,
+                    },
+                  ),
                 ),
               ),
               OptionButton('返回修改', false, () => setState(() => prompt = null)),

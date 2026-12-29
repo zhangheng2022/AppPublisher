@@ -175,14 +175,19 @@ class _Result extends StatelessWidget {
             Text('最新包 · ${info.version} (${info.build})', style: muted),
           if (row.action != PublishAction.upload) ...[
             const Text('将更新商店资料并提交审核。'),
-            for (final field in r.extras.entries)
+            if (row.action == PublishAction.scheduled)
               Text(
-                '${row.market.fieldsForUpdate[field.key]} · ${field.key == "icon"
-                    ? "PNG SHA-256 ${r.iconDigest}"
-                    : info.defaults[field.key] == field.value
-                    ? "沿用 ${field.value}"
-                    : "${info.defaults[field.key] ?? "未提供"} → ${field.value}"}',
+                '预约上架 · ${r.extras[releaseTimeKey] ?? "未填写"} 北京时间 UTC+08:00 · 审核和分发可能延迟',
               ),
+            for (final field in r.extras.entries)
+              if (row.market.fieldsForUpdate.containsKey(field.key))
+                Text(
+                  '${row.market.fieldsForUpdate[field.key]} · ${field.key == "icon"
+                      ? "PNG SHA-256 ${r.iconDigest}"
+                      : info.defaults[field.key] == field.value
+                      ? "沿用 ${field.value}"
+                      : "${info.defaults[field.key] ?? "未提供"} → ${field.value}"}',
+                ),
           ],
         ],
         FDivider(style: .delta(padding: .value(EdgeInsets.zero))),

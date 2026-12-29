@@ -4,6 +4,24 @@ import '../../models/accounts.dart';
 import '../../models/publishing.dart';
 import 'store_client.dart';
 
+void checkSchedule(PublishAction action, Fields fields, int now) {
+  if (action != PublishAction.scheduled) {
+    require(
+      !fields.containsKey(releaseTimeKey) &&
+          !fields.containsKey(scheduleVerifiedKey),
+      '请重新确认上线方式',
+    );
+    return;
+  }
+  final time = fields[releaseTimeKey];
+  final instant = releaseInstant(time);
+  require(
+    instant != null && instant.millisecondsSinceEpoch > now,
+    '请重新填写未来的北京时间，格式为 YYYY-MM-DD HH:mm',
+  );
+  require(fields[scheduleVerifiedKey] == time, '请先核实当前账号、应用和时间满足商店预约条件');
+}
+
 void checkExtra(Market market, Fields fields) {
   for (final e in market.fieldsForUpdate.entries) {
     final val = fields[e.key]?.trim() ?? '';
@@ -53,5 +71,13 @@ void checkExtra(Market market, Fields fields) {
       }
     }
   }
-  require(fields.keys.every(market.fieldsForUpdate.containsKey), '包含未授权的资料字段');
+  require(
+    fields.keys.every(
+      (key) =>
+          key == releaseTimeKey ||
+          key == scheduleVerifiedKey ||
+          market.fieldsForUpdate.containsKey(key),
+    ),
+    '包含未授权的资料字段',
+  );
 }

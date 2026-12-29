@@ -273,6 +273,7 @@ class ReleaseQueue {
       throw const DraftError('目标已变化，请重新核对');
     }
     if (action != PublishAction.automatic &&
+        action != PublishAction.scheduled &&
         !(j.market.liveManual && action == PublishAction.manual)) {
       throw const DraftError('请选择上线方式');
     }
@@ -280,6 +281,7 @@ class ReleaseQueue {
     if (issue != null) throw DraftError(issue);
     final fields = {...j.extras, ...details};
     try {
+      checkSchedule(action, fields, now);
       checkExtra(j.market, fields);
     } on StoreFailure catch (e) {
       throw DraftError(e.message);
