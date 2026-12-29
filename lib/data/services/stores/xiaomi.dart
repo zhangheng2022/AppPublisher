@@ -1,6 +1,38 @@
 part of 'store_client.dart';
 
 extension XiaomiStore on StoreClient {
+  static jwt.RSAPublicKey _publicKey(String pem) {
+    if (pem.startsWith('-----BEGIN CERTIFICATE-----')) {
+      return jwt.RSAPublicKey.cert(pem);
+    }
+    if (pem.startsWith('-----BEGIN PUBLIC KEY-----') ||
+        pem.startsWith('-----BEGIN RSA PUBLIC KEY-----')) {
+      return jwt.RSAPublicKey(pem);
+    }
+    return jwt.RSAPublicKey.bytes(base64Decode(pem));
+  }
+
+  static String readPublicKey(Uint8List bytes) {
+    // .cer 文件可能是二进制 DER，也可能是 PEM 文本。
+    final der = bytes.isNotEmpty && bytes.first == 0x30;
+    var pem = der ? base64Encode(bytes) : utf8.decode(bytes).trim();
+    if (!pem.startsWith('-----')) {
+      pem = pem.replaceAll(RegExp(r'\s+'), '');
+    }
+    jwt.RSAPublicKey key;
+    try {
+      key = _publicKey(pem);
+    } catch (_) {
+      if (pem.startsWith('-----')) rethrow;
+      pem = '-----BEGIN CERTIFICATE-----\n$pem\n-----END CERTIFICATE-----';
+      key = _publicKey(pem);
+    }
+    if (key.key.modulus!.bitLength < 1024 || pem.length > 65536) {
+      throw const FormatException();
+    }
+    return pem;
+  }
+
   Future<Json> _mi(
     Json input, {
     Map<String, http.MultipartFile>? files,
@@ -22,12 +54,7 @@ extension XiaomiStore on StoreClient {
         'password': _keys['接口私钥'],
       }),
     );
-    final pem = _keys['平台公钥']!.trim();
-    final key = pem.contains('BEGIN CERTIFICATE')
-        ? jwt.RSAPublicKey.cert(pem)
-        : pem.contains('BEGIN')
-        ? jwt.RSAPublicKey(pem)
-        : jwt.RSAPublicKey.bytes(base64Decode(pem));
+    final key = _publicKey(_keys['平台公钥']!.trim());
     final random = Random.secure();
     final rng = pc.FortunaRandom()
       ..seed(

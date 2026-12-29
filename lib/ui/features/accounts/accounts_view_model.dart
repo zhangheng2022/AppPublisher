@@ -49,15 +49,23 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
     return error == null;
   }
 
-  Future<String?> selectKey() => _track(() async {
-    final file = await openFile(
-      acceptedTypeGroups: [
+  Future<XFile?> pickKeyFile(Market market) => openFile(
+    acceptedTypeGroups: [
+      if (market == Market.xiaomi)
+        const XTypeGroup(
+          label: '小米平台公钥',
+          extensions: ['cer', 'pem', 'crt', 'der', 'pub', 'key', 'txt'],
+        )
+      else
         const XTypeGroup(label: 'Apple API 私钥', extensions: ['p8']),
-      ],
-    );
+    ],
+  );
+
+  Future<String?> selectKey(Market market) => _track(() async {
+    final file = await pickKeyFile(market);
     if (file == null) return null;
     if (await file.length() > 65536) throw const AccountError('密钥文件过大');
-    return (await file.readAsString()).trim();
+    return _repo.readKeyFile(market, await file.readAsBytes());
   });
 
   Future<bool> save({

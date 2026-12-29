@@ -68,18 +68,22 @@ class _FieldsState extends State<_Fields> {
 
   Future<void> selectKey(TextEditingController controller) async {
     try {
-      final key = await widget.vm.selectKey();
+      final key = await widget.vm.selectKey(widget.market);
       if (mounted && key != null) {
         setState(() {
           controller.text = key;
           fileError = null;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
           controller.clear();
-          fileError = '无法读取私钥，请重新选择 .p8 文件';
+          fileError = e is AccountError
+              ? e.message
+              : widget.market == Market.xiaomi
+              ? '无法读取公钥，请重新选择小米公钥文件'
+              : '无法读取私钥，请重新选择 .p8 文件';
         });
       }
     }
@@ -89,6 +93,12 @@ class _FieldsState extends State<_Fields> {
   Widget build(BuildContext context) {
     final market = widget.market;
     final names = market.inputs(personal);
+    final fileField = switch (market) {
+      Market.apple => '私钥 .p8',
+      Market.xiaomi => '平台公钥',
+      _ => null,
+    };
+    final apple = market == Market.apple;
     final editing = widget.old != null;
     final needsFields = !editing || replace;
     void changed(TextEditingController c) {
@@ -133,7 +143,7 @@ class _FieldsState extends State<_Fields> {
               ),
             if (needsFields) ...[
               const SectionHeading('账号凭证'),
-              if (market == Market.apple && !editing)
+              if (apple && !editing)
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -160,8 +170,9 @@ class _FieldsState extends State<_Fields> {
                 ),
               if (market == Market.tencent) const Text('每个应用 ID 需单独添加账号。'),
               for (final field in names)
-                if (market == Market.apple && field == names.last)
+                if (field == fileField) ...[
                   FButton(
+                    focusNode: focus[fields[field]],
                     mainAxisSize: .min,
                     variant: .outline,
                     prefix: const Icon(FLucideIcons.folderOpen),
@@ -169,10 +180,17 @@ class _FieldsState extends State<_Fields> {
                         ? null
                         : () => selectKey(fields[field]!),
                     child: Text(
-                      fields[field]!.text.isEmpty ? '选择 .p8 私钥' : '已选私钥，点击更换',
+                      fields[field]!.text.isEmpty
+                          ? (apple ? '选择 .p8 私钥' : '选择平台公钥文件')
+                          : (apple ? '已选私钥，点击更换' : '已选公钥，点击更换'),
                     ),
-                  )
-                else
+                  ),
+                  if (fileError != null)
+                    Text(
+                      fileError!,
+                      style: TextStyle(color: context.theme.colors.error),
+                    ),
+                ] else
                   FTextField(
                     key: ValueKey(field),
                     label: Text(field),
@@ -186,11 +204,6 @@ class _FieldsState extends State<_Fields> {
                     enableSuggestions: false,
                     autocorrect: false,
                   ),
-              if (fileError != null)
-                Text(
-                  fileError!,
-                  style: TextStyle(color: context.theme.colors.error),
-                ),
             ],
             FButton(
               prefix: const Icon(FLucideIcons.check),
@@ -204,15 +217,16 @@ class _FieldsState extends State<_Fields> {
                           for (final name in names) fields[name]!,
                       ].where((c) => c.text.trim().isEmpty).firstOrNull;
                       if (empty != null) {
-                        if (market == Market.apple &&
-                            empty == fields[names.last]) {
+                        if (empty == fields[fileField]) {
                           setState(
-                            () => fileError = '请选择 Apple API 的 .p8 私钥文件',
+                            () => fileError = apple
+                                ? '请选择 Apple API 的 .p8 私钥文件'
+                                : '请选择小米平台公钥文件',
                           );
                         } else {
                           setState(() => missing = empty);
-                          focus[empty]!.requestFocus();
                         }
+                        focus[empty]!.requestFocus();
                         return;
                       }
                       final ok = await widget.vm.save(

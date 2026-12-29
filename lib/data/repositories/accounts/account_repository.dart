@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 
@@ -18,6 +19,12 @@ class AccountRepository {
   final StoreAccess? live;
   final _proof = Expando<bool>();
   final AccountStore store;
+  String readKeyFile(Market market, Uint8List bytes) => switch (market) {
+    Market.apple => utf8.decode(bytes).trim(),
+    Market.xiaomi => XiaomiStore.readPublicKey(bytes),
+    _ => throw const AccountError('该渠道无需密钥文件'),
+  };
+
   void connect(Account a, bool allow) {
     _latest(a, usable: true);
     if (live == null) throw const AccountError('当前不可连接商店');

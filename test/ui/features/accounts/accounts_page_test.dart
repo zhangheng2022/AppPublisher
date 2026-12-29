@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_publisher/app/app.dart';
@@ -14,6 +15,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 import '../../../data/fixtures/account_fixtures.dart';
+import '../../../data/fixtures/live_fixture.dart' show rsaCertificate;
+
+class _KeyViewModel extends AccountsViewModel {
+  XFile? file;
+  @override
+  Future<XFile?> pickKeyFile(Market market) async {
+    expect(market, Market.xiaomi);
+    return file;
+  }
+}
 
 class _BackupViewModel extends AccountsViewModel {
   _BackupViewModel(this.plan);
@@ -44,12 +55,11 @@ void main() {
     await local.close();
     root.deleteSync(recursive: true);
   });
-  Future<void> launch(WidgetTester tester, {AccountImport? plan}) async {
+  Future<void> launch(WidgetTester tester, {AccountsViewModel? vm}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          if (plan != null)
-            accountsProvider.overrideWith(() => _BackupViewModel(plan)),
+          if (vm != null) accountsProvider.overrideWith(() => vm),
           localRepositories.overrideWith((_) => local),
         ],
         child: const AppPublisher(),
@@ -158,7 +168,7 @@ void main() {
       }
       return repo.previewBackup(path, 'synthetic');
     });
-    await launch(tester, plan: plan!);
+    await launch(tester, vm: _BackupViewModel(plan!));
     await tap(tester, '渠道账号');
     await tap(tester, '导入备份');
     await tap(tester, '选择备份文件');
@@ -170,6 +180,35 @@ void main() {
     await tap(tester, '确认导入');
     expect(find.text('导入完成'), findsOneWidget);
     expect(repo.state.links.single.accountId, 2);
+  });
+
+  testWidgets('小米用键盘选择平台公钥，拒绝错误文件，取消更换保留已选公钥', (t) async {
+    final vm = _KeyViewModel();
+    await launch(t, vm: vm);
+    await tap(t, '渠道账号');
+    await tap(t, '添加账号', index: Market.xiaomi.index);
+    final inputs = find.byType(EditableText);
+    expect(inputs, findsNWidgets(3));
+    expect(t.widget<EditableText>(inputs.last).obscureText, isTrue);
+    await t.enterText(inputs.first, '小米测试');
+    await t.enterText(inputs.at(1), 'demo@example.org');
+    await t.enterText(inputs.last, 'synthetic');
+    await tap(t, '保存账号');
+    expect(find.text('请选择小米平台公钥文件'), findsOneWidget);
+    expect(Focus.of(t.element(find.text('选择平台公钥文件'))).hasFocus, isTrue);
+    vm.file = XFile.fromData(utf8.encode('wrong file'));
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(find.textContaining('无法读取公钥'), findsOneWidget);
+    expect(vault.values, isEmpty);
+    vm.file = XFile.fromData(base64Decode(rsaCertificate));
+    await tap(t, '选择平台公钥文件');
+    expect(find.textContaining('无法读取公钥'), findsNothing);
+    vm.file = null;
+    await tap(t, '已选公钥，点击更换');
+    await tap(t, '保存账号');
+    expect(repo.state.accounts.single.market, Market.xiaomi);
+    expect(vault.values.values.single, contains(rsaCertificate));
   });
 
   testWidgets('深色窄窗、键盘、密钥遮蔽和本地账号编辑', (tester) async {
@@ -188,6 +227,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('模拟账号'), findsNothing);
     expect(find.text('Issuer ID'), findsOneWidget);
+    expect(find.text('选择 .p8 私钥'), findsOneWidget);
     await tap(tester, '个人密钥');
     expect(find.text('Issuer ID'), findsNothing);
     await tap(tester, '返回');

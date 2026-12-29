@@ -14,8 +14,10 @@ const pkg = 'cn.example.pine';
 // Synthetic test key material generated locally. Neither key belongs to a store.
 const _ec =
     'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQghyWebK+07WtL3GJqhLBvrx1+fSzTsh2/JMBIiX3wbo2hRANCAARGGRKWOiDn7JCx2P0gmlXw8iPV83em5EIUDroH04unvqXSRHCeF2abb+By9csWdJtrf9xD9lukba87FBi+Yg6n';
-const _rsa =
+const rsaPublicKey =
     'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvYJfUympAyLTZIhBYyJWcoSFTNoHQGpI3s82QlIipoxIlgggGbGLsb+FPagCZCvjCuIeENfpjszr1g9jHiKUqXIkYFwrilNKNEEBb5wXrM2tDBh/m6tDCvvh5Mqrq3mIN5ntTe2zk6pKR2vSd8VCDEE60cw9Y8+tPp0B4kED2af817F0J7STGqSIR8jxP4CL63yeLiw7lfLm5yUsisbQ9h4W9M65fcdye5NrQa6qWX2zOYed4zXDycCYx+bdKEZPGC2BQssl0tHKd9WgqH2nMsFvfu6458E+f2zPDLyt4WKk+7FyPtg6e/06ovcUvp6UQ5N5uG3clmG8EJl32xD8rQIDAQAB';
+const rsaCertificate =
+    'MIICpTCCAY2gAwIBAgIJALoaLsotmbwkMA0GCSqGSIb3DQEBCwUAMBIxEDAOBgNVBAMTB0ZpeHR1cmUwHhcNMjYxMjI5MDMzNjQ1WhcNMjYxMjMwMDMzNjQ1WjASMRAwDgYDVQQDEwdGaXh0dXJlMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3ZKbySfukilDn+uP2i5UV7pKNK0oB6Rkl7+Wh5VoA5wt2baKwY5K/H258WfrqMvuXZb454EDaQT7J+tJO/F8HScq6Tx1jH+H4S4vJBGuiGmAw3018fvK1I4LLN3tK/Cdpd+Zki19LUfr1E2VuDGglA8H0SaaJy/2eO/3CW2JK1cw3Fl+X7Wab40TLblkAqvVmn3Zi74+DBHhS1nOyRpYOAnAfyg8p5SQ0gnd1Symha8cUpSXHA1hZRV9gFGWtdA7raJoXNcBgXRDJ0fLwRt6ciskopQT9fFOzfnAKtECA6Fe94Kpa0Bvjxgfflxebk3HS57RvJ9CfKW+sQ05d+ytYQIDAQABMA0GCSqGSIb3DQEBCwUAA4IBAQBhP7ekR+/5e1y/DPQoW/e6f3AstImeYPSFzELhG1BZ6MCYR/jGLVG/D5PayPv3fXlI5ASnoqquzfHXeTf1u+ZNhNFtLy5B9Ega9rT9pmKzveG1qM9CBA+ZQ4nOOm4hIzPgrBwCLa6BeTGcxoU5CDtWE8QhltwWKhvAy8qIWh9hmulALt7mHhClTSS1UzvV3nQf3T17qbMbnuXDOtD8vcR+2lK3OQwgN7BarI1Z0/Mg8NMuAC6rnP8S5GRYTtGygnPHqypA2Mgq1ZYICMdxczp+Z4TudW8ebQOmy4wtpEWwSB8ZrRBErNgR3YYm7qAjcXH7Th3ou4X5co85YSpWFA22';
 const token = 'fixture-access-token';
 const key = 'fixture-secret';
 const name = 'Pine';
@@ -67,7 +69,7 @@ class LiveFixture extends PublishFixture {
         for (final k in m.inputs(personal))
           k: switch (k) {
             '平台公钥' =>
-              '-----BEGIN PUBLIC KEY-----\n$_rsa\n-----END PUBLIC KEY-----',
+              '-----BEGIN PUBLIC KEY-----\n$rsaPublicKey\n-----END PUBLIC KEY-----',
             '私钥 .p8' =>
               '-----BEGIN PRIVATE KEY-----\n$_ec\n-----END PRIVATE KEY-----',
             '开发者邮箱' => 'developer@example.org',
