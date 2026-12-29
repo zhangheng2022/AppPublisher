@@ -132,7 +132,16 @@ extension XiaomiStore on StoreClient {
       ),
       requiredValue(info['versionName']),
       requiredValue(info['versionCode']),
-      {'online': value(info['onlineVersionCode'])},
+      {
+        'online': value(info['onlineVersionCode']),
+        for (final key in ['brief', 'desc'])
+          if (info[key] != null) key: value(info[key]),
+      },
+      defaults: {
+        if (value(info['privacyUrl']).startsWith('https://') &&
+            !value(info['privacyUrl']).contains(RegExp('[?@#]')))
+          'privacyUrl': value(info['privacyUrl']),
+      },
     );
   }
 
@@ -148,7 +157,6 @@ extension XiaomiStore on StoreClient {
           bodies.isNotEmpty &&
           bodies.length <= 2,
     );
-    final icon = base64Decode(extra['icon']!);
     final files = <String, http.MultipartFile>{};
     final hashes = <String, String>{};
     for (final (i, body) in bodies.indexed) {
@@ -156,12 +164,16 @@ extension XiaomiStore on StoreClient {
       files[field] = body.multipart(field);
       hashes[field] = await body.digest();
     }
-    hashes['icon'] = md5.convert(icon).toString();
-    files['icon'] = http.MultipartFile.fromBytes(
-      'icon',
-      icon,
-      filename: 'icon.png',
-    );
+    for (final field in ['icon', ...screenshots.keys]) {
+      if (!extra.containsKey(field)) continue;
+      final bytes = base64Decode(extra[field]!);
+      hashes[field] = md5.convert(bytes).toString();
+      files[field] = http.MultipartFile.fromBytes(
+        field,
+        bytes,
+        filename: '$field.png',
+      );
+    }
     await _mi(
       {
         'synchroType': 1,
@@ -169,6 +181,8 @@ extension XiaomiStore on StoreClient {
           'packageName': j.identifier,
           'appName': info.app.name,
           'privacyUrl': extra['privacyUrl'],
+          for (final k in ['brief', 'desc'])
+            if (extra[k]?.isNotEmpty == true) k: extra[k],
           'updateDesc': j.notes,
           if (j.action == PublishAction.scheduled)
             'onlineTime': releaseInstant(extra[releaseTimeKey])!

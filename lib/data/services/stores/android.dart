@@ -185,6 +185,10 @@ extension AndroidStore on StoreClient {
           info['onShelfVersionNumber'],
           {
             'language': lang,
+            'translations': {
+              for (final l in rows(r['languages']))
+                requiredValue(l['lang']): value(l['newFeatures']),
+            },
             'state': info['releaseState'],
             'locale': locale,
             'pending': info['versionCode'],
@@ -222,6 +226,9 @@ extension AndroidStore on StoreClient {
             if (value(current['auditResult']) == '2')
               'rejected': current['versionCode'],
             'files': data['fileInfo'],
+          },
+          defaults: {
+            for (final k in ['intro', 'briefIntro']) k: value(locale[k]),
           },
           block:
               value(current['auditResult']) == '1' &&
@@ -277,7 +284,12 @@ extension AndroidStore on StoreClient {
           info['mainTitle'],
           info['versionCode'],
           info['versionName'],
-          {'status': info['status'], 'sale': info['saleStatus']},
+          {
+            'status': info['status'],
+            'sale': info['saleStatus'],
+            for (final key in ['simpleDesc', 'detailDesc'])
+              if (info[key] != null) key: value(info[key]),
+          },
           defaults: {'compatibleDevice': value(info['compatibleDevice'])},
           block:
               value(info['saleStatus']) == '1' && value(info['status']) == '3'
@@ -442,12 +454,15 @@ extension AndroidStore on StoreClient {
           checkpoints['bound'] != null &&
               value(info.data['pending']) == f.build,
         );
-        await _hw(
-          'app-language-info',
-          id,
-          method: 'PUT',
-          body: {'lang': info.data['language'], 'newFeatures': j.notes},
-        );
+        for (final e
+            in info.notesByLocale(j.notes, extra, market.noteLimit).entries) {
+          await _hw(
+            'app-language-info',
+            id,
+            method: 'PUT',
+            body: {'lang': e.key, 'newFeatures': e.value},
+          );
+        }
         await _hw(
           'app-submit',
           {
@@ -470,7 +485,7 @@ extension AndroidStore on StoreClient {
           'languageInfoList': [
             {
               for (final k in ['languageId', 'appName', 'intro', 'briefIntro'])
-                if (lang[k] != null) k: lang[k],
+                k: extra[k] ?? lang[k],
               'newFeature': j.notes,
             },
           ],
@@ -514,6 +529,8 @@ extension AndroidStore on StoreClient {
             'onlineType': scheduled ? '2' : '1',
             if (scheduled) 'scheOnlineTime': '$time:00',
             'compatibleDevice': extra['compatibleDevice']!,
+            for (final k in ['simpleDesc', 'detailDesc'])
+              if (extra[k]?.isNotEmpty == true) k: extra[k]!,
             'updateDesc': j.notes,
             if (dual) ...{
               for (final item in j.files) 'apk${item.role}': item.receipt!,

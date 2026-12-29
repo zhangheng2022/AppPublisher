@@ -20,8 +20,14 @@ void main() {
       Market.tencent.liveProblem(PublishAction.automatic, '更新😀'),
       isNotNull,
     );
-    expect(Market.vivo.fieldsForUpdate.keys, ['compatibleDevice']);
-    expect(Market.xiaomi.fieldsForUpdate.keys, ['privacyUrl', 'icon']);
+    expect(
+      Market.vivo.fieldsForUpdate.keys,
+      containsAll(['compatibleDevice', 'simpleDesc', 'detailDesc']),
+    );
+    expect(
+      Market.xiaomi.fieldsForUpdate.keys,
+      containsAll(['privacyUrl', 'icon', ...screenshots.keys]),
+    );
     expect(
       Market.oppo.fieldsForUpdate.keys,
       containsAll([

@@ -32,11 +32,11 @@ class TargetCheck {
   final String notes;
   final List<String> errors;
   final bool skip, unverified;
-  String get iconDigest {
+  String imageDigest(String key) {
     try {
-      return sha256.convert(base64Decode(extras['icon']!)).toString();
+      return sha256.convert(base64Decode(extras[key]!)).toString();
     } on FormatException {
-      return '图标损坏，请重新选择';
+      return '图片损坏，请重新选择';
     }
   }
 
@@ -121,6 +121,45 @@ class PublishRepository {
     _store.transaction(() => _store.drafts.write(draft));
     draft.revision++;
     discardEdits(draft);
+  }
+
+  Future<Map<String, String>> materials(int appId, DraftTarget row) async {
+    final current = accounts;
+    final account = current.find(row.accountId);
+    final link = current.links.where((l) => l.id == row.linkId).firstOrNull;
+    if (account == null ||
+        !account.online ||
+        !account.usable ||
+        account.revision != row.accountRevision ||
+        account.market != row.market ||
+        _live == null ||
+        link == null ||
+        link.accountId != account.id ||
+        link.target.appId != appId ||
+        link.target.identity != row.identity ||
+        link.remote.remoteId != row.remoteId ||
+        !_store.accounts.owns(link.target)) {
+      throw const DraftError('请先核实账号与应用绑定');
+    }
+    try {
+      final info = await _live.lookup(
+        account,
+        row.identifier,
+        remote: row.remoteId,
+      );
+      return {
+        for (final e in row.market.fieldsForUpdate.entries)
+          if ((info.defaults[e.key] ?? info.data[e.key] ?? '')
+              .toString()
+              .isNotEmpty)
+            e.value: (info.defaults[e.key] ?? info.data[e.key]).toString(),
+        for (final e in info.translations.entries)
+          '${e.key == info.data['language'] ? '主语言' : '语言'} ${e.key}':
+              e.value.isEmpty ? '无历史说明' : e.value,
+      };
+    } on StoreFailure catch (e) {
+      throw DraftError(e.message);
+    }
   }
 
   PublishDraft repair(
@@ -298,6 +337,7 @@ class PublishRepository {
           t.origin == null ? null : _store.tasks.job(t.origin!),
           t.accountId,
           t.accountRevision,
+          t.extras,
         );
         final first = r.files.first.info;
         if (t.market == Market.apple) {
@@ -335,7 +375,12 @@ class PublishRepository {
             !t.extras.containsKey('copyright_url')) {
           r.extras['copyright_url'] = t.extras['electronic_cert_url']!;
         }
-        if (t.action != PublishAction.upload) checkExtra(t.market, r.extras);
+        if (t.action != PublishAction.upload) {
+          checkExtra(t.market, r.extras);
+          if (t.market.fieldsForUpdate.containsKey(localizedNotes)) {
+            listing.notesByLocale(r.notes, r.extras, t.market.noteLimit);
+          }
+        }
       } on StoreFailure catch (e) {
         r.errors.add(e.message);
       } catch (_) {

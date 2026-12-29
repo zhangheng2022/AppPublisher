@@ -299,26 +299,39 @@ class TargetOptions extends StatelessWidget {
             ),
           if (market.fieldsForUpdate.isNotEmpty) ...[
             const Text('留空时沿用商店资料。请补齐必填项，勿填写密钥或密码。'),
+            OptionButton(
+              '读取商店资料',
+              false,
+              vm.busy ? null : () => vm.loadMaterials(row),
+            ),
+            if (vm.materials[row] case final fields?) ...[
+              if (fields.isEmpty) const Text('商店未返回可复用资料'),
+              for (final e in fields.entries) Text('${e.key} · ${e.value}'),
+            ],
+            if (market == Market.xiaomi)
+              const Text(
+                '图标为 512×512 PNG。替换截图时按顺序选择 3 至 5 张相同方向的 1080×1920 或 1920×1080 PNG。',
+              ),
             for (final field in market.fieldsForUpdate.entries)
-              if (field.key == 'icon')
+              if (isListingImage(field.key))
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
                   children: [
                     OptionButton(
-                      row.extras.containsKey('icon')
-                          ? '更换已选 PNG 图标'
-                          : '选择 PNG 图标',
+                      row.extras.containsKey(field.key)
+                          ? '更换已选 PNG ${field.key == "icon" ? "图标" : field.value}'
+                          : '选择 PNG ${field.key == "icon" ? "图标" : field.value}',
                       false,
-                      vm.busy ? null : () => vm.icon(row),
+                      vm.busy ? null : () => vm.image(row, field.key),
                     ),
-                    if (row.extras.containsKey('icon'))
+                    if (row.extras.containsKey(field.key))
                       OptionButton(
-                        '移除图标',
+                        field.key == 'icon' ? '移除图标' : '移除${field.value}',
                         false,
                         vm.busy
                             ? null
-                            : () => vm.edit(() => row.extras.remove('icon')),
+                            : () => vm.edit(() => row.extras.remove(field.key)),
                       ),
                   ],
                 )
@@ -327,6 +340,7 @@ class TargetOptions extends StatelessWidget {
                   readOnly: vm.busy,
                   key: ValueKey((row.linkId, field.key)),
                   label: Text(field.value),
+                  maxLines: field.key == localizedNotes ? 6 : 1,
                   control: .managed(
                     initial: TextEditingValue(
                       text: row.extras[field.key] ?? '',

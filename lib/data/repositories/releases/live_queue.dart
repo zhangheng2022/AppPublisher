@@ -212,6 +212,7 @@ extension LiveQueue on ReleaseQueue {
           j.origin == null ? null : tasks.job(j.origin!),
           j.account,
           j.input['revision'] as int,
+          j.extras,
         );
         require(info.stamp == j.input['stamp'], '商店版本或资料变化，请重新预检');
       }
@@ -222,7 +223,12 @@ extension LiveQueue on ReleaseQueue {
       }
       require(j.market.liveProblem(j.action, j.notes) == null, '上线方式或说明需要重新确认');
       final extra = j.extras;
-      if (review) checkExtra(j.market, extra);
+      if (review) {
+        checkExtra(j.market, extra);
+        if (j.market.fieldsForUpdate.containsKey(localizedNotes)) {
+          info.notesByLocale(j.notes, extra, j.market.noteLimit);
+        }
+      }
       int last = 0;
       void progress(TransferFile f, int bytes) {
         if (now - last < 250 && !_closed && !api.closed) return;

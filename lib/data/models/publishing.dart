@@ -1,6 +1,19 @@
 import 'accounts.dart';
 import 'packages.dart';
 
+const localizedNotes = 'localizedNotes';
+const _otherLanguages = {localizedNotes: '其他语言更新说明（每行一种，例如 en-US=Bug fixes）'};
+const screenshots = {
+  'screenshot_1': '截图 1',
+  'screenshot_2': '截图 2',
+  'screenshot_3': '截图 3',
+  'screenshot_4': '截图 4',
+  'screenshot_5': '截图 5',
+};
+
+bool isListingImage(String key) =>
+    key == 'icon' || screenshots.containsKey(key);
+
 const optionalOppo = {
   'electronic_cert_url': '电子版权证书地址',
   'business_username': '商务联系人',
@@ -28,8 +41,20 @@ extension PackageCapabilities on Market {
       'copyright_url': '平台版权证明地址',
       ...optionalOppo,
     },
-    Market.vivo => const {'compatibleDevice': '兼容设备（1 手机、2 手机和平板、3 平板）'},
-    Market.xiaomi => const {'privacyUrl': '隐私政策网址', 'icon': '应用图标 PNG'},
+    Market.apple || Market.huawei => _otherLanguages,
+    Market.honor => const {'intro': '应用简介', 'briefIntro': '一句话简介'},
+    Market.vivo => const {
+      'compatibleDevice': '兼容设备（1 手机、2 手机和平板、3 平板）',
+      'simpleDesc': '一句话简介',
+      'detailDesc': '应用介绍',
+    },
+    Market.xiaomi => const {
+      'privacyUrl': '隐私政策网址',
+      'icon': '应用图标 PNG',
+      'brief': '一句话简介',
+      'desc': '应用介绍',
+      ...screenshots,
+    },
     _ => const {},
   };
   String? liveProblem(PublishAction action, String notes) {

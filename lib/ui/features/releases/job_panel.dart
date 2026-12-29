@@ -153,6 +153,7 @@ class _JobState extends State<JobPanel> {
             FTextField(
               key: ValueKey(field.key),
               label: Text(field.value),
+              maxLines: field.key == localizedNotes ? 6 : 1,
               control: .managed(
                 initial: TextEditingValue(
                   text: changes[field.key] ?? j.extras[field.key] ?? '',

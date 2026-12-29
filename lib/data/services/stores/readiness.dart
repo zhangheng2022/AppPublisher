@@ -7,6 +7,7 @@ extension ListingCheck on Listing {
     ReleaseTask? origin,
     int account,
     int revision,
+    Fields extra,
   ) {
     if (origin != null) {
       require(
@@ -52,7 +53,7 @@ extension ListingCheck on Listing {
           'appName',
           'intro',
           'briefIntro',
-        ].every((key) => value(lang[key]).isNotEmpty),
+        ].every((key) => value(extra[key] ?? lang[key]).isNotEmpty),
         '请先在荣耀后台补齐应用名称、语言、应用简介和一句话简介',
       );
     }

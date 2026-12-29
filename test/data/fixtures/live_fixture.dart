@@ -1,4 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart' show getCrc32;
 
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/data/models/packages.dart';
@@ -9,6 +13,28 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'publish_fixture.dart';
+
+String samplePng(int w, int h) {
+  List<int> word(int n) => (ByteData(4)..setUint32(0, n)).buffer.asUint8List();
+  List<int> chunk(String type, List<int> bytes) {
+    final data = [...type.codeUnits, ...bytes];
+    return [...word(bytes.length), ...data, ...word(getCrc32(data))];
+  }
+
+  return base64Encode([
+    137,
+    80,
+    78,
+    71,
+    13,
+    10,
+    26,
+    10,
+    ...chunk('IHDR', [...word(w), ...word(h), 8, 0, 0, 0, 0]),
+    ...chunk('IDAT', zlib.encode(Uint8List(h * (w + 1)))),
+    ...chunk('IEND', []),
+  ]);
+}
 
 const pkg = 'cn.example.pine';
 // Synthetic test key material generated locally. Neither key belongs to a store.
@@ -114,10 +140,7 @@ class LiveFixture extends PublishFixture {
       repo.library,
     );
     if (m == Market.xiaomi) {
-      row.extras.addAll({
-        'privacyUrl': art,
-        'icon': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-      });
+      row.extras.addAll({'privacyUrl': art, 'icon': samplePng(512, 512)});
     }
     if (m == Market.oppo) row.extras['test_desc'] = '无需测试账号';
     if (m == Market.vivo) {

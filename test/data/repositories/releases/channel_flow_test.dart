@@ -6,6 +6,9 @@ import 'package:app_publisher/data/models/publishing.dart';
 import 'package:app_publisher/data/models/release_tasks.dart';
 import 'package:app_publisher/data/repositories/releases/release_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:app_publisher/data/repositories/packages/package_repository.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import '../../fixtures/live_fixture.dart';
 import '../../fixtures/review_fixture.dart';
@@ -136,6 +139,123 @@ void main() {
     await q.tick();
     await q.tick();
     expect(f.calls('submit-audit'), hasLength(1));
+  });
+
+  test('一次下载，三个目标复用同一摘要，确认预约后重启只回查', () async {
+    const id = (platform: 'Android', identifier: pkg);
+    var downloads = 0;
+    final bytes = zip('${f.root.path}/input.apk', apk()).readAsBytesSync();
+    final importer = PackageRepository(
+      f.store,
+      reader: f.packages.reader,
+      transport: () => MockClient((r) async {
+        downloads++;
+        return http.Response.bytes(bytes, 200);
+      }),
+    );
+    final app = importer.saveApp('松林', [id]);
+    await importer.importUrl(
+      'https://example.org/object?secret=private',
+      app,
+      id,
+    );
+    final hash = importer.state.batch.single.hash!;
+    final file = f.repo.library.find(hash)!;
+    for (final market in [Market.huawei, Market.honor, Market.vivo]) {
+      await f.bindOnline(market, file, action: PublishAction.scheduled);
+    }
+    final d = f.repo.read(app);
+    for (final row in d.rows) {
+      row.extras.addAll(appointment);
+      if (row.market == Market.honor) row.extras['intro'] = '更新应用介绍';
+    }
+    f.repo.save(d);
+    final report = await f.repo.check(app);
+    expect(report.included, hasLength(3));
+    final batch = await f.repo.confirm(
+      report,
+      acceptSignature: true,
+      acceptVersion: true,
+    );
+    final q = f.local.queue;
+    for (int i = 0; i < 10; i++) {
+      q.tasks.db.execute('UPDATE release_jobs SET due=0');
+      await q.tick();
+    }
+    expect(body(f.calls('update-language-info').single), contains('更新应用介绍'));
+    await f.local.close();
+    f.open();
+    f.intercept = f.status;
+    for (final j in f.local.queue.tasks.batches(id: batch).single.jobs) {
+      expect(j.files.single.hash, hash);
+      expect(j.input.toString(), isNot(contains('private')));
+      await f.local.queue.refreshReview(j.id);
+      expect(f.local.queue.tasks.job(j.id).review!.stage, ReviewStage.listed);
+    }
+    expect(downloads, 1);
+    expect(f.calls('app-submit'), hasLength(1));
+    expect(f.calls('submit-audit'), hasLength(1));
+    expect(
+      f.requests.every((r) => !body(r).contains('secret=private')),
+      isTrue,
+    );
+  });
+
+  test('华为语言仅更新已选项，拒绝重复、未开通和后台变更', () async {
+    await f.bindOnline(Market.huawei, await f.add('app.apk', apk()));
+    var old = 'old';
+    f.intercept = (r) async => r.url.path.endsWith('app-info')
+        ? reply({
+            ...(f.respond(r) as Map<String, dynamic>),
+            'languages': [
+              {'lang': 'zh-CN'},
+              {'lang': 'en-US', 'newFeatures': old},
+              {'lang': 'fr-FR'},
+            ],
+          })
+        : null;
+    final d = f.repo.read(1);
+    expect((await f.repo.materials(1, d.rows.single)).values, contains('old'));
+    for (final bad in ['zh-CN=重复', 'ab=缺失', 'en-US=', 'en-US=a\nen-US=b']) {
+      d.rows.single.extras[localizedNotes] = bad;
+      f.repo.save(d);
+      expect((await f.repo.check(1)).included, isEmpty);
+    }
+    d.rows.single.extras[localizedNotes] = 'en-US=Fixes';
+    f.repo.save(d);
+    final preview = await f.repo.check(1);
+    old = 'changed';
+    await expectLater(
+      f.repo.confirm(preview, acceptSignature: true, acceptVersion: true),
+      throwsA(anything),
+    );
+    await send();
+    expect(f.calls('app-language-info').map(body), hasLength(2));
+    expect(body(f.calls('app-language-info').last), contains('Fixes'));
+  });
+
+  test('小米截图校验数量、方向和尺寸，按序随包推送', () async {
+    await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
+    final d = f.repo.read(1), img = samplePng(1080, 1920);
+    final extra = d.rows.single.extras;
+    extra['screenshot_1'] = img;
+    extra['screenshot_3'] = img;
+    f.repo.save(d);
+    expect((await f.repo.check(1)).included, isEmpty);
+    for (final bad in [extra['icon']!, samplePng(1920, 1080), 'broken']) {
+      extra['screenshot_2'] = bad;
+      f.repo.save(d);
+      expect((await f.repo.check(1)).included, isEmpty);
+    }
+    extra['screenshot_2'] = img;
+    f.repo.save(d);
+    await send();
+    final text = body(f.calls('push').single);
+    expect(text, contains('name="screenshot_1"'));
+    expect(
+      text.indexOf('screenshot_3'),
+      greaterThan(text.indexOf('screenshot_2')),
+    );
   });
 
   test('应用宝纯 ARM64 明确不传 32 位包', () async {

@@ -174,6 +174,10 @@ class _Result extends StatelessWidget {
           if (info.data.containsKey('online') && info.onlineBuild != info.build)
             Text('最新包 · ${info.version} (${info.build})', style: muted),
           if (row.action != PublishAction.upload) ...[
+            if (info.translations.isNotEmpty)
+              Text(
+                '主语言 · ${info.data["language"]} · 已开通 ${info.translations.keys.join("、")}',
+              ),
             const Text('将更新商店资料并提交审核。'),
             if (row.action == PublishAction.scheduled)
               Text(
@@ -182,8 +186,8 @@ class _Result extends StatelessWidget {
             for (final field in r.extras.entries)
               if (row.market.fieldsForUpdate.containsKey(field.key))
                 Text(
-                  '${row.market.fieldsForUpdate[field.key]} · ${field.key == "icon"
-                      ? "PNG SHA-256 ${r.iconDigest}"
+                  '${row.market.fieldsForUpdate[field.key]} · ${isListingImage(field.key)
+                      ? "PNG SHA-256 ${r.imageDigest(field.key)}"
                       : info.defaults[field.key] == field.value
                       ? "沿用 ${field.value}"
                       : "${info.defaults[field.key] ?? "未提供"} → ${field.value}"}',

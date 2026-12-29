@@ -179,6 +179,10 @@ extension AppleStore on StoreClient {
     final block = active.isNotEmpty || drafts.isNotEmpty && !editable
         ? 'Apple 已有待处理版本或审核项目，请先在后台核对'
         : '';
+    final localeVersion = editable ? _id(draft) : _id(published);
+    final locales = await _list(
+      'appStoreVersions/$localeVersion/appStoreVersionLocalizations',
+    );
     return Listing(
       (identifier: package, remoteId: id, name: requiredValue(info['name'])),
       requiredValue(_attrs(published)['versionString']),
@@ -186,6 +190,10 @@ extension AppleStore on StoreClient {
       {
         'language': requiredValue(info['primaryLocale']),
         'versionId': _id(published),
+        'translations': {
+          for (final l in locales)
+            requiredValue(_attrs(l)['locale']): value(_attrs(l)['whatsNew']),
+        },
         if (editable) ...{
           'draftId': _id(draft),
           'draftVersion': requiredValue(_attrs(draft)['versionString']),
@@ -355,17 +363,20 @@ extension AppleStore on StoreClient {
     final locales = await _list(
       'appStoreVersions/$version/appStoreVersionLocalizations',
     );
-    final locale = _id(
-      locales.singleWhere(
-        (r) => _attrs(r)['locale'] == listing.data['language'],
-      ),
-    );
-    await _apple(
-      'appStoreVersionLocalizations/$locale',
-      type: 'appStoreVersionLocalizations',
-      id: locale,
-      attrs: {'whatsNew': j.notes},
-    );
+    final selected = listing.notesByLocale(j.notes, j.extras, market.noteLimit);
+    final ids = {
+      for (final l in locales) requiredValue(_attrs(l)['locale']): _id(l),
+    };
+    require(selected.keys.every(ids.containsKey), 'Apple 草稿缺少选定语言，请在后台核实');
+    for (final e in selected.entries) {
+      final locale = ids[e.key]!;
+      await _apple(
+        'appStoreVersionLocalizations/$locale',
+        type: 'appStoreVersionLocalizations',
+        id: locale,
+        attrs: {'whatsNew': e.value},
+      );
+    }
     final review = _id(
       object(
         (await _apple(

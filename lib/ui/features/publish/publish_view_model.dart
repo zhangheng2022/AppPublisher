@@ -83,20 +83,28 @@ class PublishViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> icon(DraftTarget row) async {
+  final materials = <DraftTarget, Map<String, String>>{};
+  Future<void> loadMaterials(DraftTarget row) => _run(() async {
+    materials.remove(row);
+    final fields = await repo.materials(appId, row);
+    if (!_closed && draft.rows.contains(row)) materials[row] = fields;
+  });
+
+  Future<void> image(DraftTarget row, String field) async {
     final f = await openFile(
       acceptedTypeGroups: [
-        const XTypeGroup(label: 'PNG 图标', extensions: ['png']),
+        const XTypeGroup(label: 'PNG 图片', extensions: ['png']),
       ],
     );
     if (f == null || _closed) return;
     await _run(() async {
-      if (await f.length() > 1048576) {
-        throw const DraftError('请选择 1 MB 以内的 PNG');
+      final mb = field == 'icon' ? 1 : 5;
+      if (await f.length() > mb * 1048576) {
+        throw DraftError('请选择 $mb MB 以内的 PNG');
       }
       final data = await f.readAsBytes();
       if (_closed || !draft.rows.contains(row)) return;
-      row.extras['icon'] = base64Encode(data);
+      row.extras[field] = base64Encode(data);
       _markEdited();
     });
   }

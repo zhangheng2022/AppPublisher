@@ -60,6 +60,31 @@ class Listing {
   final String version, build, block;
   final Json data;
   final Fields defaults;
+  Fields get translations =>
+      Map<String, String>.from(data['translations'] as Map? ?? const {});
+  Fields notesByLocale(String primary, Fields extra, int limit) {
+    final language = requiredValue(data['language']);
+    final notes = {language: primary};
+    final available = translations;
+    for (final line in (extra[localizedNotes] ?? '').split('\n')) {
+      if (line.trim().isEmpty) continue;
+      final split = line.indexOf('=');
+      require(split > 0, '其他语言说明请按每行 语言代码=说明 填写');
+      final code = line.substring(0, split).trim(),
+          text = line.substring(split + 1).trim();
+      require(
+        available.containsKey(code) && !notes.containsKey(code),
+        '语言未开通或重复，请核对商店语言及主语言',
+      );
+      require(
+        text.isNotEmpty && text.runes.length <= limit,
+        '每种语言的说明需填写 1 至 $limit 字',
+      );
+      notes[code] = text;
+    }
+    return notes;
+  }
+
   String get onlineBuild =>
       data.containsKey('online') ? value(data['online']) : build;
   String get onlineVersion => onlineBuild == build ? version : '';
@@ -67,6 +92,7 @@ class Listing {
   String get huaweiMetadata => Listing(app, version, build, {
     'language': data['language'],
     'locale': data['locale'],
+    if (data.containsKey('translations')) 'translations': data['translations'],
   }).stamp;
 
   // Store only a fingerprint of the material remote fields, never the raw response.
