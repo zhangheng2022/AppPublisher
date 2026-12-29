@@ -6,7 +6,7 @@ import 'package:forui/forui.dart';
 import '../../../demo_app.dart';
 
 void main() {
-  Future<void> openGuide(WidgetTester tester, {String label = '准备指南'}) async {
+  Future<void> openGuide(WidgetTester tester, {String label = '使用帮助'}) async {
     await tester.pumpWidget(demoApp());
     await tester.pumpAndSettle();
     await tester.tap(find.text(label));

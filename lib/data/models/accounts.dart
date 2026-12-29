@@ -101,8 +101,8 @@ class Account {
       : !available
       ? '凭证不可用'
       : online
-      ? '允许真实连接 · 逐应用核验'
-      : '配置完整 · 真实待核验';
+      ? '已授权查询商店'
+      : '待选择应用并核验';
   bool accepts(Account target) =>
       id != target.id && market == target.market && target.usable;
 }
@@ -158,8 +158,11 @@ class Accounts {
   }).firstOrNull;
 }
 
+typedef Channel = ({Identity identity, Market market});
+
 class Lookup {
-  const Lookup(this.account, this.target, this.candidates);
+  const Lookup(this.account, this.target, this.candidates, {this.version = ''});
+  final String version;
   final Account account;
   final AppTarget target;
   final List<StoreApp> candidates;

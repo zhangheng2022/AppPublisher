@@ -404,7 +404,6 @@ void main() {
     await f.repo.confirm(
       await f.repo.check(1),
       acceptSignature: true,
-      acceptPartial: true,
       acceptVersion: true,
     );
     expect(queue().tasks.steps(2)['repairOf'], '1');

@@ -12,7 +12,7 @@ void main() {
     await tester.pumpWidget(demoApp());
     await tester.pumpAndSettle();
     expect(find.byType(HomePage), findsOneWidget);
-    expect(find.text('选择安装包'), findsOneWidget);
+    expect(find.text('创建应用'), findsOneWidget);
   }
 
   Future<void> tapLabel(WidgetTester tester, String label) async {
@@ -23,17 +23,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('空工作台只显示真实入口和指南', (tester) async {
+  testWidgets('空应用管理只显示真实入口和指南', (tester) async {
     await launch(tester);
     expect(find.textContaining('示例'), findsNothing);
     expect(find.textContaining('模拟'), findsNothing);
-    await tapLabel(tester, '查看准备指南');
+    await tapLabel(tester, '使用帮助');
     expect(find.text('安装包准备指南'), findsOneWidget);
   });
 
-  testWidgets('Tab 可从内容进入侧栏，回车选择应用列表，返回时仍在来源页面', (tester) async {
+  testWidgets('Tab 可从内容进入侧栏，回车选择发布记录，返回时仍在来源页面', (tester) async {
     await launch(tester);
-    final nav = find.text('应用列表');
+    final nav = find.text('发布记录');
     for (var i = 0; i < 12 && !Focus.of(tester.element(nav)).hasFocus; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pumpAndSettle();
@@ -45,7 +45,7 @@ void main() {
     expect(find.textContaining('示例'), findsNothing);
   });
 
-  testWidgets('缩放窗口保留当前页面，紧凑导航的五个入口均可访问', (tester) async {
+  testWidgets('缩放窗口保留当前页面，紧凑导航的四个入口均可访问', (tester) async {
     await launch(tester);
     expect(find.byType(FSidebar), findsOneWidget);
     await tapLabel(tester, '发布记录');
@@ -65,7 +65,7 @@ void main() {
     expect(find.textContaining('示例'), findsNothing);
     await tapLabel(tester, '记录');
     expect(find.byType(ReleasesPage), findsOneWidget);
-    await tapLabel(tester, '工作台');
+    await tapLabel(tester, '应用');
     expect(find.byType(HomePage), findsOneWidget);
   });
 }

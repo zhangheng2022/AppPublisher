@@ -127,7 +127,7 @@ Future<PackageInfo> inspectPackage(
       );
       final id = field(attrs['package'], 'Android 包名');
       final build = field(attrs['versionCode'], '版本码');
-      if (!RegExp(r'^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$').hasMatch(id) ||
+      if (!validIdentifier((platform: 'Android', identifier: id)) ||
           (int.tryParse(build) ?? 0) <= 0) {
         throw const ImportFailure('Android 包名或版本码无效');
       }
@@ -161,7 +161,7 @@ Future<PackageInfo> inspectPackage(
           : parser.parseXml(utf8.decode(plist));
       final id = field(fields['CFBundleIdentifier'], 'Bundle ID');
       final build = field(fields['CFBundleVersion'], '构建号');
-      if (!RegExp(r'^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$').hasMatch(id) ||
+      if (!validIdentifier((platform: 'iOS', identifier: id)) ||
           !RegExp(r'^\d+(\.\d+){0,2}([a-z]+\d+)?$').hasMatch(build)) {
         throw const ImportFailure('Bundle ID 或构建号无效');
       }

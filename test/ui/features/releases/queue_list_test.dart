@@ -21,7 +21,6 @@ void main() {
       await f.repo.confirm(
         await f.repo.check(1),
         acceptVersion: true,
-        acceptPartial: true,
         acceptSignature: true,
       );
       fillHistory(f, 21);

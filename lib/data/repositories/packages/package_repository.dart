@@ -42,6 +42,7 @@ class PackageRepository {
   List<String> _paths = [];
   bool _busy = false, _cancelled = false, _closed = false;
   int? _preferred;
+  Identity? _expected;
   String? _message;
   void Function()? changed;
   LibraryState get state => (
@@ -73,6 +74,7 @@ class PackageRepository {
     List<String> paths, {
     int? preferred,
     int? retryIndex,
+    Identity? expected,
   }) async {
     if (_busy || _closed || paths.isEmpty) return;
     _busy = true;
@@ -81,6 +83,7 @@ class PackageRepository {
     if (retryIndex == null) {
       _paths = List.of(paths);
       _preferred = preferred;
+      _expected = expected;
       _batch = [
         for (final path in paths)
           (
@@ -209,6 +212,12 @@ class PackageRepository {
       throw ImportFailure(previous.info.signature.status.label);
     }
     final owner = _store.owner(info.identity);
+    if (_expected != null &&
+        (info.identity != _expected || owner != _preferred)) {
+      throw ImportFailure(
+        '${info.identity.identifier} 与当前应用或平台不符，请选择 ${_expected!.identifier} 的安装包',
+      );
+    }
     final conflict = owner == null
         ? null
         : owner != _preferred && _preferred != null
@@ -254,8 +263,16 @@ class PackageRepository {
   }
 
   int? get batchTarget => _preferred;
+  Identity? get batchIdentity => _expected;
   int? suggested(String hash) =>
       _batch.any((item) => item.hash == hash) ? _preferred : null;
+
+  int saveApp(String name, List<Identity> additions, {int? appId}) {
+    if (_busy || _closed) throw const ImportFailure('请等待安装包导入完成');
+    final id = _store.saveApp(name, additions, appId: appId);
+    _refresh();
+    return id;
+  }
 
   int? owner(Identity id) => _store.owner(id);
 

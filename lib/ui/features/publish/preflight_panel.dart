@@ -6,8 +6,9 @@ import '../../../data/models/publishing.dart';
 import 'publish_view_model.dart';
 
 class PreflightPanel extends StatelessWidget {
-  const PreflightPanel(this.vm, this.fix, {super.key});
+  const PreflightPanel(this.vm, this.fix, this.confirm, {super.key});
   final void Function(TargetCheck) fix;
+  final VoidCallback confirm;
   final PublishViewModel vm;
 
   @override
@@ -27,7 +28,7 @@ class PreflightPanel extends StatelessWidget {
       spacing: 12,
       children: [
         if (no.isNotEmpty) ...[
-          Text('本次跳过 · ${no.length}', style: heading),
+          Text('未通过 · ${no.length}', style: heading),
           for (final result in no) ...[
             _Result(result),
             Align(
@@ -42,12 +43,12 @@ class PreflightPanel extends StatelessWidget {
               ),
             ),
           ],
-          const Text('跳过的目标会保留在草稿中。'),
+          const Text('请修复或移出异常渠道并重新预检。全部通过后才能发布。'),
         ],
         if (yes.isEmpty)
           const Text('没有可发布的目标，请修复后重新预检。')
         else ...[
-          Text('本次发布 · ${yes.length}', style: heading),
+          Text('预检通过 · ${yes.length}', style: heading),
           Text(
             [
               if (yes.length > reviews) '仅上传 ${yes.length - reviews} 个',
@@ -60,23 +61,17 @@ class PreflightPanel extends StatelessWidget {
           ),
           for (final result in yes) _Result(result, accepted: vm.signature),
 
-          if (no.isNotEmpty || report.signatureRisk || report.versionRisk)
+          if (no.isEmpty && (report.signatureRisk || report.versionRisk))
             Text('发布前确认', style: heading),
-          if (no.isNotEmpty)
-            _Risk(
-              '我同意只发布通过预检的 ${yes.length} 个目标，跳过 ${no.length} 个',
-              vm.partial,
-              () => vm.acknowledge(partialRisk: !vm.partial),
-            ),
-          if (report.signatureRisk)
+          if (no.isEmpty && report.signatureRisk)
             const Text('部分安装包的签名或签名身份未验证。请核对文件来源和 SHA-256 校验码。'),
-          if (report.signatureRisk)
+          if (no.isEmpty && report.signatureRisk)
             _Risk(
               '我已了解签名未验证的风险',
               vm.signature,
               () => vm.acknowledge(signatureRisk: !vm.signature),
             ),
-          if (report.versionRisk)
+          if (no.isEmpty && report.versionRisk)
             _Risk(
               '确认跨平台版本差异 · ${yes.map((r) => r.files.first.info.version).toSet().join(" / ")}',
               vm.versions,
@@ -88,10 +83,10 @@ class PreflightPanel extends StatelessWidget {
           spacing: 10,
           runSpacing: 8,
           children: [
-            if (yes.isNotEmpty)
+            if (yes.isNotEmpty && no.isEmpty)
               FButton(
                 mainAxisSize: .min,
-                onPress: vm.canConfirm ? vm.confirm : null,
+                onPress: vm.canConfirm ? confirm : null,
                 child: Text(
                   vm.busy
                       ? '正在复核…'
@@ -154,7 +149,7 @@ class _Result extends StatelessWidget {
               '${blocked
                   ? "需修复"
                   : r.skip
-                  ? "跳过"
+                  ? "需修复"
                   : r.unverified
                   ? accepted
                         ? "风险已确认"

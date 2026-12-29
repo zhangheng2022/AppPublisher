@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../wait_for_verification.dart';
+
 import 'package:forui/forui.dart';
 
 import '../../../data/fixtures/package_fixtures.dart';
@@ -30,7 +33,6 @@ void main() {
     await f.repo.confirm(
       await f.repo.check(1),
       acceptSignature: true,
-      acceptPartial: true,
       acceptVersion: true,
     );
     f.intercept = f.status;
@@ -59,7 +61,9 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('待办 1 批'), findsOneWidget);
+    await tester.tap(find.text('发布记录').first);
+    await tester.pumpAndSettle();
+    expect(find.text('待手动上架 · 1'), findsOneWidget);
     final batch = find.textContaining('  #1').first;
     await tester.ensureVisible(batch);
     await tester.pumpAndSettle();
@@ -113,6 +117,7 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
       await tester.pumpAndSettle();
     }
 
+    await tap('发布记录');
     expect(find.text('待手动上架 · 1'), findsOneWidget);
     expect(find.text('已驳回 · 1'), findsOneWidget);
     await tap('  #1');
@@ -143,7 +148,10 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
     expect(q.tasks.job(3).review!.source, Evidence.manual);
     expect(q.tasks.job(3).review!.stage, ReviewStage.listed);
     await tap('带回草稿');
+    f.intercept =
+        null; // Resume full shop lookups after the review-only responses.
     await tap('确认带回草稿');
+    await waitForVerification(tester);
     expect(find.textContaining('修复任务 #2'), findsOneWidget);
     expect(f.repo.read(1).rows.single.origin, 2);
     await tester.pumpWidget(const SizedBox());

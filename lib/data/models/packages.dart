@@ -15,6 +15,18 @@ enum Signature {
 typedef Verification = ({Signature status, String? signer});
 typedef Identity = ({String platform, String identifier});
 
+bool validIdentifier(Identity id) =>
+    id.identifier.length <= 255 &&
+    switch (id.platform) {
+      'Android' => RegExp(
+        r'^[a-zA-Z]\w*(\.[a-zA-Z]\w*)+$',
+      ).hasMatch(id.identifier),
+      'iOS' => RegExp(
+        r'^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$',
+      ).hasMatch(id.identifier),
+      _ => false,
+    };
+
 List<int>? iosVersion(String version) =>
     RegExp(r'^\d{1,9}(\.\d{1,9}){0,2}$').hasMatch(version)
     ? version.split('.').map(int.parse).toList()
@@ -91,7 +103,15 @@ enum CleanupMode {
 typedef Policy = ({CleanupMode mode, int limit});
 
 class Library {
-  const Library(this.apps, this.packages, this.policy);
+  const Library(
+    this.apps,
+    this.packages,
+    this.policy, [
+    this.owners = const {},
+  ]);
+  final Map<Identity, int> owners;
+  Iterable<Identity> identities(int appId) =>
+      owners.keys.where((id) => owners[id] == appId);
   final Map<int, String> apps;
   final List<LocalPackage> packages;
   final Policy policy;

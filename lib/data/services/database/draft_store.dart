@@ -36,10 +36,10 @@ class DraftStore {
 
   bool has(int id) =>
       unsaved.any((d) => d.appId == id) ||
-      _db.select(
-        "SELECT 1 FROM drafts d WHERE app=? AND live=? AND (notes<>'' OR EXISTS(SELECT 1 FROM draft_targets t WHERE t.app=d.app AND t.live=d.live))",
-        [id, 1],
-      ).isNotEmpty;
+      _db.select("SELECT 1 FROM draft_targets WHERE app=? AND live=? LIMIT 1", [
+        id,
+        1,
+      ]).isNotEmpty;
 
   PublishDraft read(int id) {
     final d = _db.select('SELECT * FROM drafts WHERE app=? AND live=?', [

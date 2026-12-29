@@ -35,7 +35,7 @@ void main() {
     await tester.pumpWidget(demoApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('准备指南'));
+    await tester.tap(find.text('使用帮助'));
     await tester.pumpAndSettle();
     final page = find.byType(GuidePage);
     final router = GoRouter.of(tester.element(page));

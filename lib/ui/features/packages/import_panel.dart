@@ -9,27 +9,13 @@ import '../../../app/local_repositories.dart';
 import '../../shared/file_size.dart';
 import 'library_view_model.dart';
 
-// When adding a package from an editor, return the hash to that editor.
-Future<void> _details(BuildContext context, LocalPackage package) async {
-  final source = GoRouterState.of(context).extra;
-  final picked = await context.push<String>(
-    '/apps/package/${package.hash}',
-    extra: source is int ? source : null,
-  );
-  if (picked != null && context.mounted && context.canPop()) {
-    context.pop(picked);
-  }
-}
+void _details(BuildContext context, LocalPackage package) =>
+    context.push('/apps/package/${package.hash}');
 
 class ImportPanel extends ConsumerStatefulWidget {
-  const ImportPanel({
-    this.preferred,
-    this.home = false,
-    this.secondary = false,
-    super.key,
-  });
-  final int? preferred;
-  final bool home, secondary;
+  const ImportPanel(this.preferred, this.identity, {super.key});
+  final int preferred;
+  final Identity identity;
   @override
   ConsumerState<ImportPanel> createState() => _ImportPanelState();
 }
@@ -44,17 +30,10 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
     final vm = ref.read(libraryProvider.notifier);
     final enabled = state != null && !state.busy;
     final theme = context.theme;
-    final compact = widget.preferred != null && widget.secondary;
+    final format = widget.identity.platform == 'iOS' ? 'IPA' : 'APK';
     final quiet = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final pending =
-        state?.library.packages.where(
-          (p) =>
-              p.appId == null &&
-              !state.batch.any((item) => item.hash == p.hash),
-        ) ??
-        const <LocalPackage>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
@@ -65,26 +44,20 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
           onDragExited: (_) => setState(() => hovering = false),
           onDragDone: (details) {
             setState(() => hovering = false);
-            vm.drop(details.files, preferred: widget.preferred);
+            vm.drop(details.files, widget.preferred, widget.identity);
           },
           child: AnimatedContainer(
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
                 : const Duration(milliseconds: 150),
             curve: Curves.easeOutCubic,
-            padding: compact
-                ? const EdgeInsets.symmetric(vertical: 8, horizontal: 14)
-                : EdgeInsets.all(widget.home && !widget.secondary ? 22 : 14),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               border: Border.all(
                 color: hovering ? theme.colors.primary : theme.colors.border,
               ),
               borderRadius: BorderRadius.circular(12),
-              color: hovering
-                  ? theme.colors.secondary
-                  : widget.secondary
-                  ? theme.colors.background
-                  : theme.colors.card,
+              color: hovering ? theme.colors.secondary : theme.colors.card,
             ),
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -92,22 +65,19 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
               spacing: 12,
               runSpacing: 14,
               children: [
-                if (compact)
-                  Text(hovering ? '松开以导入' : '拖入已签名的 IPA 或 APK', style: quiet)
-                else
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 5,
-                    children: [
-                      Text(
-                        hovering ? '松开以导入' : '拖入已签名的 IPA 或 APK',
-                        style: theme.typography.display.lg.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 5,
+                  children: [
+                    Text(
+                      hovering ? '松开以导入' : '拖入已签名的 $format',
+                      style: theme.typography.display.lg.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
-                      Text('可多选，文件只复制到本机', style: quiet),
-                    ],
-                  ),
+                    ),
+                    Text('可多选，文件只复制到本机', style: quiet),
+                  ],
+                ),
                 if (async.hasError)
                   FButton(
                     mainAxisSize: .min,
@@ -123,14 +93,13 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                   )
                 else
                   FButton(
-                    size: compact ? .sm : .md,
-                    variant: widget.secondary ? .outline : .primary,
+                    variant: .outline,
                     mainAxisSize: .min,
                     onPress: enabled
-                        ? () => vm.choose(preferred: widget.preferred)
+                        ? () => vm.choose(widget.preferred, widget.identity)
                         : null,
                     prefix: const Icon(FLucideIcons.folderOpen),
-                    child: Text(state == null ? '正在打开' : '选择安装包'),
+                    child: Text('选择 $format'),
                   ),
               ],
             ),
@@ -139,7 +108,8 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
         if (async.hasError) Text('无法打开本地数据。请关闭其他窗口或检查文件夹权限。', style: quiet),
         if (state?.message case final String message) Text(message),
         if (state != null &&
-            (widget.preferred == null || vm.batchTarget == widget.preferred))
+            (vm.batchIdentity == widget.identity &&
+                vm.batchTarget == widget.preferred))
           for (final (i, item) in state.batch.indexed)
             Builder(
               builder: (context) {
@@ -185,29 +155,6 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                       ? null
                       : () => _details(context, package),
                 );
-                if (package != null && !item.retry) {
-                  final action = PackageAction(package, enabled: enabled);
-                  return LayoutBuilder(
-                    builder: (context, size) => size.maxWidth >= 500
-                        ? Row(
-                            spacing: 12,
-                            children: [
-                              Expanded(child: detail),
-                              action,
-                            ],
-                          )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              detail,
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: action,
-                              ),
-                            ],
-                          ),
-                  );
-                }
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -218,48 +165,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                 );
               },
             ),
-        if (widget.preferred == null && pending.isNotEmpty) ...[
-          Text('待确认归属 · ${pending.length}', style: theme.typography.body.md),
-          for (final item in pending) PackageRow(item),
-        ],
       ],
-    );
-  }
-}
-
-class PackageAction extends StatelessWidget {
-  const PackageAction(
-    this.item, {
-    this.enabled = true,
-    this.primary = false,
-    super.key,
-  });
-  final LocalPackage item;
-  final bool enabled, primary;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!item.cached || item.info.signature.status.blocked) {
-      return Text(item.cached ? item.info.signature.status.label : '请重新导入原包');
-    }
-    final app = item.appId;
-    return FButton(
-      mainAxisSize: .min,
-      size: .sm,
-      variant: primary ? .primary : .outline,
-      onPress: !enabled
-          ? null
-          : () {
-              if (app == null) {
-                context.push('/apps/package/${item.hash}', extra: 'assign');
-              } else if (GoRouterState.of(context).extra == app &&
-                  context.canPop()) {
-                context.pop(item.hash);
-              } else {
-                context.push('/publish/$app', extra: item.hash);
-              }
-            },
-      child: Text(app == null ? '确认归属' : '用此包准备发布'),
     );
   }
 }

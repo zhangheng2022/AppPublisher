@@ -40,19 +40,23 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
     ));
   }
 
-  Future<void> choose({int? preferred}) async {
+  Future<void> choose(int preferred, Identity expected) async {
     if (choosing) return;
     choosing = true;
     try {
       final files = await openFiles(
         acceptedTypeGroups: [
-          const XTypeGroup(label: '安装包', extensions: ['ipa', 'apk']),
+          XTypeGroup(
+            label: '安装包',
+            extensions: [expected.platform == 'iOS' ? 'ipa' : 'apk'],
+          ),
         ],
       );
       if (ref.mounted) {
         await _repo.importFiles(
           files.map((f) => f.path).toList(),
           preferred: preferred,
+          expected: expected,
         );
       }
     } catch (e) {
@@ -62,7 +66,11 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
     }
   }
 
-  Future<void> drop(List<DropItem> files, {int? preferred}) async {
+  Future<void> drop(
+    List<DropItem> files,
+    int preferred,
+    Identity expected,
+  ) async {
     final scopes = <Uint8List>[];
     try {
       for (final file in files) {
@@ -78,6 +86,7 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
         await _repo.importFiles(
           files.map((f) => f.path).toList(),
           preferred: preferred,
+          expected: expected,
         );
       }
     } catch (e) {
@@ -100,6 +109,7 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
   }
 
   void cancel() => _repo.cancel();
+  Identity? get batchIdentity => _repo.batchIdentity;
   int? get batchTarget => _repo.batchTarget;
   int? suggested(String hash) => _repo.suggested(hash);
   int? owner(Identity id) => _repo.owner(id);
@@ -118,6 +128,9 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
       return false;
     }
   }
+
+  int saveApp(String name, List<Identity> additions, {int? appId}) =>
+      _repo.saveApp(name, additions, appId: appId);
 
   bool confirm(String hash, {int? appId, String? name}) =>
       _apply(() => _repo.confirm(hash, appId: appId, name: name));

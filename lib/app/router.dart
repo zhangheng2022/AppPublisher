@@ -42,19 +42,18 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(path: '/updates', builder: (_, _) => const UpdatePage()),
           GoRoute(
-            path: Destination.home.path,
+            path: Destination.apps.path,
             builder: (_, _) => const HomePage(),
           ),
+          GoRoute(path: '/apps', redirect: (_, _) => '/'),
+          GoRoute(path: '/apps/new', builder: (_, _) => const AppForm()),
           GoRoute(
-            path: Destination.apps.path,
-            builder: (_, _) => const AppsPage(),
+            path: '/apps/:id/edit',
+            builder: (_, state) => AppForm(appId: id(state)),
           ),
           GoRoute(
             path: '/apps/package/:hash',
-            builder: (_, state) => PackagePage(
-              state.pathParameters['hash']!,
-              assign: state.extra == 'assign',
-            ),
+            builder: (_, state) => PackagePage(state.pathParameters['hash']!),
           ),
           GoRoute(
             path: '/apps/:id/cache',
@@ -63,11 +62,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/apps/:id', builder: (_, state) => AppPage(id(state))),
           GoRoute(
             path: '/publish/:id',
-            builder: (_, state) => PublishPage(
-              id(state),
-              repair: state.extra == true,
-              packageHash: state.extra is String ? state.extra as String : null,
-            ),
+            builder: (_, state) =>
+                PublishPage(id(state), repair: state.extra == true),
           ),
           GoRoute(
             path: Destination.releases.path,
@@ -79,8 +75,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/apps/:id/channels',
-            builder: (_, state) =>
-                BindingsPage(id(state), packageHash: state.extra as String?),
+            builder: (_, state) => BindingsPage(id(state)),
           ),
           GoRoute(
             path: '/accounts/new/:market',

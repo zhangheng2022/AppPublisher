@@ -109,20 +109,21 @@ class AccountsViewModel extends AsyncNotifier<AccountState> {
       _change(() => _repo.restoreBinding(p, target, a));
 
   Future<bool> refresh() => _change(_repo.initialize);
-  Future<bool> connect(Account a) => _change(() => _repo.connect(a, !a.online));
+  Future<bool> revoke(Account a) => _change(() => _repo.connect(a, false));
   Future<bool> toggle(Account a) => _change(() => _repo.toggle(a));
   Future<bool> unlink(AppLink link) => _change(() => _repo.unlink(link));
-  Future<Lookup> query(Account a, AppTarget target, {String? remote}) =>
-      _track(() => _repo.query(a, target, remote: remote));
-  Future<bool> confirm(
-    Account a,
-    AppTarget target,
-    StoreApp remote, {
-    Lookup? result,
-    int? replace,
-  }) => _change(
-    () => _repo.confirm(a, target, remote, evidence: result, replace: replace),
-  );
+  Future<bool> verify(
+    int appId,
+    Map<Channel, Account> selection, {
+    required bool authorize,
+    required Map<Channel, Lookup> results,
+    required Map<Channel, String> errors,
+  }) => _change(() async {
+    final checked = await _repo.verify(appId, selection, authorize: authorize);
+    errors.addAll(checked.errors);
+    results.addAll(checked.results);
+    if (errors.isNotEmpty) throw const AccountError('请修复未通过的渠道或取消选择，再重新核验。');
+  });
   Future<List<Migration>> preview(Account a, List<Migration> items) =>
       _track(() => _repo.preview(a, items));
   Future<bool> remove(Account a, List<Migration> items) =>

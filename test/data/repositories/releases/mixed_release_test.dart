@@ -14,7 +14,6 @@ Future<int> confirm(PublishFixture f) async => f.repo.confirm(
   await f.repo.check(1),
   acceptSignature: true,
   acceptVersion: true,
-  acceptPartial: true,
 );
 
 void main() {

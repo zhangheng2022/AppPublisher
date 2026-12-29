@@ -143,10 +143,58 @@ class PackageStore {
         mode: CleanupMode.values.byName(policy['mode'] as String),
         limit: policy['threshold'] as int,
       ),
+      {
+        for (final row in _db.select(
+          'SELECT platform,identifier,app FROM identities ORDER BY rowid',
+        ))
+          (
+            platform: row['platform'] as String,
+            identifier: row['identifier'] as String,
+          ): row['app'] as int,
+      },
     );
   }
 
   int? owner(Identity id) => accounts.owner(id);
+
+  int saveApp(String name, List<Identity> additions, {int? appId}) =>
+      transaction(() {
+        name = name.trim();
+        if (name.isEmpty ||
+            name.length > 80 ||
+            name.contains(RegExp(r'[\x00-\x1f]'))) {
+          throw const ImportFailure('请输入 1 至 80 个字符的应用名称');
+        }
+        if (appId == null && additions.isEmpty) {
+          throw const ImportFailure('请至少填写一个平台的包标识');
+        }
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (appId == null) {
+          _db.execute('INSERT INTO apps(name,created) VALUES(?,?)', [
+            name,
+            now,
+          ]);
+        } else {
+          _db.execute('UPDATE apps SET name=? WHERE id=?', [name, appId]);
+          if (_db.updatedRows != 1) throw const ImportFailure('应用不存在');
+        }
+        final app = appId ?? _db.lastInsertRowId;
+        for (final id in additions) {
+          if (!validIdentifier(id)) {
+            throw ImportFailure('请检查 ${id.platform} 包标识的格式');
+          }
+          if (owner(id) != null) {
+            throw ImportFailure('${id.identifier} 已关联应用，请核对归属');
+          }
+          _db.execute('INSERT INTO identities VALUES(?,?,?,?)', [
+            id.platform,
+            id.identifier,
+            app,
+            now,
+          ]);
+        }
+        return app;
+      });
 
   void register(
     String hash,

@@ -12,7 +12,7 @@ import 'release_date.dart';
 
 class QueueList extends ConsumerStatefulWidget {
   const QueueList({this.headerBuilder, this.appId, super.key});
-  final Widget Function(BatchSummary? first, String? version)? headerBuilder;
+  final Widget Function(BatchSummary? first)? headerBuilder;
   final int? appId;
   @override
   ConsumerState<QueueList> createState() => _QueueListState();
@@ -25,13 +25,12 @@ class _QueueListState extends ConsumerState<QueueList> {
   String? status;
   bool filters = false;
   int page = 0;
-  bool get home => appId == null && widget.headerBuilder != null;
   int? get appId => widget.appId;
   @override
   Widget build(BuildContext context) {
     final q = ref.watch(queueProvider);
     if (q == null) {
-      return widget.headerBuilder?.call(null, null) ?? const SizedBox.shrink();
+      return widget.headerBuilder?.call(null) ?? const SizedBox.shrink();
     }
     return StreamBuilder<void>(
       stream: q.updates,
@@ -55,17 +54,10 @@ class _QueueListState extends ConsumerState<QueueList> {
           status: status,
           group: group,
           filters: filters,
-          home: home,
           page: page,
         );
-        final compact = home && status == null;
-        final first = compact ? visible.firstOrNull : null;
-        final featured = first?.group != BatchGroup.finished ? first : null;
-        final header = widget.headerBuilder?.call(
-          active ?? featured,
-          versions[featured?.id],
-        );
-        if ((home || appId != null) && total == 0 && q.error == null) {
+        final header = widget.headerBuilder?.call(active);
+        if (appId != null && total == 0 && q.error == null) {
           return header ?? const SizedBox.shrink();
         }
         return Padding(
@@ -80,13 +72,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    if (home)
-                      OptionButton(
-                        '全部批次',
-                        false,
-                        () => context.go('/releases'),
-                      ),
-                    if (!home && appId == null)
+                    if (appId == null)
                       OptionButton(
                         filters ? '收起筛选' : '筛选批次',
                         filters,
@@ -117,7 +103,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                 ),
               ),
               if (total > 0) ...[
-                if (!home && appId == null) ...[
+                if (appId == null) ...[
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -154,7 +140,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                     ],
                   ),
                 ],
-                if (pending > 0 && (home || appId != null))
+                if (pending > 0 && appId != null)
                   Text(
                     '待办 $pending 批',
                     style: context.theme.typography.body.sm,
@@ -242,11 +228,11 @@ class _QueueListState extends ConsumerState<QueueList> {
               if (total == 0)
                 FItem(
                   title: const Text('还没有发布记录'),
-                  subtitle: const Text('前往工作台导入安装包'),
+                  subtitle: const Text('前往应用管理发布新版本'),
                   suffix: const Icon(FLucideIcons.chevronRight),
                   onPress: () => context.go('/'),
                 ),
-              if (!compact && pages > 1)
+              if (pages > 1)
                 Wrap(
                   spacing: 8,
                   runSpacing: 6,
@@ -270,34 +256,33 @@ class _QueueListState extends ConsumerState<QueueList> {
                   ],
                 ),
               for (final b in visible)
-                if (b != featured)
-                  FItem(
-                    key: ValueKey(b.id),
-                    prefix: Icon(switch (b.group) {
-                      BatchGroup.attention => FLucideIcons.circleAlert,
-                      BatchGroup.running => FLucideIcons.clock,
-                      BatchGroup.finished => FLucideIcons.history,
-                    }, color: b.attention ? context.theme.colors.error : null),
-                    title: Text(
-                      appId == null
-                          ? '${b.name} · ${versions[b.id]}  #${b.id}'
-                          : '${b.group.label} · ${b.summary}',
-                      style: appId == null
-                          ? null
-                          : context.theme.typography.body.md.copyWith(
-                              fontWeight: .w600,
-                            ),
-                      maxLines: 5,
-                    ),
-                    subtitle: Text(
-                      appId != null
-                          ? '${versions[b.id]}  #${b.id}  ·  ${releaseDate(b.created)}  ·  ${b.jobs.length} 个目标'
-                          : '${b.group.label} · ${b.summary}\n${releaseDate(b.created)} · ${b.jobs.length} 个目标',
-                      maxLines: 10,
-                    ),
-                    suffix: const Icon(FLucideIcons.chevronRight),
-                    onPress: () => context.push('/releases/batch/${b.id}'),
+                FItem(
+                  key: ValueKey(b.id),
+                  prefix: Icon(switch (b.group) {
+                    BatchGroup.attention => FLucideIcons.circleAlert,
+                    BatchGroup.running => FLucideIcons.clock,
+                    BatchGroup.finished => FLucideIcons.history,
+                  }, color: b.attention ? context.theme.colors.error : null),
+                  title: Text(
+                    appId == null
+                        ? '${b.name} · ${versions[b.id]}  #${b.id}'
+                        : '${b.group.label} · ${b.summary}',
+                    style: appId == null
+                        ? null
+                        : context.theme.typography.body.md.copyWith(
+                            fontWeight: .w600,
+                          ),
+                    maxLines: 5,
                   ),
+                  subtitle: Text(
+                    appId != null
+                        ? '${versions[b.id]}  #${b.id}  ·  ${releaseDate(b.created)}  ·  ${b.jobs.length} 个目标'
+                        : '${b.group.label} · ${b.summary}\n${releaseDate(b.created)} · ${b.jobs.length} 个目标',
+                    maxLines: 10,
+                  ),
+                  suffix: const Icon(FLucideIcons.chevronRight),
+                  onPress: () => context.push('/releases/batch/${b.id}'),
+                ),
             ],
           ),
         );

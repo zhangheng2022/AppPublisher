@@ -23,7 +23,6 @@ void main() {
       await f.repo.check(1),
       acceptSignature: true,
       acceptVersion: true,
-      acceptPartial: true,
     );
   }
 
@@ -65,11 +64,12 @@ void main() {
     await enqueue([await f.bind(Market.huawei, file)]);
     fillHistory(f, 21);
     q.tasks.db.execute("UPDATE reviews SET stage='rejected' WHERE job=1");
-    final page = q.historyPage(home: true);
-    expect(page.visible.map((b) => b.id), [1, 21, 20, 19]);
+    final page = q.historyPage();
+    expect(q.activeByApp()[1]?.id, 1);
+    expect(page.visible.first.id, 21);
     expect(page.pending, 1);
     expect(q.historyPage(appId: 1).active?.id, 1);
-    expect(page.versions, hasLength(4));
+    expect(page.versions, hasLength(20));
     final todo = q.historyPage(group: BatchGroup.attention);
     expect(todo.visible.single.id, 1);
     expect(q.historyPage(group: BatchGroup.finished).matched, 20);

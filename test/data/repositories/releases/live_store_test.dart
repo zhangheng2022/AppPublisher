@@ -34,12 +34,7 @@ void main() {
       hasLength(count),
       reason: review.results.map((r) => r.errors).toString(),
     );
-    await f.repo.confirm(
-      review,
-      acceptSignature: true,
-      acceptVersion: true,
-      acceptPartial: true,
-    );
+    await f.repo.confirm(review, acceptSignature: true, acceptVersion: true);
   }
 
   Future<void> prepare([
@@ -408,7 +403,7 @@ void main() {
     expect(f.requests, isEmpty);
   });
 
-  test('批次隔离，Apple 仅上传，华为等待解析，小米仅上传留在草稿', () async {
+  test('批次隔离，Apple 仅上传，华为等待解析，移出不支持仅上传的小米后重检', () async {
     final p = await f.add('pine.apk', apk());
     final ios = await f.add('pine.ipa', ipa(), appId: 1);
     await f.bindOnline(Market.apple, ios, action: PublishAction.upload);
@@ -417,25 +412,19 @@ void main() {
     final check = await f.repo.check(1);
     expect(check.results.last.skip, isTrue);
     await expectLater(
-      f.repo.confirm(
-        check,
-        acceptSignature: false,
-        acceptVersion: true,
-        acceptPartial: true,
-      ),
+      f.repo.confirm(check, acceptSignature: false, acceptVersion: true),
       throwsA(isA<DraftError>()),
     );
     await expectLater(
-      f.repo.confirm(
-        check,
-        acceptSignature: true,
-        acceptVersion: true,
-        acceptPartial: false,
-      ),
+      f.repo.confirm(check, acceptSignature: true, acceptVersion: true),
       throwsA(isA<DraftError>()),
     );
+    final draft = f.repo.read(1);
+    expect(draft.rows, hasLength(3));
+    draft.rows.removeWhere((r) => r.market == Market.xiaomi);
+    f.repo.save(draft);
     await confirm(count: 2);
-    expect(f.repo.read(1).rows.single.market, Market.xiaomi);
+    expect(f.repo.read(1).rows, isEmpty);
     final q = queue();
     await q.tick();
     await q.tick();
@@ -599,12 +588,8 @@ void main() {
   test('远端版本变化使旧确认失效，重复点击无法再入队', () async {
     await f.bindOnline(Market.huawei, await f.add('pine.apk', apk()));
     final report = await f.repo.check(1);
-    Future<int> submit() => f.repo.confirm(
-      report,
-      acceptSignature: true,
-      acceptVersion: true,
-      acceptPartial: true,
-    );
+    Future<int> submit() =>
+        f.repo.confirm(report, acceptSignature: true, acceptVersion: true);
     f.previous = 2;
     await expectLater(submit(), throwsA(isA<DraftError>()));
     f.previous = 1;

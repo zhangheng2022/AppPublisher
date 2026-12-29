@@ -96,6 +96,19 @@ class ReleaseQueue {
   bool canConfirmSubmission(int id) => tasks.steps(id)['intent'] == 'review';
   List<({int at, String text})> events(int id) => tasks.history(id);
 
+  Map<int, BatchSummary> activeByApp() {
+    final active = <int, BatchSummary>{};
+    // Summaries are newest first. An older pending decision takes precedence.
+    for (final batch in tasks.summaries()) {
+      if (batch.group == BatchGroup.finished) continue;
+      final previous = active[batch.app];
+      if (previous == null || batch.attention && !previous.attention) {
+        active[batch.app] = batch;
+      }
+    }
+    return active;
+  }
+
   ({
     int total,
     int pending,
@@ -116,7 +129,6 @@ class ReleaseQueue {
     String? status,
     BatchGroup? group,
     bool filters = false,
-    bool home = false,
     int page = 0,
   }) {
     const pageSize = 20;
@@ -141,16 +153,9 @@ class ReleaseQueue {
         filtered.add(b);
       }
     }
-    final compact = home && status == null;
     final pages = (filtered.length + pageSize - 1) ~/ pageSize;
     final current = page >= 0 && page < pages ? page : 0;
-    final visible = compact
-        ? [
-            for (final section in BatchGroup.values)
-              ...filtered.where((b) => b.group == section),
-          ].take(4)
-        : filtered.skip(current * pageSize).take(pageSize);
-    final rows = visible.toList();
+    final rows = filtered.skip(current * pageSize).take(pageSize).toList();
     return (
       total: all.length,
       pending: pending,

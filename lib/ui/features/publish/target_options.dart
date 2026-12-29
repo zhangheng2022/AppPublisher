@@ -14,11 +14,13 @@ class TargetOptions extends StatelessWidget {
     this.row,
     this.notesFocus,
     this.actionFocus, {
+    required this.packagesOnly,
     super.key,
   });
   final FocusNode notesFocus, actionFocus;
   final PublishViewModel vm;
   final DraftTarget row;
+  final bool packagesOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +163,7 @@ class TargetOptions extends StatelessWidget {
         if (upload)
           Text(
             market == Market.xiaomi
-                ? '小米上传后会自动提审。选“仅上传”将跳过小米。'
+                ? '小米上传后会自动提审。请选择提审或移出本次发布。'
                 : '仅上传安装包，不提交审核。',
             style: muted,
           )
@@ -192,109 +194,135 @@ class TargetOptions extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
-        LayoutBuilder(
-          builder: (context, size) => size.maxWidth < 650
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: [packages, modes],
+        if (packagesOnly) ...[
+          packages,
+          if (row.packageOverride)
+            OptionButton(
+              '恢复跟随共用包',
+              false,
+              () => vm.edit(() {
+                final shared = vm.draft.rows
+                    .where(
+                      (r) =>
+                          r.identity == row.identity &&
+                          !r.packageOverride &&
+                          (!r.dual || market.liveDual),
+                    )
+                    .firstOrNull;
+                row
+                  ..packageOverride = false
+                  ..dual = shared?.dual ?? false
+                  ..first = shared?.first
+                  ..second = shared?.second;
+              }),
+            ),
+        ] else ...[
+          modes,
+          if (row.actionOverride)
+            OptionButton(
+              '恢复跟随统一方式',
+              false,
+              () => vm.edit(() {
+                row
+                  ..actionOverride = false
+                  ..action =
+                      vm.draft.rows
+                          .where((r) => !r.actionOverride && r != row)
+                          .firstOrNull
+                          ?.action ??
+                      PublishAction.upload;
+              }),
+            ),
+          FDivider(
+            style: .delta(
+              padding: .value(const EdgeInsets.symmetric(vertical: 6)),
+            ),
+          ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 6,
+            children: [
+              Wrap(
+                spacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(row.notes == null ? '使用通用说明' : '独立更新说明', style: muted),
+                  OptionButton(
+                    row.notes == null ? '单独编辑' : '改用通用说明',
+                    false,
+                    () => vm.edit(
+                      () =>
+                          row.notes = row.notes == null ? vm.draft.notes : null,
+                    ),
+                  ),
+                ],
+              ),
+              FButton(
+                variant: .ghost,
+                size: .sm,
+                mainAxisSize: .min,
+                prefix: const Icon(FLucideIcons.minus),
+                onPress: vm.draft.rows.length < 2 ? null : () => vm.remove(row),
+                child: const Text('移出本次发布'),
+              ),
+            ],
+          ),
+          if (row.notes != null)
+            FTextField(
+              readOnly: vm.busy,
+              focusNode: notesFocus,
+              control: .managed(
+                initial: TextEditingValue(text: row.notes!),
+                onChange: (v) {
+                  if (v.text != row.notes) {
+                    vm.edit(() => row.notes = v.text, typing: true);
+                  }
+                },
+              ),
+              minLines: 2,
+              maxLines: 5,
+              hint: '填写此目标的更新说明',
+            ),
+          if (market.fieldsForUpdate.isNotEmpty) ...[
+            const Text('留空时沿用商店资料。请补齐必填项，勿填写密钥或密码。'),
+            for (final field in market.fieldsForUpdate.entries)
+              if (field.key == 'icon')
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OptionButton(
+                    row.extras.containsKey('icon')
+                        ? '更换已选 PNG 图标'
+                        : '选择 PNG 图标',
+                    false,
+                    () => vm.icon(row),
+                  ),
                 )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 32,
-                  children: [
-                    Expanded(flex: 6, child: packages),
-                    Expanded(flex: 5, child: modes),
-                  ],
-                ),
-        ),
-        if (row.packageOverride || row.actionOverride)
-          Text(
-            '独立设置 · ${[if (row.packageOverride) "安装包", if (row.actionOverride) "发布方式"].join("、")}。批量修改时默认保留。',
-            style: muted,
-          ),
-        FDivider(
-          style: .delta(
-            padding: .value(const EdgeInsets.symmetric(vertical: 6)),
-          ),
-        ),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 6,
-          children: [
-            Wrap(
-              spacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(row.notes == null ? '使用通用说明' : '独立更新说明', style: muted),
-                OptionButton(
-                  row.notes == null ? '单独编辑' : '改用通用说明',
-                  false,
-                  () => vm.edit(
-                    () => row.notes = row.notes == null ? vm.draft.notes : null,
+              else
+                FTextField(
+                  readOnly: vm.busy,
+                  key: ValueKey((row.linkId, field.key)),
+                  label: Text(field.value),
+                  control: .managed(
+                    initial: TextEditingValue(
+                      text: row.extras[field.key] ?? '',
+                    ),
+                    onChange: (v) => vm.edit(() {
+                      if (v.text.trim().isEmpty) {
+                        row.extras.remove(field.key);
+                      } else {
+                        row.extras[field.key] = v.text.trim();
+                      }
+                    }, typing: true),
                   ),
                 ),
-              ],
-            ),
-            FButton(
-              variant: .ghost,
-              size: .sm,
-              mainAxisSize: .min,
-              prefix: const Icon(FLucideIcons.minus),
-              onPress: () => vm.remove(row),
-              child: const Text('从草稿移除'),
-            ),
           ],
-        ),
-        if (row.notes != null)
-          FTextField(
-            focusNode: notesFocus,
-            control: .managed(
-              initial: TextEditingValue(text: row.notes!),
-              onChange: (v) {
-                if (v.text != row.notes) {
-                  vm.edit(() => row.notes = v.text, typing: true);
-                }
-              },
+          if (!upload)
+            Text(
+              '真实提审 · ${(row.notes ?? vm.draft.notes).runes.length} / ${market.noteLimit} 字符',
             ),
-            minLines: 2,
-            maxLines: 5,
-            hint: '填写此目标的更新说明',
-          ),
-        if (market.fieldsForUpdate.isNotEmpty) ...[
-          const Text('留空时沿用商店资料。请补齐必填项，勿填写密钥或密码。'),
-          for (final field in market.fieldsForUpdate.entries)
-            if (field.key == 'icon')
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OptionButton(
-                  row.extras.containsKey('icon') ? '更换已选 PNG 图标' : '选择 PNG 图标',
-                  false,
-                  () => vm.icon(row),
-                ),
-              )
-            else
-              FTextField(
-                key: ValueKey((row.linkId, field.key)),
-                label: Text(field.value),
-                control: .managed(
-                  initial: TextEditingValue(text: row.extras[field.key] ?? ''),
-                  onChange: (v) => vm.edit(() {
-                    if (v.text.trim().isEmpty) {
-                      row.extras.remove(field.key);
-                    } else {
-                      row.extras[field.key] = v.text.trim();
-                    }
-                  }, typing: true),
-                ),
-              ),
         ],
-        if (!upload)
-          Text(
-            '真实提审 · ${(row.notes ?? vm.draft.notes).runes.length} / ${market.noteLimit} 字符',
-          ),
       ],
     );
   }

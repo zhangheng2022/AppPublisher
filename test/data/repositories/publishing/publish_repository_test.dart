@@ -28,13 +28,7 @@ void main() {
     Preflight r, {
     bool signature = true,
     bool version = true,
-    bool partial = true,
-  }) => f.repo.confirm(
-    r,
-    acceptSignature: signature,
-    acceptVersion: version,
-    acceptPartial: partial,
-  );
+  }) => f.repo.confirm(r, acceptSignature: signature, acceptVersion: version);
 
   test('v5 直接升级清除模拟草稿和独用副本', () async {
     final row = await f.bind(Market.huawei, apkFile);
@@ -63,7 +57,7 @@ void main() {
     expect(f.store.tasks.db.userVersion, 10);
   });
 
-  test('七渠道仅确认四个，跳过小米，阻断停用和验签失败，保留其余草稿', () async {
+  test('七渠道中任一异常均不入队，移出异常并重新预检后一次提交', () async {
     final ios = await f.add('pine.ipa', ipa(version: '2.6'), appId: 1);
     final bad = await f.add('oppo.apk', apk(id: 'cn.example.oppo'), appId: 1);
     for (final m in Market.values) {
@@ -98,13 +92,28 @@ void main() {
     for (final fail in [
       () => confirm(r, version: false),
       () => confirm(r, signature: false),
-      () => confirm(r, partial: false),
+      () => confirm(r),
     ]) {
       await expectLater(fail(), throwsA(isA<DraftError>()));
     }
-    expect(await confirm(r), 1);
+    expect(f.repo.read(1).rows, hasLength(7));
+    expect(f.store.tasks.summaries(), isEmpty);
+    final ids = r.included.map((item) => item.target.linkId).toSet();
+    d.rows.removeWhere((row) => !ids.contains(row.linkId));
+    f.repo.save(d);
     await expectLater(confirm(r), throwsA(isA<DraftError>()));
-    expect(f.repo.read(1).rows, hasLength(3));
+    final fresh = await f.repo.check(1);
+    await expectLater(
+      confirm(fresh, signature: false),
+      throwsA(isA<DraftError>()),
+    );
+    await expectLater(
+      confirm(fresh, version: false),
+      throwsA(isA<DraftError>()),
+    );
+    expect(await confirm(fresh), 1);
+    await expectLater(confirm(r), throwsA(isA<DraftError>()));
+    expect(f.repo.read(1).rows, isEmpty);
     final sql = db();
     final body =
         sql.select('SELECT payload FROM mock_confirmations').single['payload']

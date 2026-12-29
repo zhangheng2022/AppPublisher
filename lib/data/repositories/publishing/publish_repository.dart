@@ -360,7 +360,7 @@ class PublishRepository {
     if (a == null || !a.usable) {
       errors.add('账号已停用或删除，请检查渠道账号');
     } else if (!a.online || _live == null) {
-      errors.add('请先开启账号连接');
+      errors.add('请重新核验渠道账号');
     } else if (a.market != row.market || a.revision != row.accountRevision) {
       errors.add('账号已变更，请重新选择目标');
     }
@@ -372,7 +372,7 @@ class PublishRepository {
         !_store.accounts.owns(link.target)) {
       errors.add('绑定已变化，请重新选择目标');
     } else if (!link.matched) {
-      errors.add('请先在渠道绑定中完成匹配');
+      errors.add('请在渠道配置中核验应用');
     }
 
     final files = <LocalPackage>[];
@@ -439,7 +439,6 @@ class PublishRepository {
     Preflight reviewed, {
     required bool acceptSignature,
     required bool acceptVersion,
-    required bool acceptPartial,
   }) async {
     final fresh = await check(reviewed.appId);
     if (fresh.revision != reviewed.revision ||
@@ -450,7 +449,7 @@ class PublishRepository {
     if (included.isEmpty ||
         fresh.signatureRisk && !acceptSignature ||
         fresh.versionRisk && !acceptVersion ||
-        included.length != fresh.results.length && !acceptPartial) {
+        included.length != fresh.results.length) {
       throw const DraftError('确认条件未满足，请核对风险与发布范围');
     }
     final draft = read(fresh.appId);
@@ -461,11 +460,10 @@ class PublishRepository {
       'revision': fresh.revision,
       'acceptedVersionDifference': fresh.versionRisk,
       'acceptedSignatureRisk': fresh.signatureRisk,
-      'partial': included.length != fresh.results.length,
+      'partial': false,
       'targets': targets,
     });
-    final ids = included.map((r) => r.target.linkId).toSet();
-    draft.rows.removeWhere((r) => ids.contains(r.linkId));
+    draft.rows.clear();
     final batch = _store.transaction(() {
       final id = _store.drafts.record(draft, payload);
       _store.tasks.enqueue(id, targets);

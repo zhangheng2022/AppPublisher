@@ -11,9 +11,16 @@ import '../packages/library_view_model.dart';
 import 'accounts_view_model.dart';
 
 class AccountPage extends ConsumerWidget {
-  const AccountPage(this.title, this.content, {this.back = true, super.key});
+  const AccountPage(
+    this.title,
+    this.content, {
+    this.back = true,
+    this.onBack,
+    super.key,
+  });
   final String title;
   final bool back;
+  final VoidCallback? onBack;
   final List<Widget> Function(AccountState state, AccountsViewModel vm) content;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,6 +28,7 @@ class AccountPage extends ConsumerWidget {
     final vm = ref.read(accountsProvider.notifier);
     return PublisherPage(
       title: title,
+      onBack: onBack,
       backTo: back || context.canPop() ? '/accounts' : null,
       maxWidth: back ? 784 : 1056,
       children: [
@@ -101,7 +109,7 @@ class AccountsPage extends StatelessWidget {
       ),
       const SizedBox(height: 10),
       Text(
-        '添加账号后，到应用详情绑定渠道。真实连接需在账号详情中开启。',
+        '保存账号后，在应用的渠道配置中选择账号并核验。',
         style: theme.typography.body.sm.copyWith(
           color: theme.colors.mutedForeground,
         ),
@@ -109,7 +117,7 @@ class AccountsPage extends StatelessWidget {
       if (data.waiting.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: Text('待恢复绑定 · ${data.waiting.length} 条，确认归属后可在「渠道绑定」中处理。'),
+          child: Text('待恢复绑定 · ${data.waiting.length} 条，确认归属后可在「渠道配置」中处理。'),
         ),
       const SizedBox(height: 16),
       for (final market in Market.values) ...[
@@ -208,7 +216,7 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
         variant: links.isEmpty && a.usable && a.online ? .primary : .outline,
         suffix: const Icon(FLucideIcons.arrowRight),
         onPress: () => context.go('/apps'),
-        child: const Text('前往应用列表'),
+        child: const Text('前往应用管理'),
       );
       return [
         FCard(
@@ -263,16 +271,18 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
                           ? const Color(0xFF65D6A0)
                           : const Color(0xFF047857),
                     ),
-                    title: a.online ? '已允许真实连接' : '真实连接已关闭',
+                    title: a.online ? '已授权查询商店' : '等待核验应用',
                     description: a.online
-                        ? '关闭后停止后续请求。再次开启时需逐一验证应用。'
-                        : '开启后可查询商店信息。请在“渠道绑定”验证应用，确认发布后才会上传。',
-                    action: FButton(
-                      mainAxisSize: .min,
-                      variant: a.online ? .outline : .primary,
-                      onPress: state.busy ? null : () => vm.connect(a),
-                      child: Text(a.online ? '关闭真实连接' : '允许真实连接'),
-                    ),
+                        ? '撤销后停止后续请求，需在渠道配置中重新核验。'
+                        : '在应用的渠道配置中选择账号，点击「确认并核验」。',
+                    action: !a.online
+                        ? null
+                        : FButton(
+                            mainAxisSize: .min,
+                            variant: .outline,
+                            onPress: state.busy ? null : () => vm.revoke(a),
+                            child: const Text('撤销授权'),
+                          ),
                   ),
               ],
             ),
@@ -284,7 +294,7 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
               icon: FLucideIcons.link2Off,
               title: '尚未绑定应用',
               description: a.usable
-                  ? '在应用列表中打开应用，选择“渠道绑定”并选中此账号。'
+                  ? '在应用管理中打开应用，选择“渠道配置”并选中此账号。'
                   : '账号恢复可用后，可在应用详情中绑定渠道。',
               action: appsButton,
             )

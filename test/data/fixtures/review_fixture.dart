@@ -23,7 +23,6 @@ class ReviewFixture extends LiveFixture {
     await repo.confirm(
       await repo.check(1),
       acceptSignature: true,
-      acceptPartial: true,
       acceptVersion: true,
     );
     final q = local.queue;

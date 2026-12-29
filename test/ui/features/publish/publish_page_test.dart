@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import '../wait_for_verification.dart';
 import '../../../data/fixtures/account_fixtures.dart';
 import '../../../data/fixtures/package_fixtures.dart';
 import '../../../data/fixtures/live_fixture.dart';
@@ -35,6 +36,31 @@ void draftTests() {
     );
   });
   tearDown(() => f.dispose());
+
+  test('调整范围后新增渠道继承共用包和统一方式，不自动授权其他账号', () async {
+    final vm = PublishViewModel(f.repo, 1, () {});
+    addTearDown(vm.dispose);
+    final links = f.accounts.state.links;
+    vm.useVerified([links.first]);
+    final file = f.repo.library.packages.single;
+    vm.applyGroup(
+      identity: file.info.identity,
+      selected: {links.first.id},
+      hashes: [file.hash],
+      action: PublishAction.automatic,
+    );
+    vm.useVerified(links);
+    final rows = f.repo.read(1).rows;
+    expect(rows.map((r) => r.first), [file.hash, file.hash]);
+    expect(rows.map((r) => r.action), everyElement(PublishAction.automatic));
+    final offline = f.accounts.state.accounts.singleWhere((a) => !a.online);
+    final key = (identity: file.info.identity, market: offline.market);
+    f.requests.clear();
+    final result = await f.accounts.verify(1, {key: offline}, authorize: false);
+    expect(result.errors.keys, [key]);
+    expect(f.accounts.state.find(offline.id)!.online, isFalse);
+    expect(f.requests, isEmpty);
+  });
 
   test('两个应用独立自动保存，写入失败保留输入，离开后丢弃迟到的预检结果', () async {
     await f.add('other.apk', apk(id: 'cn.example.other'));
@@ -219,7 +245,7 @@ void draftTests() {
     expect(f.packages.protected, containsAll([left.hash, right.hash]));
   });
 
-  testWidgets('带包进入仅预选，批量应用与清除勾选互不影响，单独设置可恢复跟随', (tester) async {
+  testWidgets('共用包直接生效，保留单独设置，临时移出不解绑，重开保留本次范围', (tester) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(320, 420));
     await tester.pumpWidget(
@@ -237,53 +263,39 @@ void draftTests() {
       await tester.pumpAndSettle();
     }
 
-    await tap('用此包准备发布');
-    expect(find.textContaining('已选 · pine-universal.apk'), findsOneWidget);
-    await tap('全选渠道');
-    await tap('返回');
-    expect(f.repo.has(1), isFalse);
-    await tap('用此包准备发布');
-    final apply = find.widgetWithText(FButton, '应用到所选渠道');
-    expect(tester.widget<FButton>(apply).onPress, isNull);
-    await tap('全选渠道');
-    await tap('提审 · 自动上架');
-    await tap('应用到所选渠道');
+    await tap('发布新版本');
+    await waitForVerification(tester);
+    expect(find.text('应用到所选渠道'), findsNothing);
+    await tap('设为共用');
+    final rows = f.repo.read(1).rows;
+    expect(rows, hasLength(2));
+    expect(
+      rows.map((r) => r.first),
+      everyElement(f.repo.library.packages.single.hash),
+    );
+    await tap('下一步：准备发布');
+    await tap('统一提审 · 审核通过后自动上架');
     expect(
       f.repo.read(1).rows.map((r) => r.action),
       everyElement(PublishAction.automatic),
     );
-    await tap('全选渠道');
-    await tap('开始预检（2）');
-    expect(find.textContaining('请先应用或放弃本次修改'), findsOneWidget);
-    await tap('取消全选');
-    expect(f.repo.read(1).rows, hasLength(2));
-    await tap('cn.example.pine');
-    final single = find.text('仅上传').last;
-    await tester.ensureVisible(single);
-    await tester.pumpAndSettle();
-    await tester.tap(single);
-    await tester.pumpAndSettle();
-    await tap('全选渠道');
-    await tap('应用到所选渠道');
-    expect(f.repo.read(1).rows.where((r) => r.actionOverride), hasLength(1));
-    await tap('全选渠道');
-    await tap('发布方式 · 改用批量设置');
-    expect(find.textContaining('应用后改为'), findsOneWidget);
-    await tap('应用到所选渠道');
-    expect(f.repo.read(1).rows.any((r) => r.actionOverride), isFalse);
-    await tap('添加安装包');
-    expect(find.text('返回发布配置'), findsOneWidget);
-    expect(find.text('选择已有安装包'), findsOneWidget);
-    expect(find.text('管理缓存'), findsNothing);
-    expect(find.text('渠道绑定'), findsNothing);
-    await tap('pine-universal.apk');
-    await tap('用此包准备发布');
-    expect(find.textContaining('已选 · pine-universal.apk'), findsOneWidget);
+    await tap('华为  ·  test-huawei · #1');
+    await tap('仅上传');
+    await tap('统一提审 · 审核通过后自动上架');
+    expect(f.repo.read(1).rows.first.action, PublishAction.upload);
+    await tap('恢复跟随统一方式');
+    expect(f.repo.read(1).rows.first.action, PublishAction.automatic);
+    await tap('上一步');
+    await tap('调整渠道');
+    await tap('小米 · test-xiaomi · #2');
+    await tap('确认并核验');
+    await waitForVerification(tester);
+    expect(f.repo.read(1).rows.single.market, Market.huawei);
+    expect(f.accounts.state.links, hasLength(2));
     await tap('返回');
-    expect(find.text('继续草稿'), findsOneWidget);
-    expect(f.repo.read(1).rows, hasLength(2));
-    expect(f.local.queue.tasks.batches(), isEmpty);
-    expect(tester.takeException(), isNull);
+    await tap('继续草稿');
+    await waitForVerification(tester);
+    expect(f.repo.read(1).rows, hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -366,10 +378,11 @@ void draftTests() {
       await tester.pumpAndSettle();
     }
 
-    await activate('用此包准备发布');
-    await activate('提审 · 自动上架');
-    await activate('全选渠道');
-    await activate('应用到所选渠道');
+    await activate('发布新版本');
+    await waitForVerification(tester);
+    await activate('设为共用');
+    await activate('下一步：准备发布');
+    await activate('统一提审 · 审核通过后自动上架');
     final vm = container.read(publishProvider(1));
     expect(vm.draft.rows, hasLength(2));
     await tester.runAsync(vm.check);
@@ -429,31 +442,22 @@ void onlineTests() {
     await tester.tap(find.text('继续草稿'));
     await tester.pumpAndSettle();
 
-    final file = find.text('pine.apk');
-    final upload = find.text('仅上传');
+    await waitForVerification(tester);
+    expect(find.text('pine.apk'), findsOneWidget);
+    final next = find.text('下一步：准备发布');
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    final upload = find.text('统一仅上传');
     final check = find.text('开始预检（1）');
-    expect(file.hitTestable(), findsOneWidget);
     expect(upload.hitTestable(), findsOneWidget);
     expect(check.hitTestable(), findsOneWidget);
-    expect(tester.getCenter(file).dx, lessThan(tester.getCenter(upload).dx));
-    expect(
-      tester.getTopLeft(find.text('通用更新说明')).dy,
-      greaterThan(tester.getBottomLeft(file).dy),
-    );
     await tester.tap(upload);
     await tester.pumpAndSettle();
     final draft = container.read(publishProvider(1)).draft;
     expect(draft.rows.single.action, PublishAction.upload);
-
-    await tester.binding.setSurfaceSize(const Size(320, 600));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('· 仅上传').hitTestable(), findsOneWidget);
     await tester.binding.setSurfaceSize(const Size(320, 420));
     await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(upload).dy,
-      greaterThan(tester.getBottomLeft(file).dy),
-    );
+    expect(find.textContaining('· 仅上传'), findsOneWidget);
     final position = tester.getCenter(check);
     await tester.ensureVisible(find.text('通用更新说明'));
     await tester.pumpAndSettle();
@@ -466,7 +470,7 @@ void onlineTests() {
     await tester.pumpAndSettle();
     expect(draft.rows.single.action, PublishAction.upload);
     expect(draft.notes, '修复已知问题');
-    expect(fixture.requests, isEmpty);
+    expect(fixture.calls('file'), isEmpty);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -508,10 +512,12 @@ void onlineTests() {
 
     expect(find.textContaining('模拟'), findsNothing);
     await tap('继续草稿');
+    await waitForVerification(tester);
     expect(find.text('真实发布'), findsOneWidget);
-    expect(fixture.requests, isEmpty);
+    expect(fixture.calls('file'), isEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
+    await tap('下一步：准备发布');
     await tap('开始预检（1）', io: true);
     expect(find.textContaining('线上版本'), findsOneWidget);
     const submit = '确认真实上传并提审';
@@ -525,8 +531,10 @@ void onlineTests() {
     expect(fixture.calls('file'), isEmpty);
     expect(fixture.local.queue.tasks.batches(), isEmpty);
     await tap('取消确认');
+    await tap('上一步');
     await tap('返回');
     await tap('继续草稿');
+    await waitForVerification(tester);
     expect(find.text('真实发布'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

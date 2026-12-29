@@ -76,7 +76,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('账号详情定位绑定的包标识，切换平台后可管理账号并返回', (t) async {
+  testWidgets('账号详情定位绑定的包标识，多平台同页可管理账号并返回', (t) async {
     await repo.save(
       alias: '松林科技',
       market: Market.huawei,
@@ -91,11 +91,11 @@ void main() {
     await launch(t);
     await tap(t, '渠道账号');
     await tap(t, '松林科技 · #1');
-    expect(find.text('真实连接已关闭'), findsOneWidget);
+    expect(find.text('等待核验应用'), findsOneWidget);
     await tap(t, '松林笔记1');
-    expect(find.text('已绑定 1 个渠道'), findsOneWidget);
-    await tap(t, 'cn.example.pine2');
-    expect(find.text('暂无可用的 iOS 账号'), findsOneWidget);
+    expect(find.text('华为 · 松林科技 · #1'), findsOneWidget);
+    expect(find.textContaining('cn.example.pine2'), findsOneWidget);
+    expect(find.text('Apple'), findsOneWidget);
     expect(find.text('选择渠道账号'), findsNothing);
     final manage = Focus.of(t.element(find.text('管理渠道账号')));
     for (var i = 0; i < 4 && !manage.hasFocus; i++) {
@@ -107,7 +107,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('导入备份'), findsOneWidget);
     await tap(t, '返回');
-    expect(find.text('暂无可用的 iOS 账号'), findsOneWidget);
+    expect(find.text('Apple'), findsOneWidget);
     await tap(t, '返回');
     await tap(t, '停用账号');
     expect(repo.state.accounts.single.enabled, isTrue);
@@ -119,6 +119,9 @@ void main() {
 
   testWidgets('账号读取失败只重试账号，不销毁已打开的本地会话', (t) async {
     var opens = 0;
+    final db = store.tasks.db;
+    db.execute('ALTER TABLE credential_cleanup RENAME TO unavailable');
+
     await t.pumpWidget(
       ProviderScope(
         overrides: [
@@ -131,8 +134,6 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    final db = store.tasks.db;
-    db.execute('ALTER TABLE credential_cleanup RENAME TO unavailable');
     await tap(t, '渠道账号');
     expect(find.text('重试'), findsOneWidget);
     db.execute('ALTER TABLE unavailable RENAME TO credential_cleanup');

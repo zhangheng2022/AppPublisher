@@ -118,7 +118,7 @@ class _FieldsState extends State<_Fields> {
               title: market.label,
               description: editing
                   ? (replace ? '更换凭证后需要重新验证绑定。' : '保留原凭证，可单独修改账号名称。')
-                  : '凭证只保存在本机。保存后可在账号详情开启真实连接。',
+                  : '凭证只保存在本机。在应用的渠道配置中确认后才会查询商店。',
             ),
             FTextField(
               label: const Text('账号名称'),

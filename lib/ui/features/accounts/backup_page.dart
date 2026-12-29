@@ -276,7 +276,7 @@ class _BackupState extends State<BackupPage> {
                       for (final row in plan.rows.where((r) => r.skip))
                         '${row.market.label} · ${row.original} 已按选择跳过',
                       ...conflicts,
-                      '请在「渠道绑定」核验恢复的绑定。',
+                      '请在「渠道配置」核验恢复的绑定。',
                     ].join('\n');
                   }),
             child: const Text('确认导入'),

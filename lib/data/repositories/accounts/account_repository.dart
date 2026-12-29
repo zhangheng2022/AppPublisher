@@ -187,14 +187,90 @@ class AccountRepository {
           remote: remote,
         );
         _latest(current, usable: true);
-        final result = Lookup(current, target, List.unmodifiable([info.app]));
+        final result = Lookup(
+          current,
+          target,
+          List.unmodifiable([info.app]),
+          version: info.version,
+        );
         _proof[result] = true;
         return result;
       } on StoreFailure catch (e) {
         throw AccountError(e.message);
       }
     }
-    throw const AccountError('请确认应用归属并开启账号连接');
+    throw const AccountError('请在渠道配置中确认账号并核验应用');
+  }
+
+  // Only an explicit selection may authorize new accounts or change a binding.
+  Future<({Map<Channel, String> errors, Map<Channel, Lookup> results})> verify(
+    int appId,
+    Map<Channel, Account> selection, {
+    required bool authorize,
+  }) async {
+    if (selection.isEmpty) throw const AccountError('请至少选择一个渠道');
+    final before = state;
+    final errors = <Channel, String>{};
+    final results = <Channel, Lookup>{};
+    final authorized = <int, Account>{};
+    for (final MapEntry(key: key, value: a) in selection.entries) {
+      final target = (appId: appId, identity: key.identity);
+      final old = before.current(target, key.market);
+      try {
+        if (key.market != a.market ||
+            key.identity.platform != a.market.platform ||
+            !store.owns(target)) {
+          throw const AccountError('请核对渠道和应用标识');
+        }
+        var current = authorized[a.id] ?? _latest(a, usable: true);
+        if (!authorize &&
+            (!current.online ||
+                old?.accountId != current.id ||
+                old?.matched != true)) {
+          throw const AccountError('请选择账号后确认并核验');
+        }
+        if (!current.online) {
+          connect(current, true);
+          current = authorized[a.id] = state.find(a.id)!;
+        }
+        final same = old?.accountId == a.id;
+        final known = same && old!.remote.remoteId.isNotEmpty
+            ? old.remote.remoteId
+            : null;
+        final lookup = await query(current, target, remote: known);
+        final remote = lookup.candidates.single;
+        _validate(current, target, remote);
+        if (known != null && remote.remoteId != known) {
+          throw const AccountError('商店应用 ID 已变化，请核对原绑定');
+        }
+        results[key] = lookup;
+      } on AccountError catch (e) {
+        errors[key] = e.message;
+      }
+    }
+    if (errors.isNotEmpty) return (errors: errors, results: results);
+    store.transaction(() {
+      final latest = state;
+      for (final key in selection.keys) {
+        final evidence = results[key]!;
+        final a = evidence.account;
+        final target = evidence.target;
+        final remote = evidence.candidates.single;
+        _validate(a, target, remote);
+        final old = before.current(target, a.market);
+        if (latest.current(target, a.market)?.id != old?.id) {
+          throw const AccountError('绑定已变化，请重新核验');
+        }
+        if (old != null &&
+            old.matched &&
+            old.accountId == a.id &&
+            old.remote.remoteId == remote.remoteId) {
+          continue;
+        }
+        store.bind(a, target, remote, true, replace: old?.id);
+      }
+    });
+    return (errors: errors, results: results);
   }
 
   void _validate(Account account, AppTarget target, StoreApp app) {

@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../data/models/packages.dart';
+import '../../../data/services/packages/package_reader.dart';
 import '../../publisher_shell.dart';
 import '../../shared/file_size.dart';
 import '../../shared/sections.dart';
@@ -12,53 +13,96 @@ import '../releases/queue_list.dart';
 import 'import_panel.dart';
 import 'library_view_model.dart';
 
-class AppsPage extends ConsumerWidget {
-  const AppsPage({super.key});
+class AppForm extends ConsumerStatefulWidget {
+  const AppForm({this.appId, super.key});
+  final int? appId;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppForm> createState() => _AppFormState();
+}
+
+class _AppFormState extends ConsumerState<AppForm> {
+  String? error;
+  String? name;
+  final identifiers = <String, String>{};
+  @override
+  Widget build(BuildContext context) {
     final library = ref.watch(libraryProvider).value?.library;
+    final appId = widget.appId;
+    final existing = appId == null
+        ? <Identity>[]
+        : library?.identities(appId).toList() ?? [];
     return PublisherPage(
-      title: '应用列表',
+      title: appId == null ? '创建应用' : '编辑应用',
+      backTo: '/',
+      maxWidth: 720,
       children: [
-        const ImportPanel(),
-        const SizedBox(height: 24),
-        if (library != null) ...[
-          SectionHeading('本地应用 · ${library.apps.length}'),
-          const SizedBox(height: 8),
-          if (library.apps.isEmpty) const Text('导入安装包后，在这里管理各个版本。'),
-          for (final entry in library.apps.entries)
-            Builder(
-              builder: (context) {
-                final files = library.forApp(entry.key);
-                final identities = files.map((p) => p.info.identity).toSet();
-                final icon = files.map((p) => p.info.icon).nonNulls.firstOrNull;
-                const fallback = Icon(FLucideIcons.package);
-                return FItem(
-                  prefix: icon == null
-                      ? fallback
-                      : Image.memory(
-                          icon,
-                          width: 32,
-                          height: 32,
-                          errorBuilder: (_, _, _) => fallback,
-                        ),
-                  title: Text(
-                    entry.value,
-                    maxLines: 4,
-                    style: context.theme.typography.body.md.copyWith(
-                      fontWeight: .w600,
+        if (library == null)
+          const Text('正在打开应用…')
+        else
+          TaskPanel(
+            children: [
+              FTextField(
+                label: const Text('应用名称'),
+                hint: '仅在本机显示',
+                control: .managed(
+                  initial: TextEditingValue(text: library.apps[appId] ?? ''),
+                  onChange: (v) => name = v.text,
+                ),
+              ),
+              const Text('至少填写一个平台的包标识。可稍后补充其他平台。'),
+              for (final id in existing)
+                Text('${id.platform} · ${id.identifier}'),
+              for (final platform in ['Android', 'iOS'])
+                if (!existing.any((id) => id.platform == platform))
+                  FTextField(
+                    label: Text(
+                      platform == 'Android' ? 'Android 包名' : 'iOS Bundle ID',
+                    ),
+                    hint: 'com.example.app',
+                    control: .managed(
+                      onChange: (v) => identifiers[platform] = v.text.trim(),
                     ),
                   ),
-                  subtitle: Text(
-                    '${identities.map((id) => id.platform).toSet().join(' / ')} · ${files.length} 个安装包\n${identities.map((id) => id.identifier).join(' · ')}',
-                    maxLines: 6,
-                  ),
-                  suffix: const Icon(FLucideIcons.chevronRight),
-                  onPress: () => context.push('/apps/${entry.key}'),
-                );
-              },
-            ),
-        ],
+              if (error != null)
+                Text(
+                  error!,
+                  style: TextStyle(color: context.theme.colors.error),
+                ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FButton(
+                  mainAxisSize: .min,
+                  onPress: () {
+                    try {
+                      final id = ref.read(libraryProvider.notifier).saveApp(
+                        name ?? library.apps[appId] ?? '',
+                        [
+                          for (final entry in identifiers.entries)
+                            if (entry.value.isNotEmpty)
+                              (platform: entry.key, identifier: entry.value),
+                        ],
+                        appId: appId,
+                      );
+                      if (appId == null) {
+                        context.pushReplacement('/publish/$id');
+                      } else if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/apps/$id');
+                      }
+                    } catch (e) {
+                      setState(
+                        () => error = e is ImportFailure
+                            ? e.message
+                            : '保存失败，请检查本地数据后重试',
+                      );
+                    }
+                  },
+                  child: Text(appId == null ? '创建并选择渠道' : '保存应用'),
+                ),
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -69,7 +113,6 @@ class AppPage extends ConsumerWidget {
   final int id;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final picking = GoRouterState.of(context).extra == id;
     final library = ref.watch(libraryProvider).value?.library;
     final accounts = ref.watch(accountsProvider).value?.data;
     final items = library?.forApp(id) ?? const <LocalPackage>[];
@@ -88,25 +131,23 @@ class AppPage extends ConsumerWidget {
         if (items.isNotEmpty) ...[
           const SizedBox(height: 10),
           SectionHeading(
-            picking ? '选择已有安装包' : '安装包 · ${items.length} 份',
-            action: picking
-                ? null
-                : FButton(
-                    mainAxisSize: .min,
-                    variant: .ghost,
-                    size: .sm,
-                    prefix: items.length < 2
-                        ? null
-                        : Text(
-                            '缓存 ${fileSize(size)}  ',
-                            style: theme.typography.body.sm.copyWith(
-                              color: theme.colors.mutedForeground,
-                            ),
-                          ),
-                    onPress: () => context.push('/apps/$id/cache'),
-                    suffix: const Icon(FLucideIcons.chevronRight),
-                    child: const Text('管理缓存'),
-                  ),
+            '安装包 · ${items.length} 份',
+            action: FButton(
+              mainAxisSize: .min,
+              variant: .ghost,
+              size: .sm,
+              prefix: items.length < 2
+                  ? null
+                  : Text(
+                      '缓存 ${fileSize(size)}  ',
+                      style: theme.typography.body.sm.copyWith(
+                        color: theme.colors.mutedForeground,
+                      ),
+                    ),
+              onPress: () => context.push('/apps/$id/cache'),
+              suffix: const Icon(FLucideIcons.chevronRight),
+              child: const Text('管理缓存'),
+            ),
           ),
           for (final entry in groups.entries) ...[
             const SizedBox(height: 12),
@@ -131,7 +172,7 @@ class AppPage extends ConsumerWidget {
                             fontWeight: .w600,
                           ),
                         ),
-                        if (!picking && accounts != null)
+                        if (accounts != null)
                           for (final link in accounts.links.where(
                             (e) =>
                                 e.target.appId == id &&
@@ -164,15 +205,13 @@ class AppPage extends ConsumerWidget {
           ],
           const SizedBox(height: 10),
         ],
-        ImportPanel(preferred: id, secondary: items.isNotEmpty && !picking),
       ],
     );
     return PublisherPage(
       title: name ?? '应用详情',
       backTo: '/apps',
       maxWidth: 960,
-      backLabel: picking ? '返回发布配置' : '返回',
-      actions: name == null || picking
+      actions: name == null
           ? null
           : Wrap(
               spacing: 10,
@@ -183,30 +222,35 @@ class AppPage extends ConsumerWidget {
                   variant: .outline,
                   prefix: const Icon(FLucideIcons.link),
                   onPress: () => context.push('/apps/$id/channels'),
-                  child: const Text('渠道绑定'),
+                  child: const Text('渠道配置'),
                 ),
-                if (items.isNotEmpty)
-                  FButton(
-                    mainAxisSize: .min,
-                    suffix: const Icon(FLucideIcons.arrowRight),
-                    onPress: () => context.push('/publish/$id'),
-                    child: Text(
-                      ref.read(libraryProvider.notifier).hasDraft(id)
-                          ? '继续草稿'
-                          : '准备发布',
-                    ),
+                FButton(
+                  mainAxisSize: .min,
+                  variant: .outline,
+                  onPress: () => context.push('/apps/$id/edit'),
+                  child: const Text('编辑应用'),
+                ),
+                FButton(
+                  mainAxisSize: .min,
+                  suffix: const Icon(FLucideIcons.arrowRight),
+                  onPress: () => context.push('/publish/$id'),
+                  child: Text(
+                    ref.read(libraryProvider.notifier).hasDraft(id)
+                        ? '继续草稿'
+                        : '发布新版本',
                   ),
+                ),
               ],
             ),
       children: [
         if (name == null)
           const Text('未找到本地应用')
-        else if (picking)
-          packages
-        else
+        else ...[
+          for (final identity in library!.identities(id))
+            Text('${identity.platform} · ${identity.identifier}'),
           QueueList(
             appId: id,
-            headerBuilder: (active, _) => LayoutBuilder(
+            headerBuilder: (active) => LayoutBuilder(
               builder: (context, size) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -231,14 +275,14 @@ class AppPage extends ConsumerWidget {
               ),
             ),
           ),
+        ],
       ],
     );
   }
 }
 
 class PackagePage extends ConsumerStatefulWidget {
-  const PackagePage(this.hash, {this.assign = false, super.key});
-  final bool assign;
+  const PackagePage(this.hash, {super.key});
   final String hash;
   @override
   ConsumerState<PackagePage> createState() => _PackagePageState();
@@ -372,22 +416,14 @@ class _PackagePageState extends ConsumerState<PackagePage> {
               children: [
                 FButton(
                   mainAxisSize: .min,
-                  onPress: () => context.pushReplacement(
-                    '/apps/$appId/channels',
-                    extra: item.hash,
-                  ),
+                  onPress: () =>
+                      context.pushReplacement('/apps/$appId/channels'),
                   child: const Text('查看待恢复绑定'),
                 ),
                 FButton(
                   mainAxisSize: .min,
                   variant: .outline,
-                  onPress: () {
-                    if (widget.assign && context.canPop()) {
-                      context.pop();
-                    } else {
-                      setState(() => prompt = false);
-                    }
-                  },
+                  onPress: () => setState(() => prompt = false),
                   child: const Text('稍后处理'),
                 ),
               ],
@@ -399,7 +435,6 @@ class _PackagePageState extends ConsumerState<PackagePage> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              PackageAction(item, enabled: !state.busy, primary: !prompt),
               FButton(
                 mainAxisSize: .min,
                 variant: .outline,
@@ -471,8 +506,6 @@ class _PackagePageState extends ConsumerState<PackagePage> {
                       if (!context.mounted) return;
                       if (hasPending) {
                         setState(() => prompt = true);
-                      } else if (widget.assign && context.canPop()) {
-                        context.pop();
                       }
                     },
               child: const Text('确认归属'),

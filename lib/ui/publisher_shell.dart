@@ -8,18 +8,16 @@ import 'package:go_router/go_router.dart';
 import 'features/updates/update_controller.dart';
 
 enum Destination {
-  home('/', '发布工作台', FLucideIcons.cloudUpload),
-  apps('/apps', '应用列表', FLucideIcons.layoutGrid),
+  apps('/', '应用管理', FLucideIcons.layoutGrid),
   releases('/releases', '发布记录', FLucideIcons.history),
   accounts('/accounts', '渠道账号', FLucideIcons.keyRound),
-  guide('/guide', '准备指南', FLucideIcons.bookOpen);
+  guide('/guide', '使用帮助', FLucideIcons.bookOpen);
 
   const Destination(this.path, this.label, this.icon);
   final String path;
   final String label;
   final IconData icon;
   String get shortLabel => switch (this) {
-    home => '工作台',
     apps => '应用',
     releases => '记录',
     accounts => '账号',
@@ -75,7 +73,7 @@ class PublisherShell extends ConsumerWidget {
     );
     final current = Destination.values.firstWhere(
       (d) => path == d.path || path.startsWith('${d.path}/'),
-      orElse: () => Destination.home,
+      orElse: () => Destination.apps,
     );
     final theme = context.theme;
     final brand = Row(
@@ -190,6 +188,7 @@ class PublisherPage extends StatelessWidget {
     this.onBack,
     this.maxWidth = 1056,
     this.actions,
+    this.header,
     this.footer,
     super.key,
   });
@@ -201,7 +200,7 @@ class PublisherPage extends StatelessWidget {
   final String backLabel;
   final VoidCallback? onBack;
   final double maxWidth;
-  final Widget? actions, footer;
+  final Widget? actions, header, footer;
 
   @override
   Widget build(BuildContext context) {
@@ -209,6 +208,11 @@ class PublisherPage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 560;
+        final pinHeader =
+            header != null &&
+            !narrow &&
+            constraints.maxHeight >= 540 &&
+            MediaQuery.textScalerOf(context).scale(14) <= 18;
         final inset = narrow ? 16.0 : 36.0;
         final short =
             constraints.maxHeight < 320 ||
@@ -268,6 +272,11 @@ class PublisherPage extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (pinHeader)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: header,
+                  ),
                 Expanded(
                   child: SingleChildScrollView(
                     padding: EdgeInsets.fromLTRB(
@@ -283,6 +292,7 @@ class PublisherPage extends StatelessWidget {
                           actions!,
                           const SizedBox(height: 16),
                         ],
+                        if (!pinHeader && header != null) header!,
                         ...children,
                         if (short && footer != null) footer!,
                       ],

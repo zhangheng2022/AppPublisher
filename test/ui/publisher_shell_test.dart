@@ -18,6 +18,7 @@ import 'package:http/testing.dart';
 
 import '../data/fixtures/package_fixtures.dart';
 import '../data/fixtures/live_fixture.dart';
+import 'features/wait_for_verification.dart';
 
 void main() {
   late LiveFixture f;
@@ -33,7 +34,6 @@ void main() {
     await f.repo.confirm(
       await f.repo.check(1),
       acceptSignature: true,
-      acceptPartial: true,
       acceptVersion: true,
     );
   });
@@ -68,7 +68,7 @@ void main() {
     queue.close();
   });
 
-  testWidgets('工作台优先展示待办，其次为草稿，队列刷新保留键盘焦点', (tester) async {
+  testWidgets('应用首页同时展示待办和草稿，队列刷新保留键盘焦点', (tester) async {
     final link = f.accounts.state.links.single;
     final draft = f.repo.read(1);
     draft.rows.add(
@@ -90,18 +90,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     final resume = find.text('继续草稿');
-    expect(
-      tester.getTopLeft(resume).dy,
-      lessThan(tester.getTopLeft(find.text('查看进度')).dy),
-    );
-    expect(find.text('选择安装包').hitTestable(), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    expect(find.text('查看进度').hitTestable(), findsOneWidget);
+    expect(find.text('创建应用').hitTestable(), findsOneWidget);
+    Focus.of(tester.element(resume)).requestFocus();
     await tester.pumpAndSettle();
     expect(Focus.of(tester.element(resume)).hasFocus, isTrue);
     f.local.queue.pause(1, true);
     await tester.pumpAndSettle();
-    final todo = find.text('查看待办批次');
-    expect(tester.getTopLeft(todo).dy, lessThan(tester.getTopLeft(resume).dy));
+    final todo = find.text('查看待办');
+    expect(tester.getTopLeft(todo).dx, lessThan(tester.getTopLeft(resume).dx));
     expect(Focus.of(tester.element(resume)).hasFocus, isTrue);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -152,6 +149,8 @@ void main() {
       for (final path in [
         '/',
         '/apps',
+        '/apps/new',
+        '/apps/1/edit',
         '/apps/1',
         '/apps/package/$hash',
         '/apps/1/cache',
@@ -171,6 +170,7 @@ void main() {
         '/publish/1',
       ]) {
         router.go(path);
+        if (path == '/publish/1') await waitForVerification(tester);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: path);
         expect(
@@ -208,7 +208,7 @@ void main() {
           final file = find.text('pine.apk');
           final signature = find.text('检测到签名，尚未验证');
           final queue = find.text('发布队列 · 1 批');
-          expect(find.text('准备发布').hitTestable(), findsOneWidget);
+          expect(find.text('发布新版本').hitTestable(), findsOneWidget);
           expect(
             tester.getTopLeft(file).dy,
             lessThan(tester.getTopLeft(queue).dy),
@@ -227,12 +227,12 @@ void main() {
               tester.getTopLeft(signature).dx,
               greaterThan(tester.getTopRight(file).dx),
             );
-            Focus.of(tester.element(find.text('渠道绑定'))).requestFocus();
+            Focus.of(tester.element(find.text('编辑应用'))).requestFocus();
             await tester.pumpAndSettle();
             await tester.sendKeyEvent(LogicalKeyboardKey.tab);
             await tester.pumpAndSettle();
             expect(
-              Focus.of(tester.element(find.text('准备发布'))).hasFocus,
+              Focus.of(tester.element(find.text('发布新版本'))).hasFocus,
               isTrue,
             );
           }

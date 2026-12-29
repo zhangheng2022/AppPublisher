@@ -61,6 +61,33 @@ void main() {
     return library().find(hash)!;
   }
 
+  test('无包建应用、追加平台、标识冲突回滚和指定平台导入', () async {
+    const android = (platform: 'Android', identifier: 'cn.example.pine');
+    const ios = (platform: 'iOS', identifier: 'cn.example.pine');
+    final invalid = throwsA(isA<ImportFailure>());
+    expect(() => repo.saveApp('松林', []), invalid);
+    expect(() => repo.saveApp(' ', [android]), invalid);
+    expect(
+      () => repo.saveApp('松林', [(platform: 'Android', identifier: 'broken')]),
+      invalid,
+    );
+    final id = repo.saveApp('松林', [android]);
+    expect(() => repo.saveApp('重复', [ios, android]), invalid);
+    expect(library().apps.length, 1);
+    expect(repo.owner(ios), isNull);
+    repo.saveApp('松林笔记', [ios], appId: id);
+    store.close();
+    open();
+    expect(library().identities(id), unorderedEquals([android, ios]));
+    expect(library().apps[id], '松林笔记');
+    final path = create('a.apk', apk());
+    await repo.importFiles([path], preferred: id, expected: ios);
+    expect(repo.state.batch.single.status, contains('不符'));
+    expect(library().packages, isEmpty);
+    await repo.importFiles([path], preferred: id, expected: android);
+    expect(library().forApp(id), hasLength(1));
+  });
+
   test('短暂的只读事务不应中断队列写入', () async {
     final ready = ReceivePort();
     addTearDown(ready.close);

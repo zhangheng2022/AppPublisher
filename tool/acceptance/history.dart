@@ -18,7 +18,6 @@ void main() {
     await f.repo.confirm(
       await f.repo.check(1),
       acceptVersion: true,
-      acceptPartial: true,
       acceptSignature: true,
     );
     final tasks = f.store.tasks;

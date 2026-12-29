@@ -14,16 +14,14 @@ import 'preflight_panel.dart';
 import 'publish_view_model.dart';
 import 'target_options.dart';
 
-part 'batch_panel.dart';
+import '../accounts/accounts_view_model.dart';
+import '../accounts/bindings_page.dart';
+import '../packages/import_panel.dart';
+import '../packages/library_view_model.dart';
+import '../../shared/sections.dart';
 
 class PublishPage extends ConsumerWidget {
-  const PublishPage(
-    this.appId, {
-    this.repair = false,
-    this.packageHash,
-    super.key,
-  });
-  final String? packageHash;
+  const PublishPage(this.appId, {this.repair = false, super.key});
   final bool repair;
   final int appId;
   @override
@@ -32,33 +30,31 @@ class PublishPage extends ConsumerWidget {
     if (!local.hasValue) {
       return PublisherPage(
         title: '准备发布',
-        children: [Text(local.hasError ? '无法打开草稿，请返回工作台重试' : '正在打开草稿…')],
+        children: [Text(local.hasError ? '无法打开草稿，请返回应用管理重试' : '正在打开草稿…')],
       );
     }
     return _Editor(
       ref.watch(publishProvider(appId)),
       repair,
-      packageHash,
       key: ValueKey(appId),
     );
   }
 }
 
-class _Editor extends StatefulWidget {
-  const _Editor(this.vm, this.repair, this.packageHash, {super.key});
-  final String? packageHash;
+class _Editor extends ConsumerStatefulWidget {
+  const _Editor(this.vm, this.repair, {super.key});
   final bool repair;
   final PublishViewModel vm;
   @override
-  State<_Editor> createState() => _EditorState();
+  ConsumerState<_Editor> createState() => _EditorState();
 }
 
-class _EditorState extends State<_Editor> {
+class _EditorState extends ConsumerState<_Editor> {
   PublishViewModel get vm => widget.vm;
-  bool clearing = false;
+  bool choosing = true, automatic = true, packages = true, clearing = false;
+  Map<Channel, Lookup> verified = {};
   int? expanded;
-  String? incoming;
-  var batchKey = GlobalKey<_BatchPanelState>();
+
   final repairKey = GlobalKey();
   final commonFocus = FocusNode();
   final notesFocus = FocusNode();
@@ -67,6 +63,7 @@ class _EditorState extends State<_Editor> {
   void fix(TargetCheck result) {
     expanded = result.target.linkId;
     repairIssue = result.errors.firstOrNull ?? '请核对发布方式';
+    packages = RegExp('版本|包|副本|签名|构建|架构').hasMatch(repairIssue!);
     vm.back();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = repairKey.currentContext;
@@ -91,11 +88,9 @@ class _EditorState extends State<_Editor> {
     });
   }
 
-  int generation = 0;
   @override
   void initState() {
     super.initState();
-    incoming = widget.packageHash;
     vm.prepare();
     expanded =
         (widget.repair ? vm.draft.rows.lastOrNull : vm.draft.rows.firstOrNull)
@@ -111,313 +106,373 @@ class _EditorState extends State<_Editor> {
     super.dispose();
   }
 
-  Future<void> navigate(String path, {String? hash}) async {
+  void adjust() {
     vm.save();
     if (vm.unsaved) return;
-    final pick = path == '/apps/${vm.appId}';
-    final file = await context.push<String>(
-      path,
-      extra: pick ? vm.appId : hash,
-    );
-    if (!mounted) return;
-    await vm.prepare();
-    if (!mounted) return;
+    vm.back();
     setState(() {
-      if (pick && file != null) {
-        incoming = file;
-        batchKey = GlobalKey<_BatchPanelState>();
-      }
+      automatic = false;
+      choosing = true;
+      repairIssue = null;
     });
-    if (pick && file != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final target = batchKey.currentContext;
-        if (mounted && target != null) Scrollable.ensureVisible(target);
-      });
+  }
+
+  void ready(List<AppLink> links, Map<Channel, Lookup> results) {
+    vm.useVerified(links);
+    setState(() {
+      verified = results;
+      choosing = false;
+      automatic = false;
+      packages = true;
+      expanded = widget.repair ? vm.draft.rows.lastOrNull?.linkId : null;
+    });
+  }
+
+  void assign(List<String> hashes) {
+    vm.refresh();
+    final messages = <String>[];
+    final rows = vm.draft.rows;
+    final matches = <Identity, Set<String>>{};
+    for (final hash in hashes) {
+      final p = vm.library.find(hash);
+      if (p == null) continue;
+      if (p.appId != vm.appId ||
+          !rows.any((row) => row.identity == p.info.identity)) {
+        messages.add('${p.filename} 与所选渠道或已确认签名不匹配，请检查归属');
+        continue;
+      }
+      (matches[p.info.identity] ??= {}).add(hash);
+    }
+    for (final entry in matches.entries) {
+      final files = entry.value.toList();
+      if (files.length > 1) {
+        final kinds = files
+            .map((h) => vm.library.find(h)!.info.apkKind)
+            .toSet();
+        if (files.length != 2 ||
+            !kinds.containsAll([ApkKind.arm32, ApkKind.arm64])) {
+          messages.add('${entry.key.identifier} 有多个安装包，请指定共用包或按渠道选择');
+          continue;
+        }
+        if (vm.library.find(files.first)!.info.apkKind == ApkKind.arm64) {
+          files.insert(0, files.removeLast());
+        }
+      }
+      final notes = vm.applyGroup(
+        identity: entry.key,
+        selected: {
+          for (final row in rows)
+            if (row.identity == entry.key) row.linkId,
+        },
+        hashes: files,
+        action: null,
+      );
+      messages.addAll(notes.where((m) => !m.contains('已换包')));
+    }
+    setState(() => vm.message = messages.isEmpty ? null : messages.join('\n'));
+  }
+
+  void next() {
+    vm.save();
+    if (vm.unsaved) return;
+    setState(() {
+      packages = false;
+      expanded = vm.draft.rows.length == 1 ? vm.draft.rows.first.linkId : null;
+      repairIssue = null;
+      vm.message = null;
+    });
+  }
+
+  Future<void> confirm() async {
+    await vm.confirm();
+    if (!mounted || vm.report != null || vm.error != null || !context.mounted) {
+      return;
+    }
+    if (vm.lastBatch case final int id) {
+      context.pushReplacement('/releases/batch/$id');
     }
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: vm,
-    builder: (context, _) {
-      final theme = context.theme;
-      final id = vm.appId;
-      final draft = vm.draft;
-      final name = vm.library.apps[id];
-      final review = vm.report != null;
-      final links = vm.accounts.links
-          .where((l) => l.target.appId == id)
-          .toList();
-      final selected = draft.rows;
-      final groups = Market.values.where(
-        (m) =>
-            selected.any((r) => r.market == m) ||
-            links.any((l) => vm.accounts.find(l.accountId)?.market == m),
-      );
-      return PublisherPage(
-        key: ValueKey(review),
-        publishing: true,
-        maxWidth: review ? 960 : 1056,
-        footer: review || name == null ? null : _footer(context),
-        title: review ? '发布预检' : '准备发布',
-        backLabel: review ? '返回修改' : '返回',
-        onBack: vm.busy
-            ? null
-            : () {
-                if (review) {
-                  vm.back();
-                  return;
-                }
-                vm.save();
-                if (vm.unsaved) return;
-                if (context.canPop()) {
-                  context.pop();
-                } else {
-                  context.go('/');
-                }
-              },
-        children: [
-          if (name == null)
-            const Text('未找到此应用，请返回工作台。')
-          else ...[
-            if (review) ...[
-              Text(
-                name,
-                style: theme.typography.display.lg.copyWith(fontWeight: .w600),
+  Widget build(BuildContext context) {
+    final libraryState = ref.watch(libraryProvider).value;
+    final importing = libraryState?.busy ?? false;
+    if (libraryState != null) vm.library = libraryState.library;
+    ref.listen(libraryProvider, (previous, current) {
+      if (!choosing &&
+          packages &&
+          previous?.value?.busy == true &&
+          current.value?.busy == false &&
+          ref.read(libraryProvider.notifier).batchTarget == vm.appId) {
+        final hashes = current.requireValue.batch
+            .map((item) => item.hash)
+            .nonNulls
+            .toList();
+        Future.microtask(() {
+          if (mounted && !choosing && packages) assign(hashes);
+        });
+      }
+    });
+    return ListenableBuilder(
+      listenable: vm,
+      builder: (context, _) {
+        final draft = vm.draft;
+        final name = vm.library.apps[vm.appId];
+        final rows = draft.rows;
+        final review = vm.report != null;
+        final busy = importing || vm.busy;
+        if (name == null) {
+          return const PublisherPage(
+            title: '准备发布',
+            backTo: '/',
+            children: [Text('未找到应用')],
+          );
+        }
+        if (choosing && vm.unsaved && vm.error != null) {
+          return PublisherPage(
+            title: '恢复草稿',
+            backTo: '/',
+            children: [Text(vm.error!), OptionButton('重试保存', false, vm.save)],
+          );
+        }
+        if (choosing && vm.busy) {
+          return const PublisherPage(
+            title: '准备发布',
+            children: [Text('正在检查草稿…')],
+          );
+        }
+        if (choosing) {
+          return BindingsPage(
+            vm.appId,
+            draft: draft,
+            automatic: automatic,
+            onVerified: ready,
+            onBack: () {
+              if (ref.read(accountsProvider).value?.busy == true) return;
+              if (verified.isNotEmpty) {
+                setState(() => choosing = false);
+              } else if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/');
+              }
+            },
+          );
+        }
+        final step = review
+            ? 2
+            : packages
+            ? 0
+            : 1;
+        const labels = ['导入安装包', '准备发布', '预检确认'];
+        final unified = rows.where((r) => !r.actionOverride);
+        final missing = rows
+            .where(
+              (r) => r.hashes.any(
+                (h) =>
+                    h == null ||
+                    !r.candidates(vm.library, vm.appId).any((p) => p.hash == h),
               ),
-              const SizedBox(height: 6),
-              const Text('确认后将上传到商店。选择提审的版本会同时送审。'),
-              const SizedBox(height: 18),
-            ],
-            if (vm.message case final String message) ...[
-              Text(
-                message,
-                style: theme.typography.body.md.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (vm.lastBatch case final int id)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OptionButton.action(
-                    '查看任务进度',
-                    true,
-                    () => context.push('/releases/batch/$id'),
-                  ),
-                ),
-              const SizedBox(height: 18),
-            ],
-            if (vm.error case final String error) ...[
-              Text(error, style: TextStyle(color: theme.colors.error)),
-              if (vm.unsaved)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OptionButton('重试保存', false, vm.save),
-                ),
-              const SizedBox(height: 12),
-            ],
-            if (review)
-              PreflightPanel(vm, fix)
-            else
-              ExcludeFocus(
-                excluding: vm.busy,
-                child: AbsorbPointer(
-                  absorbing: vm.busy,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+            )
+            .length;
+        return PublisherPage(
+          key: ValueKey(step),
+          title: labels[step],
+          publishing: true,
+          backLabel: step == 0 ? '返回' : '上一步',
+          onBack: () {
+            if (busy) return;
+            vm.save();
+            if (vm.unsaved) return;
+            if (review) {
+              vm.back();
+            } else if (!packages) {
+              setState(() {
+                packages = true;
+                expanded = null;
+                repairIssue = null;
+              });
+            } else if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/');
+            }
+          },
+          footer: review
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      _BatchPanel(
-                        vm,
-                        incoming,
-                        (hash) => navigate('/apps/$id/channels', hash: hash),
-                        addPackage: () => navigate('/apps/$id'),
-                        key: batchKey,
-                      ),
-                      if (groups.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 22),
-                          child: Text('还没有绑定渠道，请先点击“渠道绑定”。'),
+                      if (clearing) ...[
+                        const Text('清空当前草稿？保留渠道配置和安装包。'),
+                        OptionButton(
+                          '取消',
+                          false,
+                          () => setState(() => clearing = false),
                         ),
-                      for (final market in groups) ...[
-                        for (final row in selected.where(
-                          (r) => r.market == market,
-                        ))
-                          _selected(context, row),
-                        for (final link in links)
-                          if (vm.accounts.find(link.accountId)
-                              case final Account a
-                              when a.market == market &&
-                                  vm.selectedTarget(
-                                        market,
-                                        link.target.identity,
-                                      ) ==
-                                      null)
-                            FItem(
-                              prefix: Icon(
-                                a.online && link.matched
-                                    ? FLucideIcons.square
-                                    : FLucideIcons.lock,
-                              ),
-                              title: Text(
-                                '${market.label} · ${link.target.identity.identifier}',
-                                maxLines: 6,
-                              ),
-                              subtitle: Text(
-                                '${a.display} · ${!a.online
-                                    ? "请开启真实连接并重新核验"
-                                    : !a.usable
-                                    ? a.status
-                                    : link.status}',
-                              ),
-                              onPress: (!a.online || !link.matched || !a.usable)
-                                  ? null
-                                  : () {
-                                      repairIssue = null;
-                                      expanded = link.id;
-                                      vm.select(link, a);
-                                    },
-                            ),
-                      ],
-                      const SizedBox(height: 8),
-                      FTextField(
-                        key: ValueKey(generation),
-                        focusNode: commonFocus,
-                        label: Text(
-                          '通用更新说明',
-                          style: theme.typography.body.md.copyWith(
-                            fontWeight: .w600,
+                        FButton(
+                          mainAxisSize: .min,
+                          variant: .destructive,
+                          onPress: busy
+                              ? null
+                              : () {
+                                  vm.clear();
+                                  if (!vm.unsaved) context.go('/');
+                                },
+                          child: const Text('确定清空'),
+                        ),
+                      ] else ...[
+                        OptionButton(
+                          '清空草稿',
+                          false,
+                          busy ? null : () => setState(() => clearing = true),
+                        ),
+                        FButton(
+                          mainAxisSize: .min,
+                          onPress: busy || rows.isEmpty || missing > 0
+                              ? null
+                              : packages
+                              ? next
+                              : vm.check,
+                          child: Text(
+                            vm.busy
+                                ? '正在检查…'
+                                : packages
+                                ? '下一步：准备发布'
+                                : '开始预检（${rows.length}）',
                           ),
                         ),
-                        hint: '填写更新内容，各渠道可单独修改',
-                        minLines: 2,
-                        maxLines: 5,
-                        control: .managed(
-                          initial: TextEditingValue(text: draft.notes),
-                          onChange: (v) {
-                            if (v.text != draft.notes) {
-                              vm.edit(() => draft.notes = v.text, typing: true);
-                            }
-                          },
-                        ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
-              ),
-          ],
-        ],
-      );
-    },
-  );
-
-  Widget _footer(BuildContext context) {
-    final theme = context.theme;
-    final draft = vm.draft;
-    final selected = draft.rows;
-    final clearable = selected.isNotEmpty || draft.notes.isNotEmpty;
-    final reviews = selected
-        .where((r) => r.action != PublishAction.upload)
-        .length;
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: theme.colors.border)),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: LayoutBuilder(
-        builder: (context, size) {
-          final compact = size.maxWidth < 590;
-          final actions = Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.end,
-            spacing: 10,
-            runSpacing: 6,
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (clearing) ...[
-                OptionButton(
-                  '取消',
-                  false,
-                  () => setState(() => clearing = false),
-                ),
-                FButton(
-                  variant: .destructive,
-                  mainAxisSize: .min,
-                  onPress: vm.busy
-                      ? null
-                      : () {
-                          clearing = false;
-                          generation++;
-                          batchKey = GlobalKey<_BatchPanelState>();
-                          incoming = null;
-                          expanded = null;
-                          repairIssue = null;
-                          vm.clear();
-                        },
-                  child: const Text('确定清空'),
-                ),
+              SectionHeading(
+                name,
+                action: review
+                    ? null
+                    : OptionButton('调整渠道', false, busy ? null : adjust),
+              ),
+              const SizedBox(height: 8),
+              Text('${rows.length} 个渠道 · ${vm.unsaved ? "尚未保存" : "草稿已保存"}'),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                children: [
+                  for (final (i, label) in labels.indexed)
+                    FBadge(
+                      variant: i == step ? .primary : .secondary,
+                      child: Text('${i + 1}  $label'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+          children: [
+            if (vm.error case final String error) ...[
+              Text(error, style: TextStyle(color: context.theme.colors.error)),
+              if (vm.unsaved) OptionButton('重试保存', false, vm.save),
+            ],
+            if (review) ...[
+              const Text('请核对每个渠道的安装包与发布方式。确认后将上传，选择提审的版本会同时送审。'),
+              const SizedBox(height: 14),
+              PreflightPanel(vm, fix, confirm),
+            ] else ...[
+              if (packages) ...[
+                if (vm.message case final String message) Text(message),
+                if (missing > 0) Text('还有 $missing 个渠道需要选择有效安装包。'),
               ] else ...[
-                if (clearable)
-                  FButton(
-                    size: .sm,
-                    variant: .ghost,
-                    mainAxisSize: .min,
-                    prefix: const Icon(FLucideIcons.trash2),
-                    onPress: vm.busy
-                        ? null
-                        : () => setState(() => clearing = true),
-                    child: const Text('清空草稿'),
+                const Text('预检只查询商店，确认后才会上传。单独设置的渠道将保留原方式。'),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final action in [
+                      PublishAction.upload,
+                      PublishAction.automatic,
+                    ])
+                      OptionButton(
+                        action == PublishAction.upload
+                            ? '统一仅上传'
+                            : '统一提审 · 审核通过后自动上架',
+                        unified.isNotEmpty &&
+                            unified.every((r) => r.action == action),
+                        busy || unified.isEmpty
+                            ? null
+                            : () => vm.edit(() {
+                                for (final row in unified) {
+                                  row.action = action;
+                                }
+                              }),
+                      ),
+                  ],
+                ),
+                if (unified.isEmpty) const Text('所有渠道均已单独设置。展开渠道可恢复跟随统一方式。'),
+                if (rows.any(
+                  (r) =>
+                      r.market == Market.xiaomi &&
+                      r.action == PublishAction.upload,
+                ))
+                  const Text('小米上传即提审，请选择提审方式或移出本次发布。'),
+                const SizedBox(height: 14),
+                FTextField(
+                  readOnly: busy,
+                  focusNode: commonFocus,
+                  label: const Text('通用更新说明'),
+                  hint: '填写更新内容，各渠道可单独修改',
+                  minLines: 2,
+                  maxLines: 5,
+                  control: .managed(
+                    initial: TextEditingValue(text: draft.notes),
+                    onChange: (v) {
+                      if (v.text != draft.notes) {
+                        vm.edit(() => draft.notes = v.text, typing: true);
+                      }
+                    },
                   ),
-                FButton(
-                  mainAxisSize: .min,
-                  suffix: const Icon(FLucideIcons.arrowRight),
-                  onPress: selected.isEmpty || vm.busy
-                      ? null
-                      : () {
-                          final batch = batchKey.currentState;
-                          if (batch != null && batch.unapplied) {
-                            batch.showPending();
-                            return;
-                          }
-                          incoming = null;
-                          repairIssue = null;
-                          vm.check();
-                        },
-                  child: Text(vm.busy ? '预检中…' : '开始预检（${selected.length}）'),
                 ),
               ],
+              const SizedBox(height: 18),
+              if (rows.isEmpty) const Text('请点击「调整渠道」选择本次发布范围。'),
+              for (final identity in rows.map((r) => r.identity).toSet()) ...[
+                SectionHeading('${identity.platform} · ${identity.identifier}'),
+                if (packages) ...[
+                  const SizedBox(height: 8),
+                  ImportPanel(vm.appId, identity, key: ValueKey(identity)),
+                  const Text('选择共用包，或展开渠道单独更换。'),
+                  for (final p
+                      in rows
+                          .firstWhere((r) => r.identity == identity)
+                          .candidates(vm.library, vm.appId))
+                    FItem(
+                      prefix: const Icon(FLucideIcons.package),
+                      title: Text(p.filename, maxLines: 6),
+                      subtitle: Text(
+                        '${p.info.version} (${p.info.build}) · ${p.info.apkKind?.label ?? "IPA"} · ${p.info.signature.status.label}',
+                        maxLines: 5,
+                      ),
+                      suffix: const Text('设为共用'),
+                      onPress: busy ? null : () => assign([p.hash]),
+                    ),
+                ],
+                const SizedBox(height: 12),
+                for (final row in rows.where((r) => r.identity == identity))
+                  _selected(context, row),
+              ],
             ],
-          );
-          final help = Text(
-            clearing
-                ? '确定清空当前草稿？安装包与渠道绑定会保留。'
-                : vm.busy
-                ? '正在检查安装包和渠道…'
-                : selected.isEmpty
-                ? '选择发布目标后即可预检。'
-                : reviews > 0
-                ? '已选 $reviews 个提审目标。预检只查询商店，确认后才上传并提审。'
-                : '预检只查询商店，确认后才上传。',
-            style: theme.typography.body.sm.copyWith(
-              color: clearing
-                  ? theme.colors.error
-                  : theme.colors.mutedForeground,
-            ),
-          );
-          if (compact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [help, actions],
-            );
-          }
-          return Row(
-            spacing: 16,
-            children: [
-              Expanded(child: help),
-              actions,
-            ],
-          );
-        },
-      ),
+          ],
+        );
+      },
     );
   }
 
@@ -433,7 +488,11 @@ class _EditorState extends State<_Editor> {
       (hash) => hash == null ? null : vm.library.find(hash),
     );
     final version = files
-        .map((p) => p?.cached == true ? p!.info.version : '待选包')
+        .map(
+          (p) => p?.cached == true
+              ? '${p!.filename} · ${p.info.version} (${p.info.build})'
+              : '待选包',
+        )
         .toSet()
         .join(' / ');
     final theme = context.theme;
@@ -468,12 +527,16 @@ class _EditorState extends State<_Editor> {
                         '${link.remote.name} · ${link.remote.remoteId}',
                         maxLines: 6,
                       ),
-                    if (!open || size.maxWidth < 650)
-                      Text(
-                        '$version · ${row.action.label}',
-                        maxLines: 6,
-                        style: TextStyle(color: theme.colors.foreground),
-                      ),
+                    if (verified[(identity: row.identity, market: row.market)]
+                        case final Lookup lookup)
+                      Text('线上 ${lookup.version}'),
+                    Text(
+                      packages
+                          ? '$version${row.packageOverride ? " · 独立包" : ""}'
+                          : '$version · ${row.action.label}',
+                      maxLines: 6,
+                      style: TextStyle(color: theme.colors.foreground),
+                    ),
                   ],
                 ),
               ),
@@ -514,28 +577,11 @@ class _EditorState extends State<_Editor> {
                       row,
                       notesFocus,
                       actionFocus,
-                      key: ValueKey(row.linkId),
+                      packagesOnly: packages,
+                      key: ValueKey((row.linkId, packages)),
                     ),
                     if (repairIssue != null)
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          OptionButton(
-                            '补充安装包',
-                            false,
-                            () => navigate('/apps/${vm.appId}'),
-                          ),
-                          OptionButton(
-                            '检查绑定',
-                            false,
-                            () => navigate(
-                              '/apps/${vm.appId}/channels',
-                              hash: row.first,
-                            ),
-                          ),
-                        ],
-                      ),
+                      OptionButton('检查渠道', false, adjust),
                   ],
                 ),
               ),

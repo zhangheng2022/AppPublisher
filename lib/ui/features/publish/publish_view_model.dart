@@ -53,7 +53,6 @@ class PublishViewModel extends ChangeNotifier {
   int? lastBatch;
   bool get unsaved => repo.isUnsaved(draft);
   bool busy = false, signature = false, versions = false;
-  bool partial = false;
   bool _closed = false;
   int _visit = 0;
   Timer? _pending;
@@ -118,13 +117,8 @@ class PublishViewModel extends ChangeNotifier {
     }
   }
 
-  void acknowledge({
-    bool? signatureRisk,
-    bool? versionRisk,
-    bool? partialRisk,
-  }) {
+  void acknowledge({bool? signatureRisk, bool? versionRisk}) {
     if (busy) return;
-    partial = partialRisk ?? partial;
     signature = signatureRisk ?? signature;
     versions = versionRisk ?? versions;
     notifyListeners();
@@ -154,7 +148,7 @@ class PublishViewModel extends ChangeNotifier {
   }
 
   void _markEdited({bool typing = false}) {
-    partial = signature = versions = false;
+    signature = versions = false;
     message = null;
     report = null;
     repo.markEdited(draft);
@@ -183,6 +177,61 @@ class PublishViewModel extends ChangeNotifier {
   DraftTarget? selectedTarget(Market market, Identity identity) => draft.rows
       .where((r) => r.market == market && r.identity == identity)
       .firstOrNull;
+
+  void useVerified(List<AppLink> links) {
+    refresh();
+    final rows = <DraftTarget>[];
+    for (final link in links) {
+      final a = accounts.find(link.accountId)!;
+      final old = selectedTarget(a.market, link.target.identity);
+      if (old != null &&
+          old.linkId == link.id &&
+          old.accountRevision == a.revision &&
+          old.accountId == a.id &&
+          old.remoteId == link.remote.remoteId) {
+        rows.add(old);
+      } else {
+        final shared =
+            old ??
+            draft.rows
+                .where(
+                  (r) =>
+                      r.identity == link.target.identity &&
+                      !r.packageOverride &&
+                      (!r.dual || a.market.liveDual),
+                )
+                .firstOrNull;
+        final unified =
+            old ?? draft.rows.where((r) => !r.actionOverride).firstOrNull;
+        rows.add(
+          DraftTarget(
+            linkId: link.id,
+            market: a.market,
+            identifier: link.target.identity.identifier,
+            accountId: a.id,
+            accountRevision: a.revision,
+            remoteId: link.remote.remoteId,
+            first: shared?.first,
+            second: shared?.second,
+            dual: shared?.dual ?? false,
+            packageOverride: old?.packageOverride ?? false,
+            actionOverride: old?.actionOverride ?? false,
+            action: unified?.action ?? PublishAction.upload,
+            extras: old?.extras,
+            notes: old?.notes,
+            origin: old?.origin,
+          ),
+        );
+      }
+    }
+    if (!listEquals(rows, draft.rows)) {
+      edit(() {
+        draft.rows
+          ..clear()
+          ..addAll(rows);
+      });
+    }
+  }
 
   void select(AppLink link, Account account) {
     if (selectedTarget(account.market, link.target.identity) != null) return;
@@ -300,7 +349,7 @@ class PublishViewModel extends ChangeNotifier {
       }
       info.add(
         row.action == PublishAction.upload && market == Market.xiaomi
-            ? '小米不支持仅上传，预检将跳过'
+            ? '小米不支持仅上传，请改选提审或移出本次发布'
             : row.action.label,
       );
       messages.add('${market.label} · ${info.join(" · ")}');
@@ -318,7 +367,7 @@ class PublishViewModel extends ChangeNotifier {
   void back() {
     if (busy) return;
     report = null;
-    partial = signature = versions = false;
+    signature = versions = false;
     error = null;
     refresh();
     notifyListeners();
@@ -348,7 +397,6 @@ class PublishViewModel extends ChangeNotifier {
     await _run(() async {
       signature = false;
       versions = false;
-      partial = false;
       final checked = await repo.check(appId);
       if (visit == _visit) report = checked;
     });
@@ -359,7 +407,7 @@ class PublishViewModel extends ChangeNotifier {
     return !busy &&
         r != null &&
         r.included.isNotEmpty &&
-        (r.included.length == r.results.length || partial) &&
+        r.included.length == r.results.length &&
         (!r.signatureRisk || signature) &&
         (!r.versionRisk || versions);
   }
@@ -367,12 +415,12 @@ class PublishViewModel extends ChangeNotifier {
   Future<void> confirm() async {
     final r = report;
     if (r == null || !canConfirm) return;
+    lastBatch = null;
     await _run(() async {
       final id = await repo.confirm(
         r,
         acceptSignature: signature,
         acceptVersion: versions,
-        acceptPartial: partial,
       );
       report = null;
       draft = repo.read(appId);

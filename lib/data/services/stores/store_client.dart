@@ -112,7 +112,7 @@ class StoreAccess {
   }
 
   Future<StoreClient> open(Account account) async {
-    require(valid(account), '请先允许该账号连接商店并核对凭证');
+    require(valid(account), '请在渠道配置中重新核验账号和凭证');
     try {
       final key = db.credentials[account.id]!;
       final saved = object(jsonDecode((await vault.read(key))!));
@@ -179,7 +179,7 @@ class StoreClient {
     _http.close();
   }
 
-  void guard() => require(!closed && access.valid(account), '连接已关闭或账号已变更');
+  void guard() => require(!closed && access.valid(account), '授权已撤销或账号已变更');
 
   Future<Json> send(
     http.BaseRequest req, {

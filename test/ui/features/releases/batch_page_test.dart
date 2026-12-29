@@ -25,7 +25,6 @@ void main() {
     await f.repo.confirm(
       await f.repo.check(1),
       acceptSignature: true,
-      acceptPartial: true,
       acceptVersion: true,
     );
     await f.local.queue.tick();
@@ -34,7 +33,7 @@ void main() {
     );
   });
   tearDown(() => f.dispose());
-  testWidgets('损坏的确认快照不阻断工作台，详情禁止操作且保留原记录', (t) async {
+  testWidgets('损坏的确认快照不阻断应用首页，详情禁止操作且保留原记录', (t) async {
     final db = f.store.tasks.db;
     db.execute("UPDATE mock_confirmations SET payload='{' WHERE id=1");
     await t.pumpWidget(
@@ -44,7 +43,9 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(find.text('发布工作台'), findsWidgets);
+    expect(find.text('应用管理'), findsWidgets);
+    await t.tap(find.text('发布记录').first);
+    await t.pumpAndSettle();
     final damaged = find.textContaining('版本记录异常');
     await t.ensureVisible(damaged);
     await t.pumpAndSettle();
@@ -78,7 +79,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final batch = find.textContaining('  #1').first;
+    final batch = find.text('查看待办');
     await tester.ensureVisible(batch);
     await tester.pumpAndSettle();
     await tester.tap(batch);
@@ -96,7 +97,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('工作台和发布记录共享部分成功的批次，单独提审与取消', (tester) async {
+  testWidgets('应用首页和发布记录共享部分成功的批次，单独提审与取消', (tester) async {
     final q = f.local.queue;
     expect(q.tasks.job(1).phase, TaskPhase.staged);
     expect(q.tasks.job(2).phase, TaskPhase.waiting);
@@ -123,7 +124,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap('  #1');
+    await tap('查看待办');
     expect(find.textContaining('等待重试 1'), findsOneWidget);
     await tap('继续提审');
     expect(find.text('修复离线同步问题'), findsOneWidget);

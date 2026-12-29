@@ -56,7 +56,7 @@ void main() {
     one.edit(() => one.draft.notes = '待恢复');
     await t.pumpAndSettle();
     expect(one.unsaved, isTrue);
-    await t.tap(find.text('准备指南').first);
+    await t.tap(find.text('使用帮助').first);
     await t.pumpAndSettle();
     expect(router.routerDelegate.currentConfiguration.uri.path, '/guide');
     final two = c.read(publishProvider(2));

@@ -161,7 +161,7 @@ class UpdateController extends ChangeNotifier {
   String? _obstacle() {
     if (_idle.elapsed < const Duration(seconds: 30)) return '停止操作 30 秒后自动更新。';
     if (navigationReady?.call() != true) {
-      return '请先完成当前操作并返回工作台。';
+      return '请先完成当前操作并返回应用管理。';
     }
     final local = ref.read(localRepositories).value;
     if (local == null ||
