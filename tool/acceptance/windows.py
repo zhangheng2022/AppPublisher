@@ -19,7 +19,7 @@ RELEASE = BUILD / "windows/x64/runner/Release"
 VERSION = next(line.split()[1] for line in Path("pubspec.yaml").read_text(encoding="utf8").splitlines()
                if line.startswith("version:"))
 NAME = f"AppPublisher-{VERSION}-Windows-x64.zip"
-SCHEMA = 10
+SCHEMA = 11
 MARKER = b"synthetic-only-m9"
 EXE = "app_publisher.exe"
 

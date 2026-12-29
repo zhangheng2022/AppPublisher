@@ -116,6 +116,16 @@ class Library {
   final List<LocalPackage> packages;
   final Policy policy;
 
+  Iterable<int> similarApps(String name, Iterable<Identity> ids) {
+    final identifiers = ids.map((id) => id.identifier.toLowerCase()).toSet();
+    return apps.keys.where(
+      (app) =>
+          apps[app]!.trim().toLowerCase() == name.trim().toLowerCase() ||
+          identities(app)
+              .any((id) => identifiers.contains(id.identifier.toLowerCase())),
+    );
+  }
+
   Iterable<LocalPackage> forApp(int id) =>
       packages.where((item) => item.appId == id);
   LocalPackage? find(String hash) =>

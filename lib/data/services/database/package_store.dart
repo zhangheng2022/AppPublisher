@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../models/packages.dart';
+import '../../models/release_tasks.dart';
 import 'account_store.dart';
 import 'draft_store.dart';
 import 'task_store.dart';
@@ -58,6 +59,7 @@ class PackageStore {
       store._migrate();
       store._recover();
       store._finishCleanup();
+      store._cleanDeleted();
       return store;
     } catch (_) {
       db?.close();
@@ -105,12 +107,14 @@ class PackageStore {
     final policy = _db.select('SELECT * FROM policy WHERE id=1').single;
     return Library(
       {
-        for (final row in _db.select('SELECT id,name FROM apps ORDER BY name'))
+        for (final row in _db.select(
+          'SELECT id,name FROM apps WHERE id NOT IN (SELECT app FROM retired_apps) ORDER BY name',
+        ))
           row['id'] as int: row['name'] as String,
       },
       [
         for (final row in _db.select(
-          'SELECT * FROM packages ORDER BY imported DESC,rowid DESC',
+          'SELECT * FROM packages WHERE app IS NULL OR app NOT IN (SELECT app FROM retired_apps) ORDER BY imported DESC,rowid DESC',
         ))
           LocalPackage(
             hash: row['hash'] as String,
@@ -175,6 +179,7 @@ class PackageStore {
             now,
           ]);
         } else {
+          _requireActive(appId);
           _db.execute('UPDATE apps SET name=? WHERE id=?', [name, appId]);
           if (_db.updatedRows != 1) throw const ImportFailure('应用不存在');
         }
@@ -196,6 +201,92 @@ class PackageStore {
         return app;
       });
 
+  void _requireActive(int id) {
+    if (_db.select(
+      'SELECT 1 FROM apps WHERE id=? AND id NOT IN (SELECT app FROM retired_apps)',
+      [id],
+    ).isEmpty) {
+      throw const ImportFailure('应用已合并或删除，请返回应用管理');
+    }
+  }
+
+  void retireApp(int source, {int? destination}) {
+    transaction(() {
+      if (source == destination) throw const ImportFailure('请选择不同的应用');
+      for (final id in [source, ?destination]) {
+        _requireActive(id);
+        if (drafts.unsaved.any((d) => d.appId == id)) {
+          throw const ImportFailure('有尚未保存的草稿，请先保存');
+        }
+        if (tasks
+            .summaries(app: id)
+            .expand((b) => b.jobs)
+            .any(
+              (j) =>
+                  !j.phase.terminal ||
+                  j.stage != null && !j.stage!.finished ||
+                  j.phase == TaskPhase.submitted && j.stage == null,
+            )) {
+          throw const ImportFailure('有未结束的发布、审核或上架任务，请先到发布记录处理');
+        }
+      }
+      if (destination != null) {
+        drafts.merge(source, destination);
+        for (final table in ['bindings', 'packages', 'identities']) {
+          _db.execute('UPDATE $table SET app=? WHERE app=?', [
+            destination,
+            source,
+          ]);
+        }
+        _db.execute('UPDATE retired_apps SET successor=? WHERE successor=?', [
+          destination,
+          source,
+        ]);
+      } else {
+        _db.execute('DELETE FROM bindings WHERE app=?', [source]);
+        _db.execute('DELETE FROM identities WHERE app=?', [source]);
+      }
+      _db.execute('DELETE FROM draft_targets WHERE app=?', [source]);
+      _db.execute('DELETE FROM drafts WHERE app=?', [source]);
+      if (destination == null) {
+        final protected = {...drafts.protected, ...tasks.protected};
+        for (final row in _db.select('SELECT hash FROM packages WHERE app=?', [
+          source,
+        ])) {
+          final hash = row['hash'] as String;
+          copy(hash);
+          if (protected.contains(hash)) {
+            throw const ImportFailure('安装包仍被其他草稿或任务使用');
+          }
+        }
+      }
+      _db.execute('INSERT INTO retired_apps VALUES(?,?)', [
+        source,
+        destination,
+      ]);
+    });
+    if (destination == null) _cleanDeleted();
+  }
+
+  // Commit the removal first. A locked copy will be retried at next startup.
+  void _cleanDeleted() {
+    for (final row in _db.select('''
+      SELECT hash FROM packages WHERE app IN (SELECT app FROM retired_apps)
+        AND (cached=1 OR hash NOT IN (SELECT hash FROM release_files))
+    ''')) {
+      final hash = row['hash'] as String;
+      try {
+        _removeCopy(hash);
+        _db.execute(
+          'DELETE FROM packages WHERE hash=? AND hash NOT IN (SELECT hash FROM release_files)',
+          [hash],
+        );
+      } on FileSystemException {
+        continue;
+      }
+    }
+  }
+
   void register(
     String hash,
     String name,
@@ -212,6 +303,7 @@ class PackageStore {
       '''
       INSERT INTO packages VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(hash) DO UPDATE SET used=excluded.used, apk_kind=excluded.apk_kind,
+        app=CASE WHEN packages.app IN (SELECT app FROM retired_apps) THEN excluded.app ELSE packages.app END,
         signature=CASE WHEN excluded.signature='detected' THEN signature ELSE excluded.signature END,
         signer=coalesce(excluded.signer,signer)
     ''',
@@ -271,6 +363,7 @@ class PackageStore {
         ]);
         appId = _db.lastInsertRowId;
       }
+      _requireActive(appId!);
       if (known == null) {
         _db.execute('INSERT INTO identities VALUES(?,?,?,?)', [
           id.platform,

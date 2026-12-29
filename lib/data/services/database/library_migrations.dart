@@ -2,7 +2,7 @@ part of 'package_store.dart';
 
 extension _LibraryMigrations on PackageStore {
   void _migrate() {
-    const version = 10;
+    const version = 11;
     if (_db.userVersion > version) {
       throw const ImportFailure('请使用新版 AppPublisher 打开此数据库');
     }
@@ -15,6 +15,9 @@ extension _LibraryMigrations on PackageStore {
     transaction(() {
       _db.execute('''
         CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS retired_apps(
+          app INTEGER PRIMARY KEY REFERENCES apps,
+          successor INTEGER REFERENCES apps CHECK (successor <> app));
         CREATE TABLE IF NOT EXISTS identities(platform TEXT, identifier TEXT, app INTEGER NOT NULL REFERENCES apps, confirmed INTEGER NOT NULL, PRIMARY KEY(platform,identifier));
         CREATE TABLE IF NOT EXISTS packages(
           hash TEXT PRIMARY KEY, filename TEXT NOT NULL, size INTEGER NOT NULL, platform TEXT NOT NULL, identifier TEXT NOT NULL,

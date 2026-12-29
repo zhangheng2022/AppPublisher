@@ -11,6 +11,7 @@ import '../../../data/repositories/releases/release_queue.dart';
 import '../../../data/models/review.dart';
 import '../../shared/option_button.dart';
 import '../publish/publish_view_model.dart';
+import '../packages/library_view_model.dart';
 import 'release_date.dart';
 
 enum _ReviewAction { manual, release, repair }
@@ -94,6 +95,9 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
   @override
   Widget build(BuildContext context) {
     final j = job, r = j.review!, theme = context.theme;
+    final deleted =
+        ref.watch(libraryProvider).value?.library.apps.containsKey(j.app) ==
+        false;
     final waiting = busy || q.reviewing(j.id);
     final limited = r.limited > q.now;
     final quiet = theme.typography.body.sm.copyWith(
@@ -132,7 +136,9 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
         if (r.error.isNotEmpty)
           Text(r.error, style: TextStyle(color: theme.colors.error)),
         if (limited) Text('商店限流至 ${releaseDate(r.limited)}'),
-        if (action == null)
+        if (deleted)
+          const Text('本地应用已删除，仅保留发布记录。')
+        else if (action == null)
           Wrap(
             spacing: 6,
             runSpacing: 6,

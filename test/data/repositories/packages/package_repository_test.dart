@@ -106,11 +106,11 @@ void main() {
     final dir = Directory('${temp.path}/future')..createSync();
     final path = '${dir.path}/library.sqlite';
     sqlite3.open(path)
-      ..userVersion = 11
+      ..userVersion = 12
       ..close();
     expect(() => PackageStore.open(dir), throwsA(isA<ImportFailure>()));
     final db = sqlite3.open(path);
-    expect(db.userVersion, 11);
+    expect(db.userVersion, 12);
     expect(db.select('SELECT name FROM sqlite_master'), isEmpty);
     db.userVersion = 0;
     db.close();

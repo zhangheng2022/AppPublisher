@@ -257,16 +257,20 @@ class TaskStore {
     }
   }
 
-  static const _join = '''
-    SELECT j.*,b.paused AS batch_pause,c.app,c.live,c.payload,c.created,s.value AS consent,v.stage,v.source,v.revision AS review_revision,v.checked,v.due AS review_due,v.limited,v.failures,v.detail,v.error,v.intent,v.release_receipt FROM release_jobs j
-      JOIN release_batches b ON b.id=j.batch JOIN mock_confirmations c ON c.id=b.id LEFT JOIN reviews v ON v.job=j.id
+  // Keep the confirmed app ID immutable. Only the history owner follows merges.
+  static const _owner = 'COALESCE(retired.successor,c.app)';
+  static const _history = 'LEFT JOIN retired_apps retired ON retired.app=c.app';
+  static const _join =
+      '''
+    SELECT j.*,b.paused AS batch_pause,c.app AS original_app,$_owner AS app,c.live,c.payload,c.created,s.value AS consent,v.stage,v.source,v.revision AS review_revision,v.checked,v.due AS review_due,v.limited,v.failures,v.detail,v.error,v.intent,v.release_receipt FROM release_jobs j
+      JOIN release_batches b ON b.id=j.batch JOIN mock_confirmations c ON c.id=b.id $_history LEFT JOIN reviews v ON v.job=j.id
       LEFT JOIN remote_steps s ON s.job=j.id AND s.step='consent' ''';
 
   ReleaseTask _read(Row r, {List<Row>? fileRows}) {
     final batch = jsonDecode(r['payload'] as String) as Map<String, dynamic>;
     if (r['live'] != 1 ||
         batch['environment'] != 'live' ||
-        batch['app'] != r['app']) {
+        batch['app'] != r['original_app']) {
       throw const DraftError('任务环境或应用不匹配');
     }
     final data =
@@ -381,7 +385,7 @@ class TaskStore {
     final files = <int, List<Row>>{};
     for (final row in db.select('''
       SELECT f.* FROM release_files f JOIN release_jobs j ON j.id=f.job
-      JOIN mock_confirmations c ON c.id=j.batch $filter ORDER BY f.job,f.position
+      JOIN mock_confirmations c ON c.id=j.batch $_history $filter ORDER BY f.job,f.position
     ''', args)) {
       (files[row['job'] as int] ??= []).add(row);
     }
@@ -405,12 +409,12 @@ class TaskStore {
     final result = <BatchSummary>[];
     for (final r in db.select(
       '''
-      SELECT j.batch,c.app,a.name,c.created,j.market,j.phase,j.paused,b.paused AS batch_pause,
+      SELECT j.batch,$_owner AS app,a.name,c.created,j.market,j.phase,j.paused,b.paused AS batch_pause,
              v.stage,v.source,v.error
       FROM release_jobs j JOIN release_batches b ON b.id=j.batch
-      JOIN mock_confirmations c ON c.id=b.id JOIN apps a ON a.id=c.app
+      JOIN mock_confirmations c ON c.id=b.id $_history JOIN apps a ON a.id=$_owner
       LEFT JOIN reviews v ON v.job=j.id
-      WHERE c.live=1 ${app == null ? '' : 'AND c.app=?'}
+      WHERE c.live=1 ${app == null ? '' : 'AND $_owner=?'}
       ORDER BY j.batch DESC,j.slot''',
       [?app],
     )) {
@@ -462,7 +466,7 @@ class TaskStore {
   }
 
   List<ReleaseBatch> batches({int? id, int? app}) {
-    final where = [if (id != null) 'j.batch=?', if (app != null) 'c.app=?'];
+    final where = [if (id != null) 'j.batch=?', if (app != null) '$_owner=?'];
     final filter = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
     final args = [?id, ?app];
     final files = _files(filter, args);

@@ -25,7 +25,7 @@ void main() {
     await f.local.close();
     f.open();
     final updated = f.store.tasks.db;
-    expect(updated.userVersion, 10);
+    expect(updated.userVersion, 11);
     expect(updated.select('SELECT * FROM pending_bindings'), isEmpty);
     expect(updated.select('SELECT * FROM drafts').single['notes'], 'keep');
     expect(updated.select('SELECT * FROM release_batches'), hasLength(1));
@@ -58,7 +58,7 @@ void main() {
     await f.local.close();
     f.open();
     final upgraded = f.store.tasks.db;
-    expect(upgraded.userVersion, 10);
+    expect(upgraded.userVersion, 11);
     for (final table in [
       'release_jobs',
       'release_files',

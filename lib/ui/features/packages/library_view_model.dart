@@ -8,6 +8,8 @@ import '../../../data/models/packages.dart';
 import '../../../data/repositories/packages/package_repository.dart';
 import '../../../data/services/packages/package_reader.dart';
 import '../../../app/local_repositories.dart';
+import '../accounts/accounts_view_model.dart';
+import '../publish/publish_view_model.dart';
 
 final libraryProvider = AsyncNotifierProvider<LibraryViewModel, LibraryState>(
   LibraryViewModel.new,
@@ -131,6 +133,21 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
 
   int saveApp(String name, List<Identity> additions, {int? appId}) =>
       _repo.saveApp(name, additions, appId: appId);
+
+  void retireApp(int source, {int? destination}) {
+    final ids = {source, ?destination};
+    if (ref.read(accountsProvider).value?.busy != false ||
+        ref
+            .read(openDrafts)
+            .any((vm) => ids.contains(vm.appId) && (vm.busy || vm.unsaved))) {
+      throw const ImportFailure('请等待账号核验、预检或草稿保存完成后重试');
+    }
+    _repo.retireApp(source, destination: destination);
+    for (final id in ids) {
+      ref.invalidate(publishProvider(id));
+    }
+    ref.invalidate(accountsProvider);
+  }
 
   bool confirm(String hash, {int? appId, String? name}) =>
       _apply(() => _repo.confirm(hash, appId: appId, name: name));

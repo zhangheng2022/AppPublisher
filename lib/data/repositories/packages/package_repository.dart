@@ -274,6 +274,21 @@ class PackageRepository {
     return id;
   }
 
+  void retireApp(int source, {int? destination}) {
+    if (_busy || _closed) throw const ImportFailure('请等待安装包导入完成');
+    if (_library.forApp(source).any((p) => _references.containsKey(p.hash))) {
+      throw const ImportFailure('安装包仍在使用，请先关闭安装包详情');
+    }
+    _store.retireApp(source, destination: destination);
+    if (_preferred == source) {
+      _preferred = null;
+      _expected = null;
+      _batch = [];
+      _paths = [];
+    }
+    _refresh();
+  }
+
   int? owner(Identity id) => _store.owner(id);
 
   void confirm(String hash, {int? appId, String? name}) {

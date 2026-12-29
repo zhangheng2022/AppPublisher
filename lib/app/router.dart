@@ -10,6 +10,7 @@ import '../ui/features/accounts/remove_account_page.dart';
 import '../ui/features/guide/guide_page.dart';
 import '../ui/features/home/home_page.dart';
 import '../ui/features/packages/apps_page.dart';
+import '../ui/features/packages/manage_app_page.dart';
 import '../ui/features/packages/cache_page.dart';
 import '../ui/features/publish/publish_page.dart';
 import '../ui/features/releases/releases_page.dart';
@@ -59,6 +60,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/apps/:id/cache',
             builder: (_, state) => CachePage(id(state)),
           ),
+          for (final action in ['merge', 'delete'])
+            GoRoute(
+              path: '/apps/:id/$action',
+              builder: (_, state) =>
+                  ManageAppPage(id(state), merging: action == 'merge'),
+            ),
           GoRoute(path: '/apps/:id', builder: (_, state) => AppPage(id(state))),
           GoRoute(
             path: '/publish/:id',

@@ -23,6 +23,14 @@ class AppForm extends ConsumerStatefulWidget {
 class _AppFormState extends ConsumerState<AppForm> {
   String? error;
   String? name;
+  bool warned = false;
+  void changed() {
+    setState(() {
+      warned = false;
+      error = null;
+    });
+  }
+
   final identifiers = <String, String>{};
   @override
   Widget build(BuildContext context) {
@@ -31,6 +39,51 @@ class _AppFormState extends ConsumerState<AppForm> {
     final existing = appId == null
         ? <Identity>[]
         : library?.identities(appId).toList() ?? [];
+    final additions = [
+      for (final entry in identifiers.entries)
+        if (entry.value.isNotEmpty)
+          (platform: entry.key, identifier: entry.value),
+    ];
+    final matches = appId == null && library != null
+        ? library.similarApps(name ?? '', additions).toList()
+        : <int>[];
+    final taken = additions.any(
+      (id) => library?.owners.containsKey(id) == true,
+    );
+    void save({int? attach}) {
+      if (library == null) return;
+      if (appId == null && attach == null && matches.isNotEmpty && !warned) {
+        setState(() => warned = true);
+        return;
+      }
+      try {
+        final id = ref
+            .read(libraryProvider.notifier)
+            .saveApp(
+              attach == null
+                  ? name ?? library.apps[appId] ?? ''
+                  : library.apps[attach]!,
+              additions
+                  .where((id) => attach == null || library.owners[id] != attach)
+                  .toList(),
+              appId: attach ?? appId,
+            );
+        if (attach != null) {
+          context.pushReplacement('/apps/$id');
+        } else if (appId == null) {
+          context.pushReplacement('/publish/$id');
+        } else if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/apps/$id');
+        }
+      } catch (e) {
+        setState(
+          () => error = e is ImportFailure ? e.message : '保存失败，请检查本地数据后重试',
+        );
+      }
+    }
+
     return PublisherPage(
       title: appId == null ? '创建应用' : '编辑应用',
       backTo: '/',
@@ -46,7 +99,11 @@ class _AppFormState extends ConsumerState<AppForm> {
                 hint: '仅在本机显示',
                 control: .managed(
                   initial: TextEditingValue(text: library.apps[appId] ?? ''),
-                  onChange: (v) => name = v.text,
+                  onChange: (v) {
+                    if (name == v.text) return;
+                    name = v.text;
+                    changed();
+                  },
                 ),
               ),
               const Text('至少填写一个平台的包标识。可稍后补充其他平台。'),
@@ -60,9 +117,54 @@ class _AppFormState extends ConsumerState<AppForm> {
                     ),
                     hint: 'com.example.app',
                     control: .managed(
-                      onChange: (v) => identifiers[platform] = v.text.trim(),
+                      onChange: (v) {
+                        if (identifiers[platform] == v.text.trim()) return;
+                        identifiers[platform] = v.text.trim();
+                        changed();
+                      },
                     ),
                   ),
+              if (warned && matches.isNotEmpty) ...[
+                Text(
+                  '发现同名应用或相同包标识',
+                  style: context.theme.typography.display.lg,
+                ),
+                Text(
+                  taken
+                      ? '此平台的包标识已登记，请使用已有应用。如需合并，请进入应用详情。'
+                      : '同一款应用的 Android 和 iOS 可以一起管理。关联后保留已有名称和配置。',
+                ),
+                for (final id in matches)
+                  Builder(
+                    builder: (context) {
+                      final ids = library.identities(id);
+                      final extra = additions.where(
+                        (a) => library.owners[a] != id,
+                      );
+                      final link =
+                          extra.isNotEmpty &&
+                          extra.every(
+                            (a) =>
+                                !library.owners.containsKey(a) &&
+                                !ids.any(
+                                  (current) => current.platform == a.platform,
+                                ),
+                          );
+                      return FItem(
+                        title: Text('${library.apps[id]} · #$id', maxLines: 4),
+                        subtitle: Text(
+                          ids
+                              .map((i) => '${i.platform} · ${i.identifier}')
+                              .join('\n'),
+                          maxLines: 10,
+                        ),
+                        suffix: Text(link ? '关联已有应用' : '查看应用'),
+                        onPress: () =>
+                            link ? save(attach: id) : context.push('/apps/$id'),
+                      );
+                    },
+                  ),
+              ],
               if (error != null)
                 Text(
                   error!,
@@ -72,33 +174,14 @@ class _AppFormState extends ConsumerState<AppForm> {
                 alignment: Alignment.centerRight,
                 child: FButton(
                   mainAxisSize: .min,
-                  onPress: () {
-                    try {
-                      final id = ref.read(libraryProvider.notifier).saveApp(
-                        name ?? library.apps[appId] ?? '',
-                        [
-                          for (final entry in identifiers.entries)
-                            if (entry.value.isNotEmpty)
-                              (platform: entry.key, identifier: entry.value),
-                        ],
-                        appId: appId,
-                      );
-                      if (appId == null) {
-                        context.pushReplacement('/publish/$id');
-                      } else if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/apps/$id');
-                      }
-                    } catch (e) {
-                      setState(
-                        () => error = e is ImportFailure
-                            ? e.message
-                            : '保存失败，请检查本地数据后重试',
-                      );
-                    }
-                  },
-                  child: Text(appId == null ? '创建并选择渠道' : '保存应用'),
+                  onPress: warned && taken ? null : () => save(),
+                  child: Text(
+                    appId != null
+                        ? '保存应用'
+                        : warned && !taken
+                        ? '仍然单独创建'
+                        : '创建并选择渠道',
+                  ),
                 ),
               ),
             ],
@@ -248,6 +331,29 @@ class AppPage extends ConsumerWidget {
         else ...[
           for (final identity in library!.identities(id))
             Text('${identity.platform} · ${identity.identifier}'),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FButton(
+                mainAxisSize: .min,
+                variant: .outline,
+                onPress: () => context.push('/apps/$id/merge'),
+                child: const Text('合并应用'),
+              ),
+              FButton(
+                mainAxisSize: .min,
+                variant: .ghost,
+                onPress: () => context.push('/apps/$id/delete'),
+                child: Text(
+                  '删除应用',
+                  style: TextStyle(color: theme.colors.error),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
           QueueList(
             appId: id,
             headerBuilder: (active) => LayoutBuilder(
@@ -479,6 +585,18 @@ class _PackagePageState extends ConsumerState<PackagePage> {
               label: const Text('应用名称'),
               hint: '仅在本机显示',
               maxLength: 80,
+            ),
+            ValueListenableBuilder(
+              valueListenable: name,
+              builder: (context, value, _) {
+                final matches = state.library.similarApps(value.text, [
+                  info.identity,
+                ]);
+                if (matches.isEmpty) return const SizedBox.shrink();
+                return Text(
+                  '已有同名应用或相同包标识（${matches.map((id) => state.library.apps[id]).join("、")}），可在上方选择已有应用。',
+                );
+              },
             ),
           ],
           const SizedBox(height: 14),
