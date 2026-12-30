@@ -123,7 +123,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
     expect(find.text('第 1 / 2 页 · 21 批'), findsOneWidget);
-    await tap('执行中');
+    await tap('已结束');
     expect(find.text('没有符合条件的批次，请调整筛选。'), findsOneWidget);
     await tap('清除筛选');
     expect(find.text('第 1 / 2 页 · 21 批'), findsOneWidget);

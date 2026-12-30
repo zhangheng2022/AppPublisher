@@ -35,6 +35,7 @@ class TaskStore {
     INSERT OR IGNORE INTO queue_settings VALUES(1,3,3,5,1);
     CREATE TABLE IF NOT EXISTS remote_steps(
       job INTEGER NOT NULL REFERENCES release_jobs, step TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(job,step));
+    CREATE INDEX IF NOT EXISTS repairs_by_origin ON remote_steps(value,job) WHERE step='repairOf';
     CREATE TABLE IF NOT EXISTS reviews(
       job INTEGER PRIMARY KEY REFERENCES release_jobs, stage TEXT NOT NULL, source TEXT NOT NULL,
       revision INTEGER NOT NULL DEFAULT 0, checked INTEGER NOT NULL DEFAULT 0, due INTEGER, limited INTEGER NOT NULL DEFAULT 0,
@@ -253,6 +254,7 @@ class TaskStore {
       if (t['origin'] case final int origin) {
         final prior = job(origin);
         if (prior.review?.stage != ReviewStage.rejected ||
+            prior.review?.resolution?.batch != null ||
             prior.market.name != t['market'] ||
             prior.identifier != t['identifier'] ||
             prior.remote != remote) {
@@ -298,9 +300,30 @@ class TaskStore {
   // Keep the confirmed app ID immutable. Only the history owner follows merges.
   static const _owner = 'COALESCE(retired.successor,c.app)';
   static const _history = 'LEFT JOIN retired_apps retired ON retired.app=c.app';
+  // repairOf is written at enqueue. Only an accepted submission resolves the old job.
+  static const _resolution = """
+    CASE WHEN v.stage='rejected' THEN (
+      SELECT n.batch FROM remote_steps s JOIN release_jobs n ON n.id=s.job
+      JOIN mock_confirmations nc ON nc.id=n.batch
+      WHERE s.step='repairOf' AND s.value=CAST(j.id AS TEXT)
+        AND n.id>j.id AND n.phase='submitted' AND nc.live=1
+        AND n.market=j.market AND n.identifier=j.identifier AND n.remote=j.remote
+      ORDER BY n.id LIMIT 1
+    ) END AS resubmitted,
+    EXISTS(SELECT 1 FROM remote_steps WHERE job=j.id AND step='rejectionClosed') AS dismissed
+  """;
+
+  RejectionResolution? _readResolution(Row row) {
+    if (row['stage'] != 'rejected') return null;
+    final batch = row['resubmitted'] as int?;
+    return batch != null || row['dismissed'] == 1
+        ? RejectionResolution(batch)
+        : null;
+  }
+
   static const _join =
       '''
-    SELECT j.*,b.paused AS batch_pause,c.app AS original_app,$_owner AS app,c.live,c.payload,c.created,s.value AS consent,v.stage,v.source,v.revision AS review_revision,v.checked,v.due AS review_due,v.limited,v.failures,v.detail,v.error,v.intent,v.release_receipt FROM release_jobs j
+    SELECT j.*,b.paused AS batch_pause,c.app AS original_app,$_owner AS app,c.live,c.payload,c.created,s.value AS consent,v.stage,v.source,v.revision AS review_revision,v.checked,v.due AS review_due,v.limited,v.failures,v.detail,v.error,v.intent,v.release_receipt,$_resolution FROM release_jobs j
       JOIN release_batches b ON b.id=j.batch JOIN mock_confirmations c ON c.id=b.id $_history LEFT JOIN reviews v ON v.job=j.id
       LEFT JOIN remote_steps s ON s.job=j.id AND s.step='consent' ''';
 
@@ -396,6 +419,7 @@ class TaskStore {
               error: r['error'] as String,
               intent: r['intent'] as int?,
               receipt: r['release_receipt'] as String?,
+              resolution: _readResolution(r),
             ),
       id: r['id'] as int,
       batch: r['batch'] as int,
@@ -497,7 +521,7 @@ class TaskStore {
     for (final r in db.select(
       '''
       SELECT j.batch,$_owner AS app,a.name,c.created,j.market,j.phase,j.paused,b.paused AS batch_pause,
-             v.stage,v.source,v.error
+             v.stage,v.source,v.error,$_resolution
       FROM release_jobs j JOIN release_batches b ON b.id=j.batch
       JOIN mock_confirmations c ON c.id=b.id $_history JOIN apps a ON a.id=$_owner
       LEFT JOIN reviews v ON v.job=j.id
@@ -529,6 +553,7 @@ class TaskStore {
               ? null
               : Evidence.values.byName(r['source'] as String),
           (r['error'] as String?)?.isNotEmpty ?? false,
+          _readResolution(r),
         ),
       );
     }

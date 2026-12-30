@@ -217,6 +217,7 @@ class PublishRepository {
     final j = _store.tasks.job(id);
     final draft = read(j.app);
     if (j.review?.stage != ReviewStage.rejected ||
+        j.review?.resolution != null ||
         j.review?.revision != reviewRevision ||
         draft.revision != revision) {
       throw const DraftError('审核状态或草稿已更新，请重新查看');
@@ -504,6 +505,7 @@ class PublishRepository {
       if (prior.app != draft.appId ||
           prior.market != row.market ||
           prior.identifier != row.identifier ||
+          prior.review?.resolution?.batch != null ||
           prior.review?.stage != ReviewStage.rejected) {
         errors.add('原驳回记录已变化，请重新选择目标');
       }

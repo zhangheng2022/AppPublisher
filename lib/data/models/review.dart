@@ -41,6 +41,13 @@ enum Evidence {
   final String label;
 }
 
+// Local handling is separate from the store's rejection and its evidence.
+class RejectionResolution {
+  const RejectionResolution(this.batch);
+  final int? batch;
+  String get label => batch == null ? '已驳回 · 已结束处理' : '已驳回 · 已重新提交';
+}
+
 class Review {
   const Review({
     required this.stage,
@@ -54,6 +61,7 @@ class Review {
     required this.error,
     required this.intent,
     required this.receipt,
+    this.resolution,
   });
   final ReviewStage stage;
   final Evidence source;
@@ -61,7 +69,8 @@ class Review {
   final String detail, error;
   final int? intent;
   final String? receipt;
-  String get label => stage.labelFor(source);
+  final RejectionResolution? resolution;
+  String get label => resolution?.label ?? stage.labelFor(source);
   bool get canRelease =>
       stage == ReviewStage.ready &&
       intent == null &&

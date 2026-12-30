@@ -102,6 +102,17 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
     context.go('/publish/${j.app}', extra: true);
   }
 
+  Future<void> finish(ReleaseTask j, String details) async {
+    if (await confirmAction(
+      context,
+      '结束处理',
+      '$details\n\n此条驳回记录将移出待办，保留驳回原因和操作记录。已有草稿、其他任务和商店状态不变。',
+      destructive: false,
+    )) {
+      q.finishRejection(j.id, revision: j.review!.revision);
+    }
+  }
+
   Future<void> record(ReleaseTask target, String title) async {
     final review = target.review!;
     final builds = target.files.length == 1
@@ -227,9 +238,11 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
     final details =
         '${j.title} · ${j.market.label} ${j.market.platform} · ${j.alias} #${j.account}\n${j.identifier} · ${j.remote} · ${j.version} (${j.builds})';
     final changed = releaseRevision != null && releaseRevision != r.revision;
-    final canRecord = !r.stage.finished || r.source == Evidence.manual;
+    final canRecord =
+        r.resolution == null &&
+        (!r.stage.finished || r.source == Evidence.manual);
     final release = r.canRelease && j.action == PublishAction.manual;
-    final rejected = r.stage == ReviewStage.rejected;
+    final rejected = r.stage == ReviewStage.rejected && r.resolution == null;
     final manualFirst = r.stage.attention || limited;
     final manualLabel = r.source == Evidence.manual ? '更正人工记录' : '人工核实';
     final manual = waiting ? null : () => record(j, manualLabel);
@@ -245,6 +258,15 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
         const FDivider(),
         Text('审核与上架 · ${r.stage.label}', style: theme.typography.display.lg),
         Text('${r.source.label} · ${j.version} (${j.builds})', style: quiet),
+        if (r.resolution?.batch case final batch?)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OptionButton(
+              '查看新批次 #$batch',
+              false,
+              () => context.push('/releases/batch/$batch'),
+            ),
+          ),
         if (r.detail.isNotEmpty) Text(r.detail),
         if (r.intent case final at?)
           Text(
@@ -268,8 +290,14 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
             more: [
               if (release && canRecord)
                 (manualLabel, FLucideIcons.pencil, manual),
-              if (rejected && canRecord)
+              if (rejected && canRecord) ...[
                 (refreshLabel, FLucideIcons.refreshCw, refresh),
+                (
+                  '结束处理',
+                  FLucideIcons.circleCheck,
+                  waiting ? null : () => run(() => finish(j, details)),
+                ),
+              ],
               if (canRecord || rejected) ...[
                 ('打开商店后台', FLucideIcons.externalLink, store),
                 ('操作记录', FLucideIcons.history, widget.history),

@@ -176,6 +176,78 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
     expect(q.review(j.id)!.stage, ReviewStage.reviewing);
     await tap(dialog, '取消');
     expect(dialog, findsNothing);
+    await tap(panel, '更正人工记录');
+    await tap(dialog, '已驳回');
+    await tap(dialog, '确认保存');
+    Future<void> openFinish() async {
+      await tester.ensureVisible(more);
+      await tester.pumpAndSettle();
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('结束处理'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('此条驳回记录将移出待办'), findsOneWidget);
+    }
+
+    await openFinish();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(q.review(j.id)!.resolution, isNull);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await openFinish();
+    await tap(dialog, '确认结束处理');
+    expect(find.text('已驳回 · 已结束处理'), findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.text('带回草稿')),
+      findsNothing,
+    );
+    expect(q.historyPage().pending, 1);
+    expect(q.review(2)!.resolution, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('旧驳回只保留历史操作，可跳到关联的新批次', (tester) async {
+    final q = f.local.queue;
+    await tester.runAsync(() async {
+      f.intercept = null;
+      f.repo.repair(
+        2,
+        revision: f.repo.read(1).revision,
+        reviewRevision: q.review(2)!.revision,
+        replace: false,
+      );
+      await f.repo.confirm(
+        await f.repo.check(1),
+        acceptSignature: true,
+        acceptVersion: true,
+      );
+      final next = q.batch(2)!.jobs.single;
+      q.tasks.save(next..phase = .submitted, q.now);
+    });
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    container.read(routerProvider).go('/releases/batch/1');
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 480);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('带回草稿'), findsNothing);
+    expect(find.text('已驳回 · 已重新提交'), findsOneWidget);
+    final link = find.text('查看新批次 #2');
+    await tester.ensureVisible(link);
+    await tester.pumpAndSettle();
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(find.text('任务详情 · #2'), findsOneWidget);
+    expect(find.text('修复自任务 #2'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

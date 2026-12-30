@@ -123,6 +123,7 @@ class ReleaseTask {
     review?.stage,
     review?.source,
     review?.error.isNotEmpty ?? false,
+    review?.resolution,
   ).status;
 }
 
@@ -151,18 +152,22 @@ class TaskSummary {
     this.stage,
     this.source,
     this.reviewError,
+    this.resolution,
   );
   final Market market;
   final TaskPhase phase;
   final bool paused, batchPaused, reviewError;
   final ReviewStage? stage;
   final Evidence? source;
+  final RejectionResolution? resolution;
   bool get attention =>
-      stage?.attention == true ||
-      reviewError ||
-      phase.needsAttention ||
-      (paused || batchPaused) && !phase.terminal;
+      resolution == null &&
+      (stage?.attention == true ||
+          reviewError ||
+          phase.needsAttention ||
+          (paused || batchPaused) && !phase.terminal);
   String get status {
+    if (resolution case final resolved?) return resolved.label;
     if (stage case final r?) return r.labelFor(source!);
     if (phase == TaskPhase.processing && market == Market.huawei) {
       return '华为正在解析软件包';
@@ -205,7 +210,7 @@ class BatchSummary {
   bool get attention => jobs.any((j) => j.attention);
   BatchGroup get group => attention
       ? BatchGroup.attention
-      : jobs.any((j) => !j.phase.terminal)
+      : jobs.any((j) => !j.phase.terminal || j.stage?.finished == false)
       ? BatchGroup.running
       : BatchGroup.finished;
   String get summary => batchStatus(jobs.map((j) => j.status));

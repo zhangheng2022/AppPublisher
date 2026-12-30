@@ -47,6 +47,9 @@ extension ReviewQueue on ReleaseQueue {
     if (r == null) {
       throw const DraftError('请在后台核对该版本');
     }
+    if (r.resolution != null && releaseRevision == null) {
+      return Future.value();
+    }
     if (pending != null || _occupied(j.account)) {
       throw const DraftError('当前账号正在执行操作，请稍后再试');
     }
@@ -132,8 +135,13 @@ extension ReviewQueue on ReleaseQueue {
     final id = job.id;
     var j = job;
     const source = Evidence.store;
-    bool current() =>
-        !_closed && tasks.job(id).review?.revision == j.review!.revision;
+    bool current() {
+      if (_closed) return false;
+      final latest = tasks.job(id).review;
+      return latest?.revision == j.review!.revision &&
+          latest?.resolution == null;
+    }
+
     try {
       final api = await _session(j);
       if (!current()) return;
@@ -157,6 +165,11 @@ extension ReviewQueue on ReleaseQueue {
         }
       }
       final old = j.review!;
+      // An inconclusive lookup is not evidence against a manual decision.
+      if (old.source == Evidence.manual &&
+          result.stage == ReviewStage.unknown) {
+        return;
+      }
       if (old.source == Evidence.manual &&
           old.stage != ReviewStage.unknown &&
           old.stage != ReviewStage.conflict &&
@@ -262,6 +275,27 @@ extension ReviewQueue on ReleaseQueue {
     }
   }
 
+  void finishRejection(int id, {required int revision}) {
+    final batch = _store.transaction(() {
+      final job = tasks.job(id);
+      final r = job.review;
+      if (_closed ||
+          _updating ||
+          reviewing(id) ||
+          r == null ||
+          r.revision != revision ||
+          r.resolution != null ||
+          r.source != Evidence.manual ||
+          r.stage != ReviewStage.rejected) {
+        throw const DraftError('审核记录已更新或正在核对，请刷新后再试');
+      }
+      tasks.checkpoint(id, 'rejectionClosed', '1');
+      tasks.log(id, now, '已结束处理，保留人工驳回记录');
+      return job.batch;
+    });
+    _notify(batch);
+  }
+
   void recordReview(
     int id, {
     required int revision,
@@ -275,6 +309,7 @@ extension ReviewQueue on ReleaseQueue {
     final old = j.review;
     if (reviewing(id) ||
         old == null ||
+        old.resolution != null ||
         old.revision != revision ||
         identifier != j.identifier ||
         version != j.version ||

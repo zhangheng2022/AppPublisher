@@ -432,6 +432,112 @@ void main() {
     expect(queue().tasks.steps(2)['repairOf'], '1');
     expect(job().review!.stage, ReviewStage.rejected);
   });
+  test('人工结束处理只关闭该待办，保留草稿和驳回证据，重启后不再查询', () async {
+    await f.submit(Market.xiaomi);
+    BatchGroup group() => queue().summary(1)!.group;
+    void finish(int revision) => queue().finishRejection(1, revision: revision);
+    record(ReviewStage.reviewing);
+    expect(group(), BatchGroup.running);
+    final old = review().revision;
+    expect(() => finish(old), throwsA(isA<DraftError>()));
+    record(ReviewStage.rejected, note: '补充截图');
+    expect(group(), BatchGroup.attention);
+    expect(() => finish(old), throwsA(isA<DraftError>()));
+    final draft = f.repo.repair(
+      1,
+      revision: f.repo.read(1).revision,
+      reviewRevision: review().revision,
+      replace: false,
+    );
+    finish(review().revision);
+    expect(() => finish(review().revision), throwsA(isA<DraftError>()));
+    expect(() => record(ReviewStage.listed), throwsA(isA<DraftError>()));
+    await restart();
+    await queue().refreshReview(1);
+    expect(f.requests, isEmpty);
+    expect(group(), BatchGroup.finished);
+    expect(queue().historyPage().pending, 0);
+    expect(job().status, '已驳回 · 已结束处理');
+    expect(queue().summary(1)!.summary, queue().batch(1)!.summary);
+    expect(review().stage, ReviewStage.rejected);
+    expect(review().detail, '补充截图');
+    expect(queue().events(1).first.text, contains('已结束处理'));
+    expect(f.repo.read(1).revision, draft.revision);
+    expect(f.repo.read(1).rows.single.origin, 1);
+  });
+
+  for (final repair in [true, false]) {
+    test('小米同号重提后旧驳回退出待办且不能阻塞后续版本，带回草稿=$repair', () async {
+      await f.submit(Market.xiaomi);
+      record(ReviewStage.rejected, note: '修改说明');
+      var online = 24;
+      f.intercept = (r) async => r.url.path.endsWith('/query')
+          ? reply({
+              'result': 0,
+              'updateVersion': true,
+              'packageInfo': {
+                'packageName': pkg,
+                'appName': name,
+                'versionCode': 25,
+                'versionName': '2.5',
+                'onlineVersionCode': online,
+              },
+            })
+          : null;
+      final revision = review().revision;
+      await queue().refreshReview(1);
+      expect(review().revision, revision);
+      expect(review().detail, '修改说明');
+      if (repair) {
+        f.repo.repair(
+          1,
+          revision: f.repo.read(1).revision,
+          reviewRevision: revision,
+          replace: false,
+        );
+      } else {
+        newDraft();
+      }
+      await confirm();
+      expect(queue().summary(1)!.group, BatchGroup.attention);
+      await queue().tick();
+      expect(queue().tasks.job(2).phase, TaskPhase.submitted);
+      expect(queue().summary(1)!.group, BatchGroup.finished);
+      expect(queue().summary(2)!.group, BatchGroup.running);
+      expect(queue().activeByApp()[1]?.id, 2);
+      online = 25;
+      await queue().refreshReview(2);
+      expect(queue().review(2)!.stage, ReviewStage.listed);
+      await restart();
+      expect(queue().historyPage().pending, 0);
+      expect(queue().activeByApp(), isEmpty);
+      expect(review().resolution?.batch, 2);
+      expect(job().status, '已驳回 · 已重新提交');
+      expect(queue().summary(1)!.summary, queue().batch(1)!.summary);
+      final requests = f.requests.length;
+      await queue().refreshReview(1);
+      expect(f.requests, hasLength(requests));
+      expect(review().stage, ReviewStage.rejected);
+      expect(() => record(ReviewStage.reviewing), throwsA(isA<DraftError>()));
+      final next = await f.add('new.apk', apk(version: '2.6', code: 26));
+      newDraft();
+      final draft = f.repo.read(1);
+      draft.rows.single.first = next.hash;
+      f.repo.save(draft);
+      expect((await f.repo.check(1)).included.single.origin, isNull);
+    });
+  }
+
+  test('取消修复任务后原驳回仍可处理', () async {
+    await f.submit(Market.xiaomi);
+    record(ReviewStage.rejected);
+    f.intercept = null;
+    newDraft();
+    await confirm();
+    queue().cancel(2);
+    expect(queue().summary(1)!.group, BatchGroup.attention);
+    expect(review().resolution, isNull);
+  });
   test('小米自动关联最近一次驳回，保留新资料，在架同号拦截，-92 停止推送', () async {
     await f.submit(Market.xiaomi);
     record(ReviewStage.rejected);
@@ -481,6 +587,8 @@ void main() {
     await queue().tick();
     await queue().tick();
     expect(queue().tasks.job(3).phase, TaskPhase.blocked);
+    expect(queue().summary(1)!.group, BatchGroup.finished);
+    expect(queue().summary(2)!.group, BatchGroup.attention);
     expect(queue().tasks.job(3).message, contains('-92'));
     expect(f.calls('push'), hasLength(2));
   });
@@ -546,6 +654,8 @@ void main() {
       if (market == Market.vivo || market == Market.honor) {
         await queue().tick();
         await queue().tick();
+        expect(review().resolution?.batch, 2);
+        expect(queue().summary(1)!.group, BatchGroup.finished);
         await queue().refreshReview(2);
         expect(queue().tasks.job(2).review!.stage, ReviewStage.unknown);
       }
@@ -591,6 +701,8 @@ void main() {
     expect(queue().tasks.job(2).input['reuseBuild'], 'build');
     await queue().tick();
     expect(queue().tasks.job(2).phase, TaskPhase.submitted);
+    expect(review().resolution?.batch, 2);
+    expect(queue().summary(1)!.group, BatchGroup.finished);
     expect(f.calls('buildUploads'), isEmpty);
   });
 
