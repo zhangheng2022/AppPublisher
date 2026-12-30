@@ -64,6 +64,20 @@ npm run preview
 
 不要提交接口响应或生成目录。[官网工作流](.github/workflows/pages.yml)在站点文件推送至 main 或 Windows 发布工作流成功结束时重建，也可手动运行。版本数据仅在构建时读取，草稿和演练产物不进入下载中心。没有符合条件的完整版本时，构建会停止并保留现网。
 
+### 官网搜索与统计配置
+
+站点路径固定为 `/AppPublisher/`，中文页面保留原地址。仅首页、下载中心和快速开始有对应的 [英文页面](site/en/)。新增页面请填写独立的标题和描述，更新 [站点测试](site/test/site.test.ts)，核对语言链接和站点地图。
+
+在 GitHub 仓库的 Actions Variables 中配置下列公开值，再运行 Publish website。不要填写密码、完整脚本或 API 密钥。
+
+| 变量 | 来源 |
+| --- | --- |
+| `GOOGLE_SITE_VERIFICATION` | Google Search Console 网址前缀资源的 HTML 验证标签 content |
+| `BING_SITE_VERIFICATION` | Bing Webmaster Tools 的 msvalidate.01 标签 content |
+| `UMAMI_WEBSITE_ID` | Umami Cloud 站点的公开 UUID |
+
+未配置时构建省略相应标签。发布后核对首页源代码，在站长平台分别验证 `https://zhangheng2022.github.io/AppPublisher/` 并提交 [sitemap.xml](https://zhangheng2022.github.io/AppPublisher/sitemap.xml)。保留验证标签。统计使用 Umami 的单页导航功能，避免重复上报。下载事件 `download` 仅附带 language、version、file。核对安装包、ZIP 和源码各一次点击，禁用跟踪时链接仍须可用。
+
 ### 复现指定版本
 
 检出目标标签，使用对应版本的 Flutter SDK。按发布页的完整版本号和构建号设置 pubspec.yaml 中的 version，运行 `flutter pub get --enforce-lockfile`、`dart run tool/check.dart` 和 `flutter build windows --release --no-pub`。后续 ZIP 打包步骤见 [Windows 验收脚本](tool/acceptance/windows.py)，安装器脚本见 [tool/release](tool/release/)。自建程序不包含官方签名。

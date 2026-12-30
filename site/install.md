@@ -1,3 +1,8 @@
+---
+title: Windows 安装、自动更新与退出
+description: 了解安装版和 ZIP 版的区别、Beta 16 与开发分支的更新机制，以及如何从系统托盘彻底退出 AppPublisher。
+---
+
 # 安装与更新
 
 ## Windows 安装与更新

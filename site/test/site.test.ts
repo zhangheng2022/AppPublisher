@@ -48,9 +48,11 @@ test('incomplete releases fall back to complete artifacts or abort deployment', 
 const base = 'https://zhangheng2022.github.io/AppPublisher/'
 const read = (file: string) => readFileSync('.vitepress/dist/' + file, 'utf8')
 
+const pages = ['index', 'download', 'changes', 'guide', 'install', 'apps', 'accounts', 'publish', 'review', 'backup', 'faq',
+  'en/index', 'en/guide', 'en/download',
+  ...['apple', 'huawei', 'honor', 'xiaomi', 'oppo', 'vivo', 'tencent'].map(key => 'channels/' + key)]
+
 test('preserves public URLs, assets and section links under the Pages base', () => {
-  const pages = ['index', 'download', 'changes', 'guide', 'install', 'apps', 'accounts', 'publish', 'review', 'backup', 'faq',
-    ...['apple', 'huawei', 'honor', 'xiaomi', 'oppo', 'vivo', 'tencent'].map(key => 'channels/' + key)]
   for (const name of pages) {
     const html = read(name + '.html')
     assert.equal(html.match(/<h1\b/g)?.length, 1, name)
@@ -60,7 +62,8 @@ test('preserves public URLs, assets and section links under the Pages base', () 
       assert.equal(url.protocol, 'https:', link)
       if (url.origin !== new URL(base).origin) continue
       assert.ok(url.href.startsWith(base), link)
-      const target = read(decodeURIComponent(url.pathname.slice('/AppPublisher/'.length)) || 'index.html')
+      const path = decodeURIComponent(url.pathname.slice('/AppPublisher/'.length))
+      const target = read(url.pathname.endsWith('/') ? path + 'index.html' : path)
       if (url.hash) assert.ok(target.includes('id="' + decodeURIComponent(url.hash.slice(1)) + '"'), name + ' ' + link)
     }
   }
@@ -68,12 +71,68 @@ test('preserves public URLs, assets and section links under the Pages base', () 
 
 test('download links, digests and source match the selected public release before JavaScript runs', () => {
   const html = read('download.html')
+  const english = read('en/download.html')
   const { current, changes } = catalog(JSON.parse(readFileSync('../releases.json', 'utf8').replace(/^\uFEFF/, '')))
   for (const file of current.files) {
     assert.ok(html.includes('href="' + file.url + '"'))
+    assert.ok(english.includes('href="' + file.url + '"'))
+    if (file.sha256) assert.ok(english.includes(file.sha256))
     if (file.sha256) assert.ok(html.includes(file.sha256))
   }
   assert.match(html, /%2B\d+-Windows-x64\.zip/)
   assert.ok(html.includes('/archive/refs/tags/' + current.tag + '.zip'))
+  assert.ok(english.includes('/archive/refs/tags/' + current.tag + '.zip'))
+  for (const version of [html, english]) {
+    assert.equal(version.match(/data-umami-event="download"/g)?.length, 3)
+    for (const type of ['installer', 'zip', 'source']) assert.ok(version.includes('data-umami-event-file="' + type + '"'))
+  }
   assert.equal(read('changes.html').match(/class="release"/g)?.length, changes.length)
+})
+
+test('every public page is discoverable once and only real translations are paired', () => {
+  const sitemap = read('sitemap.xml')
+  const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m => m[1])
+  const titles = new Set(), summaries = new Set()
+  assert.equal(urls.length, pages.length)
+  assert.ok(readFileSync('.vitepress/dist/preview.png').length > 0)
+  for (const name of pages) {
+    const url = base + (name + '.html').replace(/index\.html$/, '')
+    const head = read(name + '.html').split('</head>')[0]
+    const lang = name.startsWith('en/') ? 'en' : 'zh-CN'
+    const local = name.replace(/^en\//, '')
+    assert.ok(urls.includes(url), name)
+    assert.ok(head.includes('<html lang="' + lang + '"'))
+    assert.ok(head.includes('rel="canonical" href="' + url + '"'))
+    assert.ok(head.includes('property="og:url" content="' + url + '"'))
+    const title = head.match(/<title>(.+?)<\/title>/)![1]
+    const description = head.match(/name="description" content="([^"]+)"/)![1]
+    titles.add(title)
+    summaries.add(description)
+    const data = JSON.parse(head.match(/<script type="application\/ld\+json">(.+?)<\/script>/)![1])
+    assert.equal(data.url, url)
+    assert.equal(data.description, description)
+    assert.equal(data['@type'], local === 'index' ? 'SoftwareApplication' : 'WebPage')
+    const alternates = [...head.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)]
+    const path = local === 'index' ? '' : local + '.html'
+    const pairs = ['index', 'download', 'guide'].includes(local)
+      ? { 'zh-CN': base + path, en: base + 'en/' + path } : {}
+    assert.deepEqual(Object.fromEntries(alternates.map(m => [m[1], m[2]])), pairs)
+  }
+  assert.equal(titles.size, pages.length)
+  assert.equal(summaries.size, pages.length)
+})
+
+test('verification and tracking are opt-in, scoped to the public site', () => {
+  for (const name of pages) {
+    const head = read(name + '.html').split('</head>')[0]
+    assert.equal(head.includes('google-site-verification'), name === 'index' && !!process.env.GOOGLE_SITE_VERIFICATION)
+    assert.equal(head.includes('msvalidate.01'), name === 'index' && !!process.env.BING_SITE_VERIFICATION)
+    assert.equal(head.includes('cloud.umami.is/script.js'), !!process.env.UMAMI_WEBSITE_ID)
+    if (process.env.UMAMI_WEBSITE_ID) {
+      for (const attribute of ['data-exclude-search', 'data-exclude-hash', 'data-do-not-track']) {
+        assert.ok(head.includes(attribute + '="true"'))
+      }
+      assert.ok(head.includes('data-domains="zhangheng2022.github.io"'))
+    }
+  }
 })

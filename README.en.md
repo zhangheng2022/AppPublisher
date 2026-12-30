@@ -1,12 +1,12 @@
 <div align="center">
   <img src="site/public/logo.png" width="76" alt="">
   <h1>AppPublisher</h1>
-  <p><strong>Manage app updates across multiple stores from one desktop workspace.</strong></p>
+  <p><strong>Open-source release management for Android and iOS app updates</strong></p>
 
 [![Windows CI](https://github.com/zhangheng2022/AppPublisher/actions/workflows/ci.yml/badge.svg)](https://github.com/zhangheng2022/AppPublisher/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-262626)](LICENSE)
 
-[Website](https://zhangheng2022.github.io/AppPublisher/) · [Windows x64 downloads](https://zhangheng2022.github.io/AppPublisher/download.html) · [中文](README.md)
+[Website](https://zhangheng2022.github.io/AppPublisher/en/) · [Quick start](https://zhangheng2022.github.io/AppPublisher/en/guide.html) · [Windows x64 downloads](https://zhangheng2022.github.io/AppPublisher/en/download.html) · [中文](README.md)
 </div>
 
 <picture>
@@ -16,9 +16,9 @@
 
 ## Get started
 
-The desktop UI and [user guide](https://zhangheng2022.github.io/AppPublisher/guide.html) are in Simplified Chinese. Choose `AppPublisher-Setup.exe` on the [release page](https://github.com/zhangheng2022/AppPublisher/releases). Check its SHA-256 digest and self-signed certificate fingerprint. macOS currently requires a [source build](CONTRIBUTING.md) with Flutter 3.50.4 and Xcode.
+The desktop UI and [detailed user guide](https://zhangheng2022.github.io/AppPublisher/guide.html) are in Simplified Chinese. Choose `AppPublisher-Setup.exe` on the [release page](https://github.com/zhangheng2022/AppPublisher/releases). Check its SHA-256 digest and self-signed certificate fingerprint. macOS currently requires a [source build](CONTRIBUTING.md) with Flutter 3.50.4 and Xcode.
 
-**For offline beta evaluation, use a separate OS account and do not authorize store access.** Submissions are real. Before upgrading, quit the app from the tray and back up the entire local library, including credentials. Windows stores it under `%LOCALAPPDATA%\AppPublisher\packages`. Beta 16 requires download confirmation. The main branch includes newer automatic update behavior.
+**For offline beta evaluation, use a separate OS account and do not authorize store access.** Submissions are real. Before upgrading, quit the app from the tray and back up the entire local library, including credentials. See [backup and recovery (中文)](https://zhangheng2022.github.io/AppPublisher/backup.html). Windows stores it under `%LOCALAPPDATA%\AppPublisher\packages`. Beta 16 requires download confirmation. The main branch includes newer automatic update behavior.
 
 ## What it does
 
@@ -26,7 +26,9 @@ The desktop UI and [user guide](https://zhangheng2022.github.io/AppPublisher/gui
 - Share release notes across stores, override individual packages and review preflight results before confirming uploads. Uploading to Xiaomi also submits for review.
 - Track batches and reviews. Query uncertain submissions before retrying. Bring rejection details back to the draft.
 
-The project includes adapters for the App Store, Huawei Android, Honor, Xiaomi, OPPO, vivo and Tencent MyApp. Only a subset of Apple's read operations has been verified with live accounts. The six Android adapters still need live verification. See [validation status](docs/channel-acceptance.md).
+Read the store guides in Chinese for [App Store](https://zhangheng2022.github.io/AppPublisher/channels/apple.html), [Huawei Android](https://zhangheng2022.github.io/AppPublisher/channels/huawei.html), [Honor](https://zhangheng2022.github.io/AppPublisher/channels/honor.html), [Xiaomi](https://zhangheng2022.github.io/AppPublisher/channels/xiaomi.html), [OPPO](https://zhangheng2022.github.io/AppPublisher/channels/oppo.html), [vivo](https://zhangheng2022.github.io/AppPublisher/channels/vivo.html) and [Tencent MyApp](https://zhangheng2022.github.io/AppPublisher/channels/tencent.html).
+
+ Only a subset of Apple's read operations has been verified with live accounts. The six Android adapters still need live verification. See [validation status](docs/channel-acceptance.md).
 
 First-time listings, AAB, HarmonyOS APP and scheduled uploads are outside the current scope. Store-side release scheduling depends on channel permissions. AppPublisher does not build or re-sign your apps.
 

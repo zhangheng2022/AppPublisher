@@ -1,3 +1,8 @@
+---
+title: 华为 Android 应用更新与 APK 关联
+description: 了解华为 Android 已上架应用的账号核验、独立 APK、语言资料和继续提审流程，核对解析延迟与驳回构建。
+---
+
 # 华为 Android
 
 适用于已有 Android 应用的 APK 更新，不支持鸿蒙 APP。尚未实号联调，Beta 体验请勿授权商店。

@@ -1,8 +1,8 @@
 <div align="center">
   <img src="site/public/logo.png" width="76" alt="">
   <h1>AppPublisher</h1>
-  <p><strong>一个工作台，管理多商店发布</strong></p>
-  <p>导入已签名的 APK 或 IPA，按渠道准备更新、确认提交、跟踪审核。</p>
+  <p><strong>面向 Android 与 iOS 的开源多渠道发布工具</strong></p>
+  <p>为已上架的应用准备更新，预检已签名的 APK 和 IPA，按渠道提交并跟踪审核。</p>
 
 [![Windows CI](https://github.com/zhangheng2022/AppPublisher/actions/workflows/ci.yml/badge.svg)](https://github.com/zhangheng2022/AppPublisher/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--only-262626)](LICENSE)
@@ -18,7 +18,7 @@
 ## 第一次使用
 
 1. 在[下载中心](https://zhangheng2022.github.io/AppPublisher/download.html)选择 Windows x64 安装包，核对[发布页](https://github.com/zhangheng2022/AppPublisher/releases)上的版本、文件摘要和自签名证书指纹。macOS 需[从源码构建](CONTRIBUTING.md#本地开发)。
-2. **Beta 请用独立系统用户离线体验，不要授权商店账号。** 当前只有真实发布流程。升级前请从托盘彻底退出并[备份完整本地库](https://zhangheng2022.github.io/AppPublisher/install.html)。
+2. **Beta 请用独立系统用户离线体验，不要授权商店账号。** 当前只有真实发布流程。升级前请从托盘彻底退出并[备份完整本地库](https://zhangheng2022.github.io/AppPublisher/backup.html)。
 3. 阅读[渠道与授权](https://zhangheng2022.github.io/AppPublisher/accounts.html)、[预检与发布](https://zhangheng2022.github.io/AppPublisher/publish.html)和[审核与上架](https://zhangheng2022.github.io/AppPublisher/review.html)。预检会查询商店，只有确认后才会上传。小米上传即提审。
 
 ## 能做什么
@@ -29,7 +29,11 @@
 | 提交更新 | 共用更新说明，按渠道覆盖资料和安装包。先预检，再确认真实操作 |
 | 跟踪结果 | 按批次查看目标状态，结果不明时先查询，驳回后带回草稿 |
 
-适配 App Store、华为 Android、荣耀、小米、OPPO、vivo 和应用宝。Apple 仅完成部分真实只读核验，六个安卓渠道尚未实号联调。[查看验收边界](docs/channel-acceptance.md)。
+查看七个渠道的发布指南。
+
+[App Store](https://zhangheng2022.github.io/AppPublisher/channels/apple.html) · [华为 Android](https://zhangheng2022.github.io/AppPublisher/channels/huawei.html) · [荣耀](https://zhangheng2022.github.io/AppPublisher/channels/honor.html) · [小米](https://zhangheng2022.github.io/AppPublisher/channels/xiaomi.html) · [OPPO](https://zhangheng2022.github.io/AppPublisher/channels/oppo.html) · [vivo](https://zhangheng2022.github.io/AppPublisher/channels/vivo.html) · [应用宝](https://zhangheng2022.github.io/AppPublisher/channels/tencent.html)
+
+Apple 仅完成部分真实只读核验，六个安卓渠道尚未实号联调。[查看验收边界](docs/channel-acceptance.md)。
 
 仅更新已上架应用，接收已签名的 APK 和 IPA。暂不支持 AAB、鸿蒙 APP、首次上架或定时发起上传。商店预约上架取决于渠道权限。工具不编译或重新签名你的应用。
 

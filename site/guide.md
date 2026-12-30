@@ -1,6 +1,11 @@
+---
+title: 多商店应用更新快速开始
+description: 从 Windows 安装到首次离线体验，了解 AppPublisher 如何管理已签名 APK 和 IPA，以及授权、上传和提审会影响哪些商店操作。
+---
+
 # 快速开始
 
-AppPublisher 帮助开发者更新已有商店应用。它接收已签名的 APK 和 IPA，不编译或重新签名。首次上架、定时发起上传、AAB 和鸿蒙 APP 暂不支持。
+AppPublisher 是面向 Android 和 iOS 开发者的开源多渠道发布工具，用于更新已上架的应用。它接收已签名的 APK 和 IPA，不编译或重新签名。首次上架、定时发起上传、AAB 和鸿蒙 APP 暂不支持。
 
 ::: warning Beta 体验请使用独立系统用户，不要授权商店
 应用只提供真实发布流程。关闭自动更新并不会停用商店请求。

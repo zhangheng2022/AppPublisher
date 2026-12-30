@@ -1,3 +1,8 @@
+---
+title: 导入已签名的 APK 和 IPA 并管理应用
+description: 为已有应用核对包名、Bundle ID、版本和签名，管理本地安装包副本，了解清理缓存和删除应用的区别。
+---
+
 # 应用与安装包
 
 ![松林笔记导入示例](assets/import.png)

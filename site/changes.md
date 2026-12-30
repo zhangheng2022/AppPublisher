@@ -1,4 +1,6 @@
 ---
+title: 版本更新日志与历史源码
+description: 按版本查看 AppPublisher 的功能变化、修复内容、发布日期、GitHub Release 和对应源码，找到适用的 Windows 版本。
 sidebar: false
 aside: false
 editLink: false
