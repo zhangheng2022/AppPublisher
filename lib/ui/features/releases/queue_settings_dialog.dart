@@ -93,19 +93,24 @@ class _Settings extends ConsumerState<_QueueSettings> {
               onChange: (grow) => setState(() => increasing = grow),
             ),
             Text(increasing! ? '重试间隔每次增至 3 倍。已安排的重试时间不变。' : '已安排的重试时间不变。'),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FButton(
+                variant: .ghost,
+                mainAxisSize: .min,
+                size: .sm,
+                prefix: const Icon(FLucideIcons.rotateCcw),
+                onPress: () => setState(() {
+                  load(defaultSettings);
+                  error = null;
+                }),
+                child: const Text('恢复默认值'),
+              ),
+            ),
           ] else
             const LocalDataStatus('正在打开队列…'),
         ],
         actions: [
-          if (q != null)
-            OptionButton(
-              '恢复默认值',
-              false,
-              () => setState(() {
-                load(defaultSettings);
-                error = null;
-              }),
-            ),
           OptionButton('取消', false, cancel),
           if (q != null)
             OptionButton.action(

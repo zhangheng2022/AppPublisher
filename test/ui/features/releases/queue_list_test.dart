@@ -92,6 +92,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('请输入 1 至 20 的整数'), findsOneWidget);
     await tap('恢复默认值');
+    expect(
+      tester.getBottomLeft(find.text('恢复默认值')).dy,
+      lessThan(tester.getTopLeft(find.text('取消')).dy),
+    );
+    expect(
+      tester.getCenter(find.text('取消')).dy,
+      tester.getCenter(find.text('保存设置')).dy,
+    );
     expect(find.text('请输入 1 至 20 的整数'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();

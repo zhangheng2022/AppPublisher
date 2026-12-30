@@ -146,6 +146,9 @@ class _BindingsState extends ConsumerState<BindingsPage> {
         final empty = !data.accounts.any(
           (a) => a.usable && markets.contains(a.market),
         );
+        final clear = publishing && !state.busy
+            ? ClearDraft(appId, leave: true)
+            : null;
         return [
           SectionHeading(
             library.apps[appId]!,
@@ -219,52 +222,56 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                     Text('确认后授权所选账号按包标识查询商店应用，不会上传或提审。', style: muted),
                   ],
                 ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FTooltip(
-                      tipBuilder: (_, _) => const Text('按包标识查询商店，核验通过后保存渠道配置。'),
-                      child: FButton(
-                        mainAxisSize: .min,
-                        prefix: state.busy
-                            ? const Icon(FLucideIcons.hourglass)
-                            : null,
-                        variant: saved
-                            ? .outline
-                            : choices.isEmpty
-                            ? .secondary
-                            : .primary,
-                        onPress: choices.isEmpty || state.busy
-                            ? null
-                            : () => verify(true),
-                        child: Text(
-                          state.busy
-                              ? '正在核验…'
-                              : errors.isNotEmpty
-                              ? '重新核验'
-                              : '确认并核验',
+                SizedBox(
+                  width: publishing ? double.infinity : null,
+                  child: Wrap(
+                    alignment: clear == null ? .end : .spaceBetween,
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      ?clear,
+                      FTooltip(
+                        tipBuilder: (_, _) =>
+                            const Text('按包标识查询商店，核验通过后保存渠道配置。'),
+                        child: FButton(
+                          mainAxisSize: .min,
+                          prefix: state.busy
+                              ? const Icon(FLucideIcons.hourglass)
+                              : null,
+                          variant: saved
+                              ? .outline
+                              : choices.isEmpty
+                              ? .secondary
+                              : .primary,
+                          onPress: choices.isEmpty || state.busy
+                              ? null
+                              : () => verify(true),
+                          child: Text(
+                            state.busy
+                                ? '正在核验…'
+                                : errors.isNotEmpty
+                                ? '重新核验'
+                                : '确认并核验',
+                          ),
                         ),
                       ),
-                    ),
-                    if (saved)
-                      FButton(
-                        mainAxisSize: .min,
-                        onPress: state.busy
-                            ? null
-                            : () => context.pushReplacement('/publish/$appId'),
-                        child: const Text('发布新版本'),
-                      ),
-                  ],
+                      if (saved)
+                        FButton(
+                          mainAxisSize: .min,
+                          onPress: state.busy
+                              ? null
+                              : () =>
+                                    context.pushReplacement('/publish/$appId'),
+                          child: const Text('发布新版本'),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
-          ],
-          if (publishing && !state.busy)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ClearDraft(appId, leave: true),
-            ),
+          ] else if (clear != null)
+            Align(alignment: Alignment.centerLeft, child: clear),
         ];
       },
       onBack: widget.onBack,

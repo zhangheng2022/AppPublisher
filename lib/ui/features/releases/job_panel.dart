@@ -62,6 +62,9 @@ class _JobState extends State<JobPanel> {
     );
     final time = ((j.due - q.now) / 1000).ceil();
     final done = j.phase.terminal || j.stopped;
+    final receipt = j.phase == TaskPhase.verifyReceipt && !j.held && !done
+        ? q.unverified(j)
+        : null;
     final waiting = j.phase == TaskPhase.waiting;
     final retryable =
         j.phase == TaskPhase.failed || waiting || j.phase == TaskPhase.blocked;
@@ -79,6 +82,8 @@ class _JobState extends State<JobPanel> {
       for (final event in q.events(j.id))
         '${releaseDate(event.at)}  ${event.text}',
     ]);
+    void togglePause() => run(() => q.pause(j.batch, !j.paused, target: j.id));
+
     Future<void> cancel() async {
       if (await confirmAction(
             context,
@@ -201,13 +206,27 @@ class _JobState extends State<JobPanel> {
               ),
             ],
           ),
-        ] else if (j.review == null)
+        ] else if (j.review == null) ...[
+          if (receipt != null)
+            Text('核对暂存文件 · ${receipt.name} (${receipt.build})'),
           ActionRow(
             label: '更多目标操作 · ${j.market.label} #${j.account}',
-            more: [if (!done) ('操作记录', FLucideIcons.history, history)],
+            more: [
+              if (receipt != null) ('暂停目标', FLucideIcons.pause, togglePause),
+              if (!done) ('操作记录', FLucideIcons.history, history),
+            ],
             danger: done ? null : ('取消目标', FLucideIcons.circleX, cancel),
             children: [
-              if (j.phase.uncertain)
+              if (receipt != null)
+                for (final valid in [true, false])
+                  OptionButton(
+                    valid ? '已核实有效，继续' : '标记暂存已过期',
+                    false,
+                    () => run(
+                      () => q.verifyFile(j.id, receipt.hash, valid: valid),
+                    ),
+                  )
+              else if (j.phase.uncertain)
                 OptionButton.action(
                   '查询提交结果',
                   true,
@@ -240,14 +259,15 @@ class _JobState extends State<JobPanel> {
               ],
               if (done)
                 OptionButton('操作记录', false, history)
-              else
+              else if (receipt == null)
                 OptionButton.action(
                   j.paused ? '恢复目标' : '暂停目标',
                   j.paused && !j.phase.uncertain,
-                  () => run(() => q.pause(j.batch, !j.paused, target: j.id)),
+                  togglePause,
                 ),
             ],
           ),
+        ],
         if (j.phase == TaskPhase.unknown) ...[
           const Text('请登录商店后台核对该版本的文件和提审记录。确认结果将结束本地任务，不会撤回商店操作。'),
           FTextField(
@@ -283,23 +303,6 @@ class _JobState extends State<JobPanel> {
             ],
           ),
         ],
-        if (j.phase == TaskPhase.verifyReceipt && !j.held)
-          if (q.unverified(j) case final file?) ...[
-            Text('核对暂存文件 · ${file.name} (${file.build})'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final valid in [true, false])
-                  OptionButton(
-                    valid ? '已核实有效，继续' : '标记暂存已过期',
-                    false,
-                    () =>
-                        run(() => q.verifyFile(j.id, file.hash, valid: valid)),
-                  ),
-              ],
-            ),
-          ],
         if (error != null) errorAlert(error!),
       ],
     );

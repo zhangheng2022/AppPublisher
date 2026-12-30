@@ -153,6 +153,17 @@ void main() {
     f.requests.clear();
     await start(t, const Size(420, 520));
     await tap(t, '继续草稿');
+    expect(
+      t.getCenter(find.text('删除草稿')).dy,
+      closeTo(t.getCenter(find.text('重新核验')).dy, 1),
+    );
+    expect(
+      t.getTopLeft(find.text('重新核验')).dx - t.getTopRight(find.text('删除草稿')).dx,
+      greaterThan(80),
+    );
+    await tap(t, '删除草稿');
+    await tap(t, '取消');
+    expect(f.repo.has(1), isTrue);
     await tap(t, '删除草稿');
     await tap(t, '确认删除草稿');
     expect(f.repo.has(1), isFalse);

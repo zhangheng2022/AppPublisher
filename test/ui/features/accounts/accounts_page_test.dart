@@ -126,6 +126,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('导入备份'), findsNothing);
     expect(focus.hasFocus, isTrue);
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    expect(find.text('更多账号操作'), findsNothing);
     await tap(t, '返回');
     expect(find.text('暂无可用账号'), findsOneWidget);
     await tap(t, '添加账号');

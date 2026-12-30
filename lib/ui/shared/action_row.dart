@@ -91,15 +91,12 @@ class _ActionRowState extends State<ActionRow> {
           ),
       ];
     },
-    builder: (_, controller, _) => FTooltip(
-      tipBuilder: (_, _) => Text(widget.label),
-      child: FButton.icon(
-        size: widget.size,
-        focusNode: trigger,
-        semanticsLabel: widget.label,
-        onPress: controller.toggle,
-        child: const Icon(FLucideIcons.ellipsis),
-      ),
+    builder: (_, controller, _) => FButton.icon(
+      size: widget.size,
+      focusNode: trigger,
+      semanticsLabel: widget.label,
+      onPress: controller.toggle,
+      child: const Icon(FLucideIcons.ellipsis),
     ),
   );
 }

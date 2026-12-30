@@ -62,6 +62,58 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('待核实暂存文件时仅展示两种核实结果，暂停和恢复不改变回执', (t) async {
+    final queue = ReleaseQueue(f.store, live: f.live);
+    addTearDown(queue.close);
+    queue.tasks.db.execute("""
+      UPDATE release_jobs SET phase='verifyReceipt',due=0 WHERE id=2;
+      UPDATE release_files SET receipt='synthetic',offset=size WHERE job=2;
+    """);
+    f.requests.clear();
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1264, 720);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositories.overrideWith((_) => f.local),
+          queueProvider.overrideWithValue(queue),
+        ],
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(Finder button) async {
+      await t.tap(button);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('查看待办'));
+    final menu = find.byWidgetPredicate(
+      (w) => w is FButton && w.semanticsLabel == '更多目标操作 · 荣耀 #2',
+    );
+    final valid = find.text('已核实有效，继续');
+    final expired = find.text('标记暂存已过期');
+    final panel = find.ancestor(of: valid, matching: find.byType(FCard)).first;
+    expect(
+      find.descendant(of: panel, matching: find.text('暂停目标')),
+      findsNothing,
+    );
+    expect(t.getCenter(valid).dy, closeTo(t.getCenter(menu).dy, 1));
+    expect(t.getCenter(expired).dy, closeTo(t.getCenter(menu).dy, 1));
+    await tap(menu);
+    await tap(find.widgetWithText(FItem, '暂停目标'));
+    expect(queue.tasks.job(2).paused, isTrue);
+    expect(valid, findsNothing);
+    await tap(find.text('恢复目标'));
+    expect(queue.tasks.job(2).files.single.receipt, 'synthetic');
+    await tap(expired);
+    expect(queue.tasks.job(2).phase, TaskPhase.expired);
+    expect(find.text('重新上传'), findsOneWidget);
+    expect(f.requests, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('重传过期文件需确认，取消时任务不变', (t) async {
     final q = f.local.queue;
     f.store.tasks.db.execute(
