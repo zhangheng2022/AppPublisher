@@ -49,17 +49,20 @@ dart run tool/check.dart
 
 ### 维护官网
 
-在仓库根目录使用 Python 3.11+ 和已登录的 GitHub CLI。建议在虚拟环境中安装依赖。Windows PowerShell 请使用 7 及以上版本。
+在仓库根目录使用 Node.js 24、npm 和已登录的 GitHub CLI。Windows PowerShell 请使用 7 及以上版本。
 
 ```sh
-python -m pip install -r site/requirements.txt
 gh api --paginate --slurp repos/zhangheng2022/AppPublisher/releases > releases.json
-python -X utf8 site/build.py releases.json
-python -B -m unittest discover -s site
-python -m http.server 8000 --bind 127.0.0.1 --directory build/pages
+cd site
+npm ci --ignore-scripts
+npm run build
+npm test
+npm run preview
 ```
 
-页面源文件位于 [site](site/)，中文教程位于 [site/guide](site/guide/)。核对桌面与移动布局、主题和下载地址。不要提交接口响应或生成目录。[官网工作流](.github/workflows/pages.yml)在站点文件推送至 main 或 Windows 发布工作流成功结束时重建，也可手动运行。只读取公开版本，演练产物不进入下载中心。
+访问终端提示的地址，路径保留 `/AppPublisher/`。开发时用 `npm run dev`。站点固定使用 VitePress 2.0.0-alpha.21，升级时一并检查锁文件、搜索结果和原有页面地址。文档位于 [site](site/)，[渠道指南](site/channels/)按商店维护。请核对桌面与移动布局、键盘导航、明暗主题和下载摘要。
+
+不要提交接口响应或生成目录。[官网工作流](.github/workflows/pages.yml)在站点文件推送至 main 或 Windows 发布工作流成功结束时重建，也可手动运行。版本数据仅在构建时读取，草稿和演练产物不进入下载中心。没有符合条件的完整版本时，构建会停止并保留现网。
 
 ### 复现指定版本
 

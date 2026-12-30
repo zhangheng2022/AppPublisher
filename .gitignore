@@ -7,7 +7,10 @@ build/
 
 # Local tooling
 /releases.json
-/site/__pycache__/
+/site/node_modules/
+/site/.vitepress/cache/
+/site/.vitepress/dist/
+/site/.vitepress/.temp/
 .idea/
 *.iml
 .DS_Store

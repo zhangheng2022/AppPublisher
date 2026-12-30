@@ -12,6 +12,10 @@
 | vivo | access_key、access_secret |
 | 应用宝 | 主账号 user_id、应用 app_id、access_secret，每个应用 ID 单独添加 |
 
+查看各渠道的资料要求和审核说明。
+
+[App Store](./channels/apple.html) · [华为](./channels/huawei.html) · [荣耀](./channels/honor.html) · [小米](./channels/xiaomi.html) · [OPPO](./channels/oppo.html) · [vivo](./channels/vivo.html) · [应用宝](./channels/tencent.html)
+
 ## 选择渠道账号
 
 1. 在「渠道账号」或选择渠道时添加账号，填写别名和凭证。保存凭证和勾选账号都不会查询商店。

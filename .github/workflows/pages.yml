@@ -26,21 +26,24 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - run: |
-          python3 -m venv "$RUNNER_TEMP/site-env"
-          "$RUNNER_TEMP/site-env/bin/python" -m pip install -r site/requirements.txt
-          echo "$RUNNER_TEMP/site-env/bin" >> "$GITHUB_PATH"
-      - name: Read published versions and generate the static site
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+        working-directory: site
+      - name: Read published versions
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/releases.json"
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > releases.json
       - name: Build and check website
+        working-directory: site
         run: |
-          python3 site/build.py "$RUNNER_TEMP/releases.json"
-          python3 -B -m unittest discover -s site
+          npm run build
+          npm test
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: build/pages
+          path: site/.vitepress/dist
   deploy:
     needs: build
     runs-on: ubuntu-latest

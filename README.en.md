@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="site/assets/logo.png" width="76" alt="">
+  <img src="site/public/logo.png" width="76" alt="">
   <h1>AppPublisher</h1>
   <p><strong>Manage app updates across multiple stores from one desktop workspace.</strong></p>
 

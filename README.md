@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="site/assets/logo.png" width="76" alt="">
+  <img src="site/public/logo.png" width="76" alt="">
   <h1>AppPublisher</h1>
   <p><strong>一个工作台，管理多商店发布</strong></p>
   <p>导入已签名的 APK 或 IPA，按渠道准备更新、确认提交、跟踪审核。</p>
