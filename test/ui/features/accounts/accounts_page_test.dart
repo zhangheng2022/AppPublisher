@@ -114,7 +114,18 @@ void main() {
     expect(manage.hasFocus, isTrue);
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pumpAndSettle();
-    expect(find.text('导入备份'), findsOneWidget);
+    final trigger = find.byIcon(FLucideIcons.ellipsis);
+    expect(find.text('导入备份'), findsNothing);
+    final focus = Focus.of(t.element(trigger));
+    focus.requestFocus();
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(find.text('检查本地凭证').hitTestable(), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.text('导入备份'), findsNothing);
+    expect(focus.hasFocus, isTrue);
     await tap(t, '返回');
     expect(find.text('暂无可用账号'), findsOneWidget);
     await tap(t, '添加账号');
@@ -212,6 +223,8 @@ void main() {
     });
     await launch(tester, vm: _BackupViewModel(plan!));
     await tap(tester, '渠道账号');
+    await tester.tap(find.byIcon(FLucideIcons.ellipsis));
+    await tester.pumpAndSettle();
     await tap(tester, '导入备份');
     await tap(tester, '选择备份文件');
     await tester.enterText(find.byType(EditableText), 'synthetic');
@@ -309,6 +322,8 @@ void main() {
     await tap(tester, '保存账号');
     expect(repo.state.accounts.single.alias, '公司乙');
     await tap(tester, '返回');
+    await tester.tap(find.byIcon(FLucideIcons.ellipsis));
+    await tester.pumpAndSettle();
     await tap(tester, '导出备份');
     expect(
       tester

@@ -72,32 +72,31 @@ class UpdatePage extends ConsumerWidget {
                   errorAlert(updates.message)
                 else
                   Semantics(liveRegion: true, child: Text(updates.message)),
-                if (offer != null && updates.canDownload)
+                if (offer != null && updates.canDownload ||
+                    updates.networkFailure)
                   Padding(
                     padding: const EdgeInsets.only(top: 14),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FButton(
-                        mainAxisSize: .min,
-                        onPress: updates.download,
-                        child: Text(
-                          '${updates.networkFailure ? "重新下载" : "确认下载"} · ${fileSize(offer.size)}',
-                        ),
-                      ),
-                    ),
-                  ),
-                if (updates.networkFailure)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FButton(
-                        variant: .outline,
-                        mainAxisSize: .min,
-                        onPress: updates.openReleases,
-                        prefix: const Icon(FLucideIcons.externalLink),
-                        child: const Text('打开 GitHub 发布页'),
-                      ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (offer != null && updates.canDownload)
+                          FButton(
+                            mainAxisSize: .min,
+                            onPress: updates.download,
+                            child: Text(
+                              '${updates.networkFailure ? "重新下载" : "确认下载"} · ${fileSize(offer.size)}',
+                            ),
+                          ),
+                        if (updates.networkFailure)
+                          FButton(
+                            variant: .outline,
+                            mainAxisSize: .min,
+                            onPress: updates.openReleases,
+                            prefix: const Icon(FLucideIcons.externalLink),
+                            child: const Text('打开 GitHub 发布页'),
+                          ),
+                      ],
                     ),
                   ),
                 if (updates.phase == UpdatePhase.downloading) ...[

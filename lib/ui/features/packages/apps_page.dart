@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../data/models/packages.dart';
 import '../../../data/services/packages/package_reader.dart';
 import '../../publisher_shell.dart';
+import '../../shared/action_row.dart';
 import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
 import '../../shared/confirm_removal.dart';
@@ -301,9 +302,16 @@ class AppPage extends ConsumerWidget {
       maxWidth: 960,
       actions: name == null
           ? null
-          : Wrap(
-              spacing: 10,
-              runSpacing: 8,
+          : ActionRow(
+              size: .md,
+              label: '更多应用操作',
+              more: [
+                (
+                  '编辑应用',
+                  FLucideIcons.pencil,
+                  () => context.push('/apps/$id/edit'),
+                ),
+              ],
               children: [
                 FButton(
                   mainAxisSize: .min,
@@ -311,12 +319,6 @@ class AppPage extends ConsumerWidget {
                   prefix: const Icon(FLucideIcons.link),
                   onPress: () => context.push('/apps/$id/channels'),
                   child: const Text('渠道配置'),
-                ),
-                FButton(
-                  mainAxisSize: .min,
-                  variant: .outline,
-                  onPress: () => context.push('/apps/$id/edit'),
-                  child: const Text('编辑应用'),
                 ),
                 FButton(
                   mainAxisSize: .min,

@@ -104,8 +104,9 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
       overrides: [localRepositories.overrideWith((_) => f.local)],
     );
     container.read(routerProvider).go('/releases/batch/1');
-    await tester.binding.setSurfaceSize(const Size(320, 380));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 380);
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -125,6 +126,20 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
       await tester.pumpAndSettle();
     }
 
+    final more = find.descendant(
+      of: panel,
+      matching: find.byIcon(FLucideIcons.ellipsis),
+    );
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
+    expect(find.text('操作记录'), findsNothing);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('打开商店后台').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('操作记录'));
+    await tester.pumpAndSettle();
+    expect(dialog, findsOneWidget);
+    await tap(dialog, '关闭');
     await tap(panel, '人工核实');
     expect(find.textContaining('32 位 · 25 / 64 位 · 26'), findsOneWidget);
     await tap(dialog, '已上架');

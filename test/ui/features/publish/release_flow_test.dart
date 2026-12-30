@@ -6,6 +6,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
 
 import '../../../data/fixtures/live_fixture.dart';
 import '../../../data/fixtures/package_fixtures.dart';
@@ -120,6 +121,9 @@ void main() {
     expect(f.repo.has(1), isFalse);
     expect(f.calls('file'), isEmpty);
     await tap('应用管理');
+    expect(find.text('发布新版本'), findsNothing);
+    await t.tap(find.byIcon(FLucideIcons.ellipsis));
+    await t.pumpAndSettle();
     await tap('发布新版本');
     await waitForVerification(t);
     expect(find.byType(DropTarget), findsOneWidget);

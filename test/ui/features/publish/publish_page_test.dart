@@ -533,6 +533,18 @@ void onlineTests() {
     final huawei = vm.draft.rows.singleWhere((r) => r.market == Market.huawei);
     vm.edit(() => huawei.packageOverride = true);
     await t.pumpAndSettle();
+    await t.tap(
+      find.byWidgetPredicate(
+        (w) => w is FButton && w.semanticsLabel == '更多安装包操作 · APK',
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FItem, '从链接导入'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('APK 下载直链'), findsOneWidget);
+    expect(find.text('历史包（1）'), findsNothing);
+    await t.tap(find.text('收起链接'));
+    await t.pumpAndSettle();
     await t.tap(find.text('历史包（1）'));
     await t.pumpAndSettle();
     await t.tap(find.text('使用此包'));

@@ -266,7 +266,7 @@ void main() {
               tester.getTopLeft(signature).dx,
               greaterThan(tester.getTopRight(file).dx),
             );
-            Focus.of(tester.element(find.text('编辑应用'))).requestFocus();
+            Focus.of(tester.element(find.text('渠道配置'))).requestFocus();
             await tester.pumpAndSettle();
             await tester.sendKeyEvent(LogicalKeyboardKey.tab);
             await tester.pumpAndSettle();

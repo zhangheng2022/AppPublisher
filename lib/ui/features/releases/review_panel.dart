@@ -9,6 +9,7 @@ import '../../../data/models/publishing.dart';
 import '../../../data/models/release_tasks.dart';
 import '../../../data/repositories/releases/release_queue.dart';
 import '../../../data/models/review.dart';
+import '../../shared/action_row.dart';
 import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import '../publish/publish_view_model.dart';
@@ -16,7 +17,8 @@ import '../packages/library_view_model.dart';
 import 'release_date.dart';
 
 class ReviewPanel extends ConsumerStatefulWidget {
-  const ReviewPanel(this.queue, this.job, {super.key});
+  const ReviewPanel(this.queue, this.job, this.history, {super.key});
+  final VoidCallback history;
   final ReleaseQueue queue;
   final ReleaseTask job;
   @override
@@ -226,7 +228,16 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
         '${j.title} · ${j.market.label} ${j.market.platform} · ${j.alias} #${j.account}\n${j.identifier} · ${j.remote} · ${j.version} (${j.builds})';
     final changed = releaseRevision != null && releaseRevision != r.revision;
     final canRecord = !r.stage.finished || r.source == Evidence.manual;
+    final release = r.canRelease && j.action == PublishAction.manual;
+    final rejected = r.stage == ReviewStage.rejected;
+    final manualFirst = r.stage.attention || limited;
     final manualLabel = r.source == Evidence.manual ? '更正人工记录' : '人工核实';
+    final manual = waiting ? null : () => record(j, manualLabel);
+    final refresh = waiting || limited
+        ? null
+        : () => run(() => q.refreshReview(j.id));
+    final refreshLabel = waiting ? '正在核对…' : '刷新审核状态';
+    void store() => run(openStore);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -245,29 +256,27 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
         if (r.due > 0) Text('下次查询 · ${releaseDate(r.due)}', style: quiet),
         if (r.error.isNotEmpty) errorAlert(r.error),
         if (limited) Text('商店限流至 ${releaseDate(r.limited)}'),
-        if (deleted)
-          const Text('本地应用已删除，仅保留发布记录。')
-        else if (releaseRevision == null)
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+        if (deleted) ...[
+          const Text('本地应用已删除，仅保留发布记录。'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OptionButton('操作记录', false, widget.history),
+          ),
+        ] else if (releaseRevision == null)
+          ActionRow(
+            label: '更多审核操作 · ${j.market.label} #${j.account}',
+            more: [
+              if (release && canRecord)
+                (manualLabel, FLucideIcons.pencil, manual),
+              if (rejected && canRecord)
+                (refreshLabel, FLucideIcons.refreshCw, refresh),
+              if (canRecord || rejected) ...[
+                ('打开商店后台', FLucideIcons.externalLink, store),
+                ('操作记录', FLucideIcons.history, widget.history),
+              ],
+            ],
             children: [
-              if (canRecord)
-                OptionButton(
-                  waiting ? '正在核对…' : '刷新审核状态',
-                  false,
-                  waiting || limited
-                      ? null
-                      : () => run(() => q.refreshReview(j.id)),
-                ),
-              OptionButton('打开商店后台', false, () => run(openStore)),
-              if (r.stage == ReviewStage.rejected)
-                OptionButton(
-                  '带回草稿',
-                  false,
-                  waiting ? null : () => run(() => repair(j, details)),
-                ),
-              if (r.canRelease && j.action == PublishAction.manual)
+              if (release)
                 OptionButton.action(
                   '立即上架',
                   true,
@@ -282,50 +291,66 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
                           }
                           releaseRevision = latest.revision;
                         }),
+                )
+              else if (rejected)
+                OptionButton.action(
+                  '带回草稿',
+                  true,
+                  waiting ? null : () => run(() => repair(j, details)),
                 ),
-              if (canRecord)
-                OptionButton(
+              if (canRecord && !release)
+                OptionButton.action(
                   manualLabel,
-                  false,
-                  waiting ? null : () => record(j, manualLabel),
+                  manualFirst && !rejected,
+                  manual,
                 ),
+              if (canRecord && !rejected)
+                OptionButton.action(
+                  refreshLabel,
+                  !release && !manualFirst,
+                  refresh,
+                ),
+              if (!canRecord && !rejected) ...[
+                OptionButton('打开商店后台', false, store),
+                OptionButton('操作记录', false, widget.history),
+              ],
             ],
           )
         else ...[
           Text(details),
           if (changed)
             const FAlert(title: Text('记录已更新，请返回重新核对。'))
-          else ...[
+          else
             const FAlert(title: Text('请核对账号和构建号。确认后将向商店申请上架此版本。')),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OptionButton.action(
-                '确认真实上架',
-                true,
-                waiting || limited
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!changed)
+                OptionButton.action(
+                  '确认真实上架',
+                  true,
+                  waiting || limited
+                      ? null
+                      : () => run(() async {
+                          await q.releaseVersion(
+                            j.id,
+                            revision: releaseRevision!,
+                          );
+                          if (mounted) releaseRevision = null;
+                        }),
+                ),
+              OptionButton(
+                '取消',
+                false,
+                waiting
                     ? null
-                    : () => run(() async {
-                        await q.releaseVersion(
-                          j.id,
-                          revision: releaseRevision!,
-                        );
-                        if (mounted) releaseRevision = null;
+                    : () => setState(() {
+                        releaseRevision = null;
+                        error = null;
                       }),
               ),
-            ),
-          ],
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OptionButton(
-              '取消',
-              false,
-              waiting
-                  ? null
-                  : () => setState(() {
-                      releaseRevision = null;
-                      error = null;
-                    }),
-            ),
+            ],
           ),
         ],
         if (error != null) errorAlert(error!),

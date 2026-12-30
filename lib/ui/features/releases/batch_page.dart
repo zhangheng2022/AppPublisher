@@ -6,6 +6,7 @@ import '../../../data/models/release_tasks.dart';
 import '../../../data/repositories/releases/release_queue.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
+import '../../shared/action_row.dart';
 import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
@@ -127,17 +128,22 @@ class _BatchControlState extends State<_BatchControls> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            if (pending.isNotEmpty) ...[
-              OptionButton(
-                b.paused ? '恢复批次' : '暂停批次',
-                false,
-                () => run(() => q.pause(b.id, !b.paused)),
+        if (pending.isEmpty)
+          queueSettingsButton(context)
+        else
+          ActionRow(
+            label: '更多批次操作',
+            more: [
+              (
+                '队列设置',
+                FLucideIcons.settings2,
+                () => showQueueSettings(context),
               ),
-              OptionButton('取消批次', false, () async {
+            ],
+            danger: (
+              '取消批次',
+              FLucideIcons.circleX,
+              () async {
                 final details = [
                   '将停止 ${pending.map((j) => "${j.market.label} · ${j.identifier}").join("、")} 的后续操作。已发出的请求仍需核实，已提交的审核不会撤回。',
                   for (final j in b.jobs.where(
@@ -154,11 +160,16 @@ class _BatchControlState extends State<_BatchControls> {
                     mounted) {
                   run(() => q.cancel(b.id));
                 }
-              }),
+              },
+            ),
+            children: [
+              OptionButton.action(
+                b.paused ? '恢复批次' : '暂停批次',
+                b.paused,
+                () => run(() => q.pause(b.id, !b.paused)),
+              ),
             ],
-            queueSettingsButton(context),
-          ],
-        ),
+          ),
         if (error != null) errorAlert(error!),
       ],
     );

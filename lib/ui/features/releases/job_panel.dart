@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import '../../../data/models/publishing.dart';
 import '../../../data/models/release_tasks.dart';
 import '../../../data/repositories/releases/release_queue.dart';
+import '../../shared/action_row.dart';
 import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';
@@ -74,6 +75,21 @@ class _JobState extends State<JobPanel> {
     final manual = j.market.liveManual;
     final review =
         choice ?? (manual ? PublishAction.manual : PublishAction.review);
+    void history() => showDetails(context, '${j.market.label} · 操作记录', [
+      for (final event in q.events(j.id))
+        '${releaseDate(event.at)}  ${event.text}',
+    ]);
+    Future<void> cancel() async {
+      if (await confirmAction(
+            context,
+            '取消目标',
+            '停止 ${j.market.label} · ${j.identifier} 的后续操作？已发出的请求仍需核实，已受理的提审不会撤回。',
+          ) &&
+          mounted) {
+        run(() => q.cancel(j.batch, target: j.id));
+      }
+    }
+
     return TaskPanel(
       spacing: 9,
       children: [
@@ -116,7 +132,7 @@ class _JobState extends State<JobPanel> {
           ],
         ],
         if (j.receipt != null) Text('商店申请编号 · ${j.receipt}', style: quiet),
-        if (j.review != null) ReviewPanel(q, j, key: ValueKey(j.id)),
+        if (j.review != null) ReviewPanel(q, j, history, key: ValueKey(j.id)),
         if (j.review == null && j.message.isNotEmpty)
           if (j.phase == TaskPhase.blocked || j.phase == TaskPhase.failed)
             errorAlert(j.message)
@@ -185,67 +201,51 @@ class _JobState extends State<JobPanel> {
               ),
             ],
           ),
-        ] else
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+        ] else if (j.review == null)
+          ActionRow(
+            label: '更多目标操作 · ${j.market.label} #${j.account}',
+            more: [if (!done) ('操作记录', FLucideIcons.history, history)],
+            danger: done ? null : ('取消目标', FLucideIcons.circleX, cancel),
             children: [
-              if (!done) ...[
-                OptionButton(
+              if (j.phase.uncertain)
+                OptionButton.action(
+                  '查询提交结果',
+                  true,
+                  () => run(() => q.reconcile(j.id)),
+                )
+              else if (!done && !j.held) ...[
+                if (retryable)
+                  OptionButton.action(
+                    '重试此目标',
+                    true,
+                    limited ? null : () => run(() => q.retry(j.id)),
+                  ),
+                if (j.phase == TaskPhase.staged)
+                  OptionButton.action(
+                    '继续提审',
+                    true,
+                    () => setState(() => reviewing = true),
+                  ),
+                if (j.phase == TaskPhase.expired)
+                  OptionButton.action('重新上传', true, () async {
+                    final confirmed = await confirmAction(
+                      context,
+                      '重新上传过期文件',
+                      '${j.market.label} · ${j.alias} #${j.account}\n${j.identifier} · ${j.version} (${j.builds})\n\n只重新上传已过期的文件，然后继续 · ${j.action.label}',
+                      action: '确认重传',
+                      destructive: false,
+                    );
+                    if (confirmed && mounted) run(() => q.reupload(j.id));
+                  }),
+              ],
+              if (done)
+                OptionButton('操作记录', false, history)
+              else
+                OptionButton.action(
                   j.paused ? '恢复目标' : '暂停目标',
-                  false,
+                  j.paused && !j.phase.uncertain,
                   () => run(() => q.pause(j.batch, !j.paused, target: j.id)),
                 ),
-                if (!j.held) ...[
-                  if (retryable)
-                    OptionButton(
-                      '重试此目标',
-                      false,
-                      limited ? null : () => run(() => q.retry(j.id)),
-                    ),
-                  if (j.phase == TaskPhase.staged)
-                    OptionButton.action(
-                      '继续提审',
-                      true,
-                      () => setState(() => reviewing = true),
-                    ),
-                  if (j.phase == TaskPhase.expired)
-                    OptionButton('重新上传', false, () async {
-                      final confirmed = await confirmAction(
-                        context,
-                        '重新上传过期文件',
-                        '${j.market.label} · ${j.alias} #${j.account}\n${j.identifier} · ${j.version} (${j.builds})\n\n只重新上传已过期的文件，然后继续 · ${j.action.label}',
-                        action: '确认重传',
-                        destructive: false,
-                      );
-                      if (confirmed && mounted) run(() => q.reupload(j.id));
-                    }),
-                ],
-                OptionButton('取消目标', false, () async {
-                  if (await confirmAction(
-                        context,
-                        '取消目标',
-                        '停止 ${j.market.label} · ${j.identifier} 的后续操作？已发出的请求仍需核实，已受理的提审不会撤回。',
-                      ) &&
-                      mounted) {
-                    run(() => q.cancel(j.batch, target: j.id));
-                  }
-                }),
-              ],
-              if (j.phase.uncertain)
-                OptionButton(
-                  '查询提交结果',
-                  false,
-                  () => run(() => q.reconcile(j.id)),
-                ),
-              OptionButton(
-                '操作记录',
-                false,
-                () => showDetails(context, '${j.market.label} · 操作记录', [
-                  for (final event in q.events(j.id))
-                    '${releaseDate(event.at)}  ${event.text}',
-                ]),
-              ),
             ],
           ),
         if (j.phase == TaskPhase.unknown) ...[

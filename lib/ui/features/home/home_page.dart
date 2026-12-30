@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../publisher_shell.dart';
+import '../../shared/action_row.dart';
 import '../../shared/sections.dart';
 import '../packages/import_panel.dart';
 import '../packages/library_view_model.dart';
@@ -100,17 +101,28 @@ class HomePage extends ConsumerWidget {
                         ? '重新核验'
                         : '发布新版本';
                     const fallback = Icon(FLucideIcons.package);
-                    final actions = Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.end,
+                    void details() => context.push('/apps/$id');
+                    void publish() => context.push('/publish/$id');
+                    final actions = ActionRow(
+                      size: .md,
+                      key: ValueKey(id),
+                      label: '更多应用操作 · ${entry.value}',
+                      alignment: .end,
+                      more: [
+                        if (batch != null)
+                          if (draft)
+                            ('应用详情', FLucideIcons.appWindow, details)
+                          else
+                            (label, FLucideIcons.arrowRight, publish),
+                      ],
                       children: [
-                        FButton(
-                          mainAxisSize: .min,
-                          variant: .ghost,
-                          onPress: () => context.push('/apps/$id'),
-                          child: const Text('应用详情'),
-                        ),
+                        if (batch == null || !draft)
+                          FButton(
+                            mainAxisSize: .min,
+                            variant: .outline,
+                            onPress: details,
+                            child: const Text('应用详情'),
+                          ),
                         if (batch != null)
                           FButton(
                             mainAxisSize: .min,
@@ -121,14 +133,15 @@ class HomePage extends ConsumerWidget {
                                 context.push('/releases/batch/${batch.id}'),
                             child: Text(batch.attention ? '查看待办' : '查看进度'),
                           ),
-                        FButton(
-                          mainAxisSize: .min,
-                          variant: batch == null || draft && !batch.attention
-                              ? .primary
-                              : .outline,
-                          onPress: () => context.push('/publish/$id'),
-                          child: Text(label),
-                        ),
+                        if (batch == null || draft)
+                          FButton(
+                            mainAxisSize: .min,
+                            variant: batch == null || !batch.attention
+                                ? .primary
+                                : .outline,
+                            onPress: publish,
+                            child: Text(label),
+                          ),
                       ],
                     );
                     final wide =

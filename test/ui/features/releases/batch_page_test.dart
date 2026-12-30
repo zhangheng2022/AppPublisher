@@ -2,6 +2,7 @@ import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/data/models/release_tasks.dart';
 import 'package:app_publisher/app/local_repositories.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,6 +84,19 @@ void main() {
     }
 
     await tap('查看待办');
+    final menu = find.byWidgetPredicate(
+      (w) => w is FButton && w.semanticsLabel == '更多批次操作',
+    );
+    await t.tap(menu);
+    await t.pumpAndSettle();
+    expect(find.text('队列设置'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.end);
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(find.text('确认取消批次'), findsOneWidget);
+    await tap('取消');
+    expect(q.tasks.job(2).phase, TaskPhase.expired);
     await tap('重新上传');
     expect(find.byType(FDialog), findsOneWidget);
     await tap('取消');
@@ -159,14 +173,21 @@ void main() {
 
     await tap('查看待办');
     expect(find.textContaining('等待重试 1'), findsOneWidget);
-    final logs = find.text('操作记录').hitTestable();
-    expect(logs, findsNWidgets(2));
+    final menus = find
+        .byWidgetPredicate(
+          (w) =>
+              w is FButton && (w.semanticsLabel?.startsWith('更多目标操作') ?? false),
+        )
+        .hitTestable();
+    expect(menus, findsNWidgets(2));
     expect(
-      tester.getTopLeft(logs.first).dx,
-      lessThan(tester.getTopLeft(logs.last).dx),
+      tester.getTopLeft(menus.first).dx,
+      lessThan(tester.getTopLeft(menus.last).dx),
     );
-    await tester.tap(logs.first);
+    expect(find.text('操作记录'), findsNothing);
+    await tester.tap(menus.first);
     await tester.pumpAndSettle();
+    await tap('操作记录');
     expect(find.byType(FDialog), findsOneWidget);
     await tap('关闭');
     await tap('继续提审');
@@ -190,6 +211,9 @@ void main() {
     expect(find.text('2 个目标 · 华为、荣耀'), findsOneWidget);
     await tap('  #1');
     expect(find.textContaining('提审已受理 1'), findsOneWidget);
+    expect(find.text('取消目标'), findsNothing);
+    await tester.tap(menus);
+    await tester.pumpAndSettle();
     await tap('取消目标');
     expect(q.tasks.job(2).phase, TaskPhase.waiting);
     await tap('确认取消目标');

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/models/packages.dart';
 import '../../../app/local_repositories.dart';
+import '../../shared/action_row.dart';
 import '../../shared/file_size.dart';
 import '../../shared/sections.dart';
 import 'library_view_model.dart';
@@ -63,6 +64,16 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
     );
     final hasHistory = widget.onSelect != null && others.isNotEmpty;
     final quickPick = current.isEmpty && others.length == 1;
+    final showHistory = hasHistory && !quickPick;
+    void toggleLink() => setState(() {
+      remote = !remote;
+      if (remote) {
+        history = false;
+      } else {
+        url.clear();
+        digest.clear();
+      }
+    });
     final active =
         state != null &&
         vm.batchIdentity == widget.identity &&
@@ -145,11 +156,13 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                   )
                 else
                   for (final p in current) file(p, selected: true),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
+                ActionRow(
+                  label: '更多安装包操作 · $format',
+                  alignment: .center,
+                  more: [
+                    if (enabled && showHistory && !remote)
+                      ('从链接导入', FLucideIcons.link, toggleLink),
+                  ],
                   children: [
                     if (async.hasError)
                       FButton(
@@ -184,24 +197,18 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                               : '更换 $format',
                         ),
                       ),
-                    if (enabled)
+                    if (enabled && (!showHistory || remote))
                       FButton(
                         size: .sm,
-                        variant: .ghost,
+                        variant: .outline,
                         mainAxisSize: .min,
-                        onPress: () => setState(() {
-                          remote = !remote;
-                          if (!remote) {
-                            url.clear();
-                            digest.clear();
-                          }
-                        }),
+                        onPress: toggleLink,
                         child: Text(remote ? '收起链接' : '从链接导入'),
                       ),
-                    if (hasHistory && !quickPick)
+                    if (showHistory && !remote)
                       FButton(
                         size: .sm,
-                        variant: .ghost,
+                        variant: .outline,
                         mainAxisSize: .min,
                         onPress: enabled
                             ? () => setState(() => history = !history)
