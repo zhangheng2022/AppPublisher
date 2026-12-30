@@ -5,7 +5,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../app/local_repositories.dart';
+import '../data/models/release_tasks.dart';
 import 'features/updates/update_controller.dart';
+import 'shared/feedback.dart';
+
+final _batchNotices = StreamProvider.autoDispose<BatchSummary>((ref) async* {
+  final queue = ref.watch(queueProvider);
+  if (queue == null) return;
+  final last = <int, String>{};
+  await for (final id in queue.updates) {
+    if (id == null) continue;
+    final batch = queue.summary(id);
+    if (batch == null) continue;
+    if (batch.group == BatchGroup.running) {
+      last.remove(id);
+      continue;
+    }
+    final status = batchStatus(
+      batch.jobs
+          .where((j) => j.attention || j.phase.terminal)
+          .map((j) => j.status),
+    );
+    if (last[id] == status) continue;
+    last[id] = status;
+    yield batch;
+  }
+});
 
 enum Destination {
   apps('/', '应用管理', FLucideIcons.layoutGrid),
@@ -33,6 +59,19 @@ class PublisherShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(_batchNotices, (_, next) {
+      if (next case AsyncData(:final value)) {
+        final summary = value.summary;
+        final label = summary.length > 44
+            ? '${value.jobs.length} 个目标 · ${value.group.label}，请查看发布记录'
+            : summary;
+        showNotice(
+          context,
+          '批次 #${value.id} · $label',
+          warning: value.attention,
+        );
+      }
+    });
     final updates = ref.watch(updatesProvider);
     Widget updateLink(bool wide) => ListenableBuilder(
       listenable: updates,

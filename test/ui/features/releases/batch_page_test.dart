@@ -132,6 +132,10 @@ void main() {
       tester.getTopLeft(logs.first).dx,
       lessThan(tester.getTopLeft(logs.last).dx),
     );
+    await tester.tap(logs.first);
+    await tester.pumpAndSettle();
+    expect(find.byType(FDialog), findsOneWidget);
+    await tap('关闭');
     await tap('继续提审');
     expect(find.text('修复离线同步问题'), findsOneWidget);
     await tap('审核通过后自动上架');

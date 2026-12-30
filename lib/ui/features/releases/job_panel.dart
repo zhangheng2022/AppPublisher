@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import '../../../data/models/publishing.dart';
 import '../../../data/models/release_tasks.dart';
 import '../../../data/repositories/releases/release_queue.dart';
+import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
@@ -21,11 +22,10 @@ class JobPanel extends StatefulWidget {
   State<JobPanel> createState() => _JobState();
 }
 
-enum _Prompt { cancel, review, upload }
+enum _Prompt { review, upload }
 
 class _JobState extends State<JobPanel> {
   _Prompt? prompt;
-  bool history = false;
   String? error;
   final identifier = TextEditingController(),
       buildNumber = TextEditingController();
@@ -134,22 +134,7 @@ class _JobState extends State<JobPanel> {
           ),
         if (limited) Text('重试受限 · ${releaseDate(j.due)} 后可手动重试'),
         if (j.batchPaused && !done) const Text('本批次已暂停，恢复批次后才能继续。'),
-        if (!done && prompt == _Prompt.cancel) ...[
-          const Text('停止此目标的后续操作？已发出的请求仍需核实，已受理的提审不会撤回。'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              FButton(
-                variant: .destructive,
-                mainAxisSize: .min,
-                onPress: () => run(() => q.cancel(j.batch, target: j.id)),
-                child: const Text('确认取消目标'),
-              ),
-              OptionButton('返回修改', false, () => setState(() => prompt = null)),
-            ],
-          ),
-        ] else if (!j.held &&
+        if (!j.held &&
             j.phase == TaskPhase.staged &&
             prompt == _Prompt.review) ...[
           const Text('确认后将用暂存文件更新商店资料并提交真实审核。请勿填写密钥或密码。'),
@@ -268,11 +253,16 @@ class _JobState extends State<JobPanel> {
                       () => setState(() => prompt = _Prompt.upload),
                     ),
                 ],
-                OptionButton(
-                  '取消目标',
-                  false,
-                  () => setState(() => prompt = _Prompt.cancel),
-                ),
+                OptionButton('取消目标', false, () async {
+                  if (await confirmAction(
+                        context,
+                        '取消目标',
+                        '停止 ${j.market.label} · ${j.identifier} 的后续操作？已发出的请求仍需核实，已受理的提审不会撤回。',
+                      ) &&
+                      mounted) {
+                    run(() => q.cancel(j.batch, target: j.id));
+                  }
+                }),
               ],
               if (j.phase.uncertain)
                 OptionButton(
@@ -281,9 +271,12 @@ class _JobState extends State<JobPanel> {
                   () => run(() => q.reconcile(j.id)),
                 ),
               OptionButton(
-                history ? '收起记录' : '操作记录',
+                '操作记录',
                 false,
-                () => setState(() => history = !history),
+                () => showDetails(context, '${j.market.label} · 操作记录', [
+                  for (final event in q.events(j.id))
+                    '${releaseDate(event.at)}  ${event.text}',
+                ]),
               ),
             ],
           ),
@@ -341,9 +334,6 @@ class _JobState extends State<JobPanel> {
           ],
         if (error != null)
           Text(error!, style: TextStyle(color: theme.colors.error)),
-        if (history)
-          for (final event in q.events(j.id))
-            Text('${releaseDate(event.at)}  ${event.text}', style: quiet),
       ],
     );
   }

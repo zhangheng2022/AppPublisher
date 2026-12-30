@@ -32,8 +32,9 @@ class ReleaseQueue {
   final DateTime Function() clock;
   TaskStore get tasks => _store.tasks;
   int get now => clock().millisecondsSinceEpoch;
-  final _updates = StreamController<void>.broadcast();
-  Stream<void> get updates => _updates.stream;
+  final _updates = StreamController<int?>.broadcast();
+  // Only persisted status changes identify a batch. Progress ticks just refresh the UI.
+  Stream<int?> get updates => _updates.stream;
   Timer? _timer;
   bool _closed = false, _busy = false, _recovered = false;
   bool _updating = false;
@@ -53,8 +54,8 @@ class ReleaseQueue {
 
   void resumeAfterUpdate() => _updating = false;
   String? error;
-  void _notify() {
-    if (!_closed) _updates.add(null);
+  void _notify([int? batch]) {
+    if (!_closed) _updates.add(batch);
   }
 
   void close() {
@@ -92,6 +93,7 @@ class ReleaseQueue {
 
   QueueSettings get settings => tasks.settings;
   ReleaseBatch? batch(int id) => tasks.batches(id: id).firstOrNull;
+  BatchSummary? summary(int id) => tasks.summaries(batch: id).firstOrNull;
   Review? review(int id) => tasks.job(id).review;
   bool canConfirmSubmission(int id) => tasks.steps(id)['intent'] == 'review';
   List<({int at, String text})> events(int id) => tasks.history(id);
@@ -185,7 +187,7 @@ class ReleaseQueue {
 
   void _save(ReleaseTask job, [String? event]) {
     _store.transaction(() => tasks.save(job, now, event));
-    _notify();
+    _notify(event == null ? null : job.batch);
   }
 
   void _move(ReleaseTask job, TaskPhase phase, String message) {
@@ -207,7 +209,7 @@ class ReleaseQueue {
         if ((target == null || j.id == target) && !j.phase.terminal) action(j);
       }
     });
-    _notify();
+    _notify(batch);
   }
 
   void pause(int batch, bool value, {int? target}) {
@@ -307,7 +309,7 @@ class ReleaseQueue {
       );
       tasks.save(j, now, j.message);
     });
-    _notify();
+    _notify(j.batch);
   }
 
   void reupload(int id) {

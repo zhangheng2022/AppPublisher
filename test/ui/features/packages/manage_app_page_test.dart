@@ -160,6 +160,16 @@ void main() {
     expect(f.accounts.state.links, hasLength(1));
     await tap(t, '应用详情');
     await tap(t, 'demo.apk');
+    await tap(t, 'SHA-256 与签名身份');
+    expect(find.text(f.repo.library.packages.single.hash), findsOneWidget);
+    await tap(t, '关闭');
+    await tap(t, '删除安装包', keyboard: true);
+    expect(find.byType(FDialog), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(FDialog), findsNothing);
+    expect(f.repo.library.packages, hasLength(1));
+    expect(Focus.of(t.element(find.text('删除安装包'))).hasFocus, isTrue);
     await tap(t, '删除安装包');
     await tap(t, '确认删除安装包');
     expect(f.repo.library.packages, isEmpty);

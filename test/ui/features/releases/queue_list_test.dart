@@ -1,7 +1,10 @@
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/app/local_repositories.dart';
+import 'package:app_publisher/app/router.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
+import 'package:forui/forui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,13 +46,45 @@ void main() {
     }
 
     await tap('记录');
+    final router = ProviderScope.containerOf(
+      tester.element(find.byType(AppPublisher)),
+    ).read(routerProvider);
+    expect(canInstallUpdate(router), isTrue);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tap('队列设置');
+    expect(find.byType(FDialog), findsOneWidget);
+    expect(find.text('保存设置').hitTestable(), findsOneWidget);
+    expect(canInstallUpdate(router), isFalse);
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(find.byType(FDialog), findsOneWidget);
     await tester.enterText(find.byType(EditableText).first, '21');
     await tester.pumpAndSettle();
     expect(find.text('请输入 1 至 20 的整数'), findsOneWidget);
     await tap('恢复默认值');
     expect(find.text('请输入 1 至 20 的整数'), findsNothing);
-    await tap('返回');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(FDialog), findsNothing);
+    expect(canInstallUpdate(router), isTrue);
+    await tap('队列设置');
+    await tester.enterText(find.byType(EditableText).first, '7');
+    await tester.pumpAndSettle();
+    f.local.queue.tasks.db.execute('PRAGMA query_only = ON');
+    try {
+      await tap('保存设置');
+      expect(find.text('保存失败，请重试').hitTestable(), findsOneWidget);
+      expect(find.byType(FDialog), findsOneWidget);
+      expect(f.local.queue.settings.parallel, isNot(7));
+    } finally {
+      f.local.queue.tasks.db.execute('PRAGMA query_only = OFF');
+    }
+    await tap('保存设置');
+    expect(f.local.queue.settings.parallel, 7);
+    expect(find.text('队列设置已保存'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
     expect(find.text('第 1 / 2 页 · 21 批'), findsOneWidget);
     await tap('执行中');
     expect(find.text('没有符合条件的批次，请调整筛选。'), findsOneWidget);

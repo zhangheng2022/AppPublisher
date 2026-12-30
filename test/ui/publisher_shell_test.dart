@@ -97,6 +97,11 @@ void main() {
     expect(Focus.of(tester.element(resume)).hasFocus, isTrue);
     f.local.queue.pause(1, true);
     await tester.pumpAndSettle();
+    final notice = find.textContaining('批次 #1 · 批次暂停中');
+    expect(notice, findsOneWidget);
+    f.local.queue.pause(1, true);
+    await tester.pumpAndSettle();
+    expect(notice, findsOneWidget);
     final todo = find.text('查看待办');
     expect(tester.getTopLeft(todo).dx, lessThan(tester.getTopLeft(resume).dx));
     expect(Focus.of(tester.element(resume)).hasFocus, isTrue);
@@ -165,7 +170,6 @@ void main() {
         '/guide',
         '/updates',
         '/releases',
-        '/releases/settings',
         '/releases/batch/1',
         '/publish/1',
       ]) {

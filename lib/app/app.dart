@@ -18,7 +18,10 @@ class AppPublisher extends ConsumerWidget {
       localizationsDelegates: FLocalizations.localizationsDelegates,
       supportedLocales: FLocalizations.supportedLocales,
       theme: theme.toApproximateMaterialTheme(),
-      builder: (context, child) => FTheme(data: theme, child: child!),
+      builder: (context, child) => FTheme(
+        data: theme,
+        child: FToaster(child: child!),
+      ),
       routerConfig: ref.watch(routerProvider),
     );
   }

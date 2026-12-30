@@ -6,12 +6,14 @@ import 'package:go_router/go_router.dart';
 import '../../../data/models/packages.dart';
 import '../../../data/services/packages/package_reader.dart';
 import '../../publisher_shell.dart';
+import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
 import '../../shared/confirm_removal.dart';
 import '../publish/clear_draft.dart';
 import '../../shared/sections.dart';
 import '../accounts/accounts_view_model.dart';
 import '../releases/queue_list.dart';
+import 'delete_app_dialog.dart';
 import 'import_panel.dart';
 import 'library_view_model.dart';
 
@@ -70,6 +72,14 @@ class _AppFormState extends ConsumerState<AppForm> {
                   .toList(),
               appId: attach ?? appId,
             );
+        showNotice(
+          context,
+          attach != null
+              ? '应用已关联'
+              : appId == null
+              ? '应用已创建'
+              : '应用已保存',
+        );
         if (attach != null) {
           context.pushReplacement('/apps/$id');
         } else if (appId == null) {
@@ -361,7 +371,7 @@ class AppPage extends ConsumerWidget {
               FButton(
                 mainAxisSize: .min,
                 variant: .ghost,
-                onPress: () => context.push('/apps/$id/delete'),
+                onPress: () => showDeleteApp(context, id),
                 child: Text(
                   '删除应用',
                   style: TextStyle(color: theme.colors.error),
@@ -415,7 +425,6 @@ class _PackagePageState extends ConsumerState<PackagePage> {
   void Function()? release;
   int? selected;
   bool prompt = false;
-  bool technical = false;
 
   @override
   void initState() {
@@ -514,10 +523,10 @@ class _PackagePageState extends ConsumerState<PackagePage> {
                 size: .sm,
                 variant: .outline,
                 mainAxisSize: .min,
-                suffix: Icon(
-                  technical ? FLucideIcons.chevronUp : FLucideIcons.chevronDown,
-                ),
-                onPress: () => setState(() => technical = !technical),
+                onPress: () => showDetails(context, 'SHA-256 与签名身份', [
+                  item.hash,
+                  if (info.signature.signer case final String signer) signer,
+                ]),
                 child: const Text('SHA-256 与签名身份'),
               ),
             ),
@@ -543,10 +552,6 @@ class _PackagePageState extends ConsumerState<PackagePage> {
                       },
               ),
             ),
-            if (technical) ...[
-              Text(item.hash),
-              if (info.signature.signer case final String signer) Text(signer),
-            ],
           ],
         ),
         if (state.message case final String message) Text(message),

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../data/models/accounts.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
+import '../../shared/feedback.dart';
 import '../../shared/sections.dart';
 import '../../shared/confirm_removal.dart';
 import '../packages/library_view_model.dart';
@@ -276,7 +277,6 @@ class AccountDetailsPage extends ConsumerStatefulWidget {
 }
 
 class _DetailsState extends ConsumerState<AccountDetailsPage> {
-  bool confirmStop = false;
   final diagnostics = <(int, int, String), Lookup>{};
   @override
   Widget build(BuildContext context) {
@@ -446,78 +446,54 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
             ],
           ],
           const FDivider(),
-          if (confirmStop && a.enabled) ...[
-            Text('停用后保留 ${links.length} 个绑定，重新启用时需再次验证。'),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FButton(
-                  mainAxisSize: .min,
-                  variant: .destructive,
-                  onPress: state.busy
-                      ? null
-                      : () {
-                          setState(() => confirmStop = false);
-                          vm.toggle(a);
-                        },
-                  child: const Text('确认停用'),
-                ),
-                FButton(
-                  mainAxisSize: .min,
-                  variant: .outline,
-                  onPress: () => setState(() => confirmStop = false),
-                  child: const Text('取消'),
-                ),
-              ],
-            ),
-          ] else
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 10,
-              children: [
-                Text(
-                  '账号管理',
-                  style: theme.typography.display.md.copyWith(
-                    fontWeight: .w600,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 10,
+            children: [
+              Text(
+                '账号管理',
+                style: theme.typography.display.md.copyWith(fontWeight: .w600),
+              ),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  FButton(
+                    mainAxisSize: .min,
+                    variant: a.enabled ? .outline : .primary,
+                    prefix: Icon(
+                      a.enabled
+                          ? FLucideIcons.circlePause
+                          : FLucideIcons.circlePlay,
+                    ),
+                    onPress: state.busy
+                        ? null
+                        : () async {
+                            if (a.enabled &&
+                                !await confirmAction(
+                                  context,
+                                  '停用账号',
+                                  '停用「${a.display}」后保留 ${links.length} 个绑定，重新启用时需再次验证。',
+                                  action: '确认停用',
+                                )) {
+                              return;
+                            }
+                            if (mounted) await vm.toggle(a);
+                          },
+                    child: Text(a.enabled ? '停用账号' : '重新启用'),
                   ),
-                ),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: [
-                    FButton(
-                      mainAxisSize: .min,
-                      variant: a.enabled ? .outline : .primary,
-                      prefix: Icon(
-                        a.enabled
-                            ? FLucideIcons.circlePause
-                            : FLucideIcons.circlePlay,
-                      ),
-                      onPress: state.busy
-                          ? null
-                          : () {
-                              if (a.enabled) {
-                                setState(() => confirmStop = true);
-                              } else {
-                                vm.toggle(a);
-                              }
-                            },
-                      child: Text(a.enabled ? '停用账号' : '重新启用'),
-                    ),
-                    FButton(
-                      mainAxisSize: .min,
-                      variant: .destructive,
-                      prefix: const Icon(FLucideIcons.trash2),
-                      onPress: () => context.push('/accounts/${a.id}/remove'),
-                      child: const Text('删除本机账号'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                  FButton(
+                    mainAxisSize: .min,
+                    variant: .destructive,
+                    prefix: const Icon(FLucideIcons.trash2),
+                    onPress: () => context.push('/accounts/${a.id}/remove'),
+                    child: const Text('删除本机账号'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ],
       ];
     });

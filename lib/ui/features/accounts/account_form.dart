@@ -3,6 +3,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../data/models/accounts.dart';
+import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
 import 'accounts_page.dart';
@@ -206,7 +207,9 @@ class _FieldsState extends State<_Fields> {
                   ),
             ],
             FButton(
-              prefix: const Icon(FLucideIcons.check),
+              prefix: widget.busy
+                  ? const Icon(FLucideIcons.hourglass)
+                  : const Icon(FLucideIcons.check),
               mainAxisSize: .min,
               onPress: widget.busy
                   ? null
@@ -244,6 +247,7 @@ class _FieldsState extends State<_Fields> {
                       if (context.mounted &&
                           ok &&
                           ModalRoute.of(context)?.isCurrent == true) {
+                        showNotice(context, '账号已保存');
                         context.pop();
                       }
                     },

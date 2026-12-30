@@ -10,12 +10,10 @@ import '../ui/features/accounts/remove_account_page.dart';
 import '../ui/features/guide/guide_page.dart';
 import '../ui/features/home/home_page.dart';
 import '../ui/features/packages/apps_page.dart';
-import '../ui/features/packages/manage_app_page.dart';
 import '../ui/features/packages/cache_page.dart';
 import '../ui/features/publish/publish_page.dart';
 import '../ui/features/releases/releases_page.dart';
 import '../ui/features/releases/batch_page.dart';
-import '../ui/features/releases/queue_settings_page.dart';
 import '../ui/publisher_shell.dart';
 import '../ui/features/updates/update_page.dart';
 
@@ -59,10 +57,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/apps/:id/cache',
             builder: (_, state) => CachePage(id(state)),
-          ),
-          GoRoute(
-            path: '/apps/:id/delete',
-            builder: (_, state) => ManageAppPage(id(state)),
           ),
           GoRoute(path: '/apps/:id', builder: (_, state) => AppPage(id(state))),
           GoRoute(
@@ -112,10 +106,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: Destination.guide.path,
             builder: (_, _) => const GuidePage(),
-          ),
-          GoRoute(
-            path: '/releases/settings',
-            builder: (_, _) => const QueueSettingsPage(),
           ),
           GoRoute(
             path: '/releases/batch/:id',

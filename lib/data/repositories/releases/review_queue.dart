@@ -121,7 +121,11 @@ extension ReviewQueue on ReleaseQueue {
         event: event,
       ),
     );
-    _notify();
+    _notify(
+      j.review?.stage == result.stage && j.review?.source == source
+          ? null
+          : j.batch,
+    );
   }
 
   Future<void> _inspectReview(ReleaseTask job, bool release) async {

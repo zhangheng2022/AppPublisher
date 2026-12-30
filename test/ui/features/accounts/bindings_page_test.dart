@@ -114,6 +114,11 @@ void main() {
     final query = find.text('确认并核验');
     await t.ensureVisible(query);
     Focus.of(t.element(query)).requestFocus();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 550));
+    await t.pumpAndSettle();
+    expect(find.textContaining('核验通过后保存渠道配置'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     await t.runAsync(() async {
       await t.sendKeyEvent(LogicalKeyboardKey.enter);

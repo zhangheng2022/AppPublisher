@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../data/models/accounts.dart';
 import '../../../data/models/packages.dart';
+import '../../shared/feedback.dart';
 import '../../shared/sections.dart';
 import '../../../data/models/publishing.dart';
 import '../packages/library_view_model.dart';
@@ -35,7 +36,6 @@ class _BindingsState extends ConsumerState<BindingsPage> {
   final results = <Channel, Lookup>{};
   final errors = <Channel, String>{};
   bool initialized = false, saved = false, adding = false;
-  int? removing;
   bool get publishing => widget.onVerified != null;
 
   void init(Accounts data) {
@@ -223,22 +223,28 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    FButton(
-                      mainAxisSize: .min,
-                      variant: saved
-                          ? .outline
-                          : choices.isEmpty
-                          ? .secondary
-                          : .primary,
-                      onPress: choices.isEmpty || state.busy
-                          ? null
-                          : () => verify(true),
-                      child: Text(
-                        state.busy
-                            ? '正在核验…'
-                            : errors.isNotEmpty
-                            ? '重新核验'
-                            : '确认并核验',
+                    FTooltip(
+                      tipBuilder: (_, _) => const Text('按包标识查询商店，核验通过后保存渠道配置。'),
+                      child: FButton(
+                        mainAxisSize: .min,
+                        prefix: state.busy
+                            ? const Icon(FLucideIcons.hourglass)
+                            : null,
+                        variant: saved
+                            ? .outline
+                            : choices.isEmpty
+                            ? .secondary
+                            : .primary,
+                        onPress: choices.isEmpty || state.busy
+                            ? null
+                            : () => verify(true),
+                        child: Text(
+                          state.busy
+                              ? '正在核验…'
+                              : errors.isNotEmpty
+                              ? '重新核验'
+                              : '确认并核验',
+                        ),
                       ),
                     ),
                     if (saved)
@@ -355,40 +361,34 @@ class _BindingsState extends ConsumerState<BindingsPage> {
         if (errors[key] case final String message)
           Text(message, style: TextStyle(color: theme.colors.error)),
         if (!publishing && old != null)
-          Wrap(
-            spacing: 8,
-            children: [
-              FButton(
-                mainAxisSize: .min,
-                size: .sm,
-                variant: .ghost,
-                onPress: state.busy
-                    ? null
-                    : () async {
-                        if (removing != old.id) {
-                          setState(() => removing = old.id);
-                          return;
-                        }
-                        if (await vm.unlink(old) && mounted) {
-                          setState(() {
-                            removing = null;
-                            choices.remove(key);
-                            results.remove(key);
-                            errors.remove(key);
-                            saved = false;
-                          });
-                        }
-                      },
-                child: Text(removing == old.id ? '确认解除绑定' : '解绑'),
-              ),
-              if (removing == old.id)
-                FButton(
-                  mainAxisSize: .min,
-                  variant: .outline,
-                  onPress: () => setState(() => removing = null),
-                  child: const Text('取消'),
-                ),
-            ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FButton(
+              mainAxisSize: .min,
+              size: .sm,
+              variant: .ghost,
+              onPress: state.busy
+                  ? null
+                  : () async {
+                      if (!await confirmAction(
+                            context,
+                            '解除绑定',
+                            '解除 ${m.label}「${old.remote.name}」与当前账号的绑定？',
+                          ) ||
+                          !mounted) {
+                        return;
+                      }
+                      if (await vm.unlink(old) && mounted) {
+                        setState(() {
+                          choices.remove(key);
+                          results.remove(key);
+                          errors.remove(key);
+                          saved = false;
+                        });
+                      }
+                    },
+              child: const Text('解绑'),
+            ),
           ),
       ]);
     }

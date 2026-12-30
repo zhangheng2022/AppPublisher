@@ -8,6 +8,7 @@ import '../../../data/models/release_tasks.dart';
 import '../../../app/local_repositories.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
+import 'queue_settings_dialog.dart';
 import 'release_date.dart';
 
 class QueueList extends ConsumerStatefulWidget {
@@ -89,15 +90,15 @@ class _QueueListState extends ConsumerState<QueueList> {
                         size: .sm,
                         mainAxisSize: .min,
                         variant: .ghost,
-                        onPress: () => context.push('/releases/settings'),
-                        suffix: const Icon(FLucideIcons.chevronRight),
+                        onPress: () => showQueueSettings(context),
+                        prefix: const Icon(FLucideIcons.settings2),
                         child: const Text('队列设置'),
                       )
                     else
                       OptionButton(
                         '队列设置',
                         false,
-                        () => context.push('/releases/settings'),
+                        () => showQueueSettings(context),
                       ),
                   ],
                 ),

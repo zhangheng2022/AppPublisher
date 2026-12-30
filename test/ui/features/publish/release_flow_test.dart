@@ -115,6 +115,7 @@ void main() {
     expect(f.store.tasks.summaries(), isEmpty);
     await tap('确认真实上传', io: true);
     expect(find.text('任务详情 · #1'), findsOneWidget);
+    expect(find.textContaining('1 个目标已加入队列，草稿剩余 0 个'), findsOneWidget);
     expect(f.store.tasks.summaries().single.jobs, hasLength(1));
     expect(f.repo.has(1), isFalse);
     expect(f.calls('file'), isEmpty);

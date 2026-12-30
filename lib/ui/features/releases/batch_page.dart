@@ -1,15 +1,16 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../data/models/release_tasks.dart';
 import '../../../data/repositories/releases/release_queue.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
+import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
 import 'job_panel.dart';
+import 'queue_settings_dialog.dart';
 import 'release_date.dart';
 
 String _builds(ReleaseBatch batch) =>
@@ -110,7 +111,6 @@ class _BatchControls extends StatefulWidget {
 }
 
 class _BatchControlState extends State<_BatchControls> {
-  bool cancelling = false;
   String? error;
   @override
   Widget build(BuildContext context) {
@@ -123,7 +123,6 @@ class _BatchControlState extends State<_BatchControls> {
         action();
         setState(() {
           error = null;
-          cancelling = false;
         });
       } catch (_) {
         setState(() => error = '操作未完成，请重新核对任务');
@@ -134,57 +133,38 @@ class _BatchControlState extends State<_BatchControls> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
       children: [
-        if (pending.isNotEmpty && cancelling) ...[
-          Text(
-            '将停止 ${pending.map((j) => "${j.market.label} · ${j.identifier}").join("、")} 的后续操作。已发出的请求仍需核实，已提交的审核不会撤回。',
-          ),
-          for (final j in b.jobs.where(
-            (j) => j.phase.uncertain || j.phase == TaskPhase.submitted,
-          ))
-            Text(
-              '${j.market.label} · ${j.identifier} · ${j.phase.label} · ${j.receipt ?? (j.next?.name ?? "提审")}',
-            ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              FButton(
-                variant: .destructive,
-                mainAxisSize: .min,
-                onPress: () => run(() => q.cancel(b.id)),
-                child: const Text('确认取消批次'),
-              ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            if (pending.isNotEmpty) ...[
               OptionButton(
-                '返回修改',
+                b.paused ? '恢复批次' : '暂停批次',
                 false,
-                () => setState(() => cancelling = false),
+                () => run(() => q.pause(b.id, !b.paused)),
               ),
+              OptionButton('取消批次', false, () async {
+                final details = [
+                  '将停止 ${pending.map((j) => "${j.market.label} · ${j.identifier}").join("、")} 的后续操作。已发出的请求仍需核实，已提交的审核不会撤回。',
+                  for (final j in b.jobs.where(
+                    (j) => j.phase.uncertain || j.phase == TaskPhase.submitted,
+                  ))
+                    '${j.market.label} · ${j.identifier} · ${j.phase.label} · ${j.receipt ?? (j.next?.name ?? "提审")}',
+                ];
+                if (await confirmAction(
+                      context,
+                      '取消批次 #${b.id}',
+                      details.join('\n'),
+                      action: '确认取消批次',
+                    ) &&
+                    mounted) {
+                  run(() => q.cancel(b.id));
+                }
+              }),
             ],
-          ),
-        ] else
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              if (pending.isNotEmpty) ...[
-                OptionButton(
-                  b.paused ? '恢复批次' : '暂停批次',
-                  false,
-                  () => run(() => q.pause(b.id, !b.paused)),
-                ),
-                OptionButton(
-                  '取消批次',
-                  false,
-                  () => setState(() => cancelling = true),
-                ),
-              ],
-              OptionButton(
-                '队列设置',
-                false,
-                () => context.push('/releases/settings'),
-              ),
-            ],
-          ),
+            OptionButton('队列设置', false, () => showQueueSettings(context)),
+          ],
+        ),
         if (error != null) Text(error!),
       ],
     );

@@ -454,7 +454,7 @@ class TaskStore {
 
   ReleaseTask job(int id) =>
       _read(db.select('$_join WHERE j.id=?', [id]).single);
-  List<BatchSummary> summaries({int? app}) {
+  List<BatchSummary> summaries({int? app, int? batch}) {
     final result = <BatchSummary>[];
     for (final r in db.select(
       '''
@@ -463,9 +463,9 @@ class TaskStore {
       FROM release_jobs j JOIN release_batches b ON b.id=j.batch
       JOIN mock_confirmations c ON c.id=b.id $_history JOIN apps a ON a.id=$_owner
       LEFT JOIN reviews v ON v.job=j.id
-      WHERE c.live=1 ${app == null ? '' : 'AND $_owner=?'}
+      WHERE c.live=1 ${app == null ? '' : 'AND $_owner=?'} ${batch == null ? '' : 'AND j.batch=?'}
       ORDER BY j.batch DESC,j.slot''',
-      [?app],
+      [?app, ?batch],
     )) {
       final id = r['batch'] as int;
       if (result.isEmpty || result.last.id != id) {

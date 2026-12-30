@@ -170,6 +170,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                       FButton(
                         variant: .outline,
                         mainAxisSize: .min,
+                        prefix: const Icon(FLucideIcons.hourglass),
                         onPress: vm.cancel,
                         child: const Text('取消导入'),
                       )

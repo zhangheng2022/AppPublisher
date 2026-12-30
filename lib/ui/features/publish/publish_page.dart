@@ -9,6 +9,7 @@ import '../../../data/models/publishing.dart';
 import '../../../data/repositories/publishing/publish_repository.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
+import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import 'preflight_panel.dart';
 import 'publish_view_model.dart';
@@ -51,7 +52,7 @@ class _Editor extends ConsumerStatefulWidget {
 
 class _EditorState extends ConsumerState<_Editor> {
   PublishViewModel get vm => widget.vm;
-  bool choosing = true, automatic = true, packages = true, clearing = false;
+  bool choosing = true, automatic = true, packages = true;
   Map<Channel, Lookup> verified = {};
   int? expanded;
 
@@ -191,6 +192,7 @@ class _EditorState extends ConsumerState<_Editor> {
       return;
     }
     if (vm.lastBatch case final int id) {
+      if (vm.message case final message?) showNotice(context, message);
       context.pushReplacement('/releases/batch/$id');
     }
   }
@@ -314,51 +316,46 @@ class _EditorState extends ConsumerState<_Editor> {
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (clearing) ...[
-                        const Text('清空当前草稿？保留渠道配置和安装包。'),
-                        OptionButton(
-                          '取消',
-                          false,
-                          () => setState(() => clearing = false),
-                        ),
-                        FButton(
-                          mainAxisSize: .min,
-                          variant: .destructive,
-                          onPress: busy
-                              ? null
-                              : () {
-                                  vm.clear();
-                                  if (!vm.unsaved) context.go('/');
-                                },
-                          child: const Text('确定清空'),
-                        ),
-                      ] else ...[
-                        FButton(
-                          size: .sm,
-                          variant: .ghost,
-                          mainAxisSize: .min,
-                          onPress: busy
-                              ? null
-                              : () => setState(() => clearing = true),
-                          child: const Text('清空草稿'),
-                        ),
-                        FButton(
-                          mainAxisSize: .min,
-                          variant: missing.isNotEmpty ? .secondary : .primary,
-                          onPress: busy || rows.isEmpty || missing.isNotEmpty
-                              ? null
+                      FButton(
+                        size: .sm,
+                        variant: .ghost,
+                        mainAxisSize: .min,
+                        onPress: busy
+                            ? null
+                            : () async {
+                                if (!await confirmAction(
+                                      context,
+                                      '清空草稿',
+                                      '清空当前草稿？保留渠道配置和安装包。',
+                                      action: '确定清空',
+                                    ) ||
+                                    !context.mounted ||
+                                    vm.busy ||
+                                    ref.read(libraryProvider).value?.busy ==
+                                        true) {
+                                  return;
+                                }
+                                vm.clear();
+                                if (!vm.unsaved) context.go('/');
+                              },
+                        child: const Text('清空草稿'),
+                      ),
+                      FButton(
+                        mainAxisSize: .min,
+                        variant: missing.isNotEmpty ? .secondary : .primary,
+                        onPress: busy || rows.isEmpty || missing.isNotEmpty
+                            ? null
+                            : packages
+                            ? next
+                            : vm.check,
+                        child: Text(
+                          vm.busy
+                              ? '正在检查…'
                               : packages
-                              ? next
-                              : vm.check,
-                          child: Text(
-                            vm.busy
-                                ? '正在检查…'
-                                : packages
-                                ? '下一步：准备发布'
-                                : '开始预检（${rows.length}）',
-                          ),
+                              ? '下一步：准备发布'
+                              : '开始预检（${rows.length}）',
                         ),
-                      ],
+                      ),
                     ],
                   ),
                 ),

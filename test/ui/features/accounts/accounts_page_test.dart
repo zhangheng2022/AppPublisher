@@ -268,6 +268,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tap(tester, '保存账号');
+    expect(find.text('账号已保存'), findsOneWidget);
     expect(repo.state.accounts.single.market, Market.huawei);
     expect(vault.values.length, 1);
     await tap(tester, '公司甲 · #1');

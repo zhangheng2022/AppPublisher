@@ -9,14 +9,15 @@ AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包�
 | 位置 | 职责 | 约束 |
 | --- | --- | --- |
 | [main.dart](../lib/main.dart) | 创建根 `ProviderScope`，启动持久化队列，退出时检查所有打开的草稿 | 路由和主题重建不重复启动队列，切页后保存失败仍取消退出 |
-| [app/app.dart](../lib/app/app.dart) | 组装 `MaterialApp.router`、简体中文本地化与 `FTheme` | 观察系统亮度和 `routerProvider` |
+| [app/app.dart](../lib/app/app.dart) | 组装 `MaterialApp.router`、简体中文本地化、`FTheme` 与 `FToaster` | 观察系统亮度和 `routerProvider` |
 | [app/router.dart](../lib/app/router.dart) | 用 `ShellRoute` 组织应用管理和详情路由 | 每个根作用域持有自己的 `GoRouter`，由 `ref.onDispose` 释放 |
 | [app/theme.dart](../lib/app/theme.dart) | 统一明暗配色、桌面排版与中文字体回退 | 使用 Microsoft YaHei 和 PingFang SC |
 | [ui/publisher_shell.dart](../lib/ui/publisher_shell.dart) | 五个导航入口、页面标题和真实发布提示 | 根据窗口可用空间切换侧栏和顶部导航 |
+| [提示与弹窗](../lib/ui/shared/feedback.dart) | 共享确认、只读详情和表单布局，保存结果以短提示展示 | 弹窗进入根导航栈，编辑期间推迟更新。批次按待办或结束状态去重，上传进度只刷新页面 |
 | [应用管理](../lib/ui/features/home/home_page.dart) | `/` 创建应用、继续草稿、查看发布进度 | 无数据时可打开准备指南 |
 | [准备发布](../lib/ui/features/publish/publish_page.dart) | `/publish/:id` 编辑单应用草稿，预检并确认选定范围 | 路由用应用 ID 定位，先核验渠道，再按平台导入安装包 |
 | [本地应用](../lib/ui/features/packages/apps_page.dart) | `/apps/new`、`/apps/:id/edit`、`/apps/:id`、`/apps/package/:hash` 和 `/apps/:id/cache` | 按应用、平台和标识管理副本，路由只传 ID 或摘要 |
-| [发布记录](../lib/ui/features/releases/releases_page.dart) | `/releases`、`/releases/batch/:id` 和 `/releases/settings` | 按批次 ID 查看进度和控制队列 |
+| [发布记录](../lib/ui/features/releases/releases_page.dart) | `/releases` 和 `/releases/batch/:id`，队列设置使用弹窗 | 按批次 ID 查看进度和控制队列 |
 | [渠道账号](../lib/ui/features/accounts/accounts_page.dart) | `/accounts` 管理七个商店的多个账号，支持编辑、停用、迁移和删除 | 凭证保存在本机，路由仅传渠道或账号 ID |
 | [渠道绑定](../lib/ui/features/accounts/bindings_page.dart) | `/apps/:id/channels` 按包标识查询、确认、更换或解绑 | 校验平台与归属，保留首次人工确认 |
 | [准备指南](../lib/ui/features/guide/guide_page.dart) | `/guide` 展示 IPA、APK、AAB、鸿蒙 APP 说明 | 折叠状态只属于指南组件 |
