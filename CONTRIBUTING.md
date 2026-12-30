@@ -72,7 +72,7 @@ npm run preview
 
 ### 官网搜索与统计配置
 
-站点路径固定为 `/AppPublisher/`，中文页面保留原地址。仅首页、下载中心和快速开始有对应的 [英文页面](site/en/)。新增页面请填写独立的标题和描述，更新 [站点测试](site/test/site.test.ts)，核对语言链接和站点地图。
+站点路径固定为 `/AppPublisher/`，中文页面保留原地址。首页、下载中心、使用文档和七个渠道指南均有对应的 [英文页面](site/en/)。修改教程或常见问题时请同步中英文内容，英文步骤保留桌面端的中文按钮名。新增页面请填写独立的标题和描述，更新 [站点测试](site/test/site.test.ts)，核对语言链接和站点地图。
 
 在 GitHub 仓库的 Actions Variables 中配置下列公开值，再运行 Publish website。不要填写密码、完整脚本或 API 密钥。
 
