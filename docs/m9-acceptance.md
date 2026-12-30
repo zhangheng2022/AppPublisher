@@ -19,6 +19,8 @@ flutter pub get
 dart run tool/check.dart
 flutter test --no-pub tool/acceptance/history.dart
 flutter test --no-pub --dart-define=M8_GIB=true tool/acceptance/large_packages.dart
+# JAVA_HOME 指向完整的 Eclipse Temurin JDK 21
+python tool/release/apk_verifier.py
 flutter build windows --debug --no-pub --target lib/main.dart
 flutter build windows --release --no-pub --target lib/main.dart
 python tool/acceptance/windows.py --sdk

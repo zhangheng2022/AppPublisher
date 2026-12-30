@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:app_publisher/data/models/packages.dart';
 import 'package:app_publisher/data/services/packages/package_reader.dart';
+import 'package:app_publisher/data/services/packages/signature_check.dart';
 
 import 'package:app_publisher/data/services/credentials/credential_vault.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +30,30 @@ void main() {
       final verified = await readPackage(signed.path, '.apk');
       expect(verified.signature.status, Signature.verified);
       expect(verified.signature.signer, hasLength(64));
+      final bundle = p.absolute(
+        'build/windows/x64/runner/Release/apk-verifier',
+      );
+      final bundled = await verifyBundledApk(
+        bundle,
+        signed.path,
+        Signature.detected,
+      );
+      expect(bundled, verified.signature);
+      for (final name in ['invalid', 'unsigned']) {
+        final status = name == 'unsigned'
+            ? Signature.unsigned
+            : Signature.detected;
+        final result = await verifyBundledApk(
+          bundle,
+          p.join(root.path, '$name.apk'),
+          status,
+        );
+        expect(
+          result.status,
+          name == 'unsigned' ? Signature.unsigned : Signature.invalid,
+        );
+        expect(result.signer, isNull);
+      }
       final noTool = await inspectPackage(signed.path, '.apk', useTools: false);
       expect(noTool.signature.status, Signature.detected);
       final invalid = await readPackage(

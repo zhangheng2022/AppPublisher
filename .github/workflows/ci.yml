@@ -53,10 +53,16 @@ jobs:
           }
       - run: flutter pub get --enforce-lockfile
       - run: dart run tool/check.dart
+      - name: Bundle offline APK verifier
+        run: |
+          $env:JAVA_HOME = $env:JAVA_HOME_21_X64
+          python tool/release/apk_verifier.py
       - run: flutter build windows --release --no-pub
       - name: Test Windows startup, upgrades and recovery in isolation
         if: inputs.version != ''
-        run: python -X utf8 tool/acceptance/windows.py
+        run: |
+          $env:JAVA_HOME = $env:JAVA_HOME_21_X64
+          python -X utf8 tool/acceptance/windows.py --sdk
       - name: Test setup, signatures, rollback and upgrade with a temporary certificate
         if: inputs.version != ''
         env:

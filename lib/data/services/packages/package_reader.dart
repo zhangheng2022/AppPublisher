@@ -245,6 +245,8 @@ Future<PackageInfo> inspectPackage(
     throw const ImportFailure('安装包与扩展名不符，或主应用清单缺失、重复');
   } on ImportFailure {
     rethrow;
+  } on ProcessException catch (e) {
+    throw ImportFailure(e.message);
   } on FileSystemException {
     rethrow;
   } catch (_) {

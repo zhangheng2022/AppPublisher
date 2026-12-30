@@ -66,7 +66,7 @@ Signature apkSignature(
         block.uncompressedSize > 4 << 20) {
       return .unknown;
     }
-    // The v1 envelope must be CMS SignedData. Only apksigner can verify it.
+    // The v1 envelope must be CMS SignedData. Its presence is not proof.
     final bytes = checkedFile(block).getStream().readBytes(32).toUint8List();
     if (bytes.first == 0x30 &&
         latin1
@@ -79,9 +79,25 @@ Signature apkSignature(
   return .unsigned;
 }
 
-Future<({bool ok, String output})?> _run(String tool, List<String> args) async {
+Future<({bool ok, String output})?> _run(
+  String tool,
+  List<String> args, {
+  String? bundle,
+}) async {
   try {
-    final process = await Process.start(tool, args);
+    final process = await Process.start(
+      tool,
+      args,
+      workingDirectory: bundle,
+      // Keep inherited Java agents and classpath settings out of the verifier.
+      includeParentEnvironment: bundle == null,
+      environment: bundle == null
+          ? null
+          : {
+              if (Platform.isWindows)
+                'SystemRoot': ?Platform.environment['SystemRoot'],
+            },
+    );
     final out = process.stdout
         .transform(const Utf8Decoder(allowMalformed: true))
         .join();
@@ -126,6 +142,38 @@ String? _buildTools() {
   return paths.lastOrNull;
 }
 
+Future<Verification> verifyBundledApk(
+  String bundle,
+  String path,
+  Signature status,
+) async {
+  final java = p.join(
+    bundle,
+    'runtime',
+    'bin',
+    Platform.isWindows ? 'java.exe' : 'java',
+  );
+  final result = await _run(java, [
+    '-cp',
+    Platform.isWindows ? '.;apksig.jar' : '.:apksig.jar',
+    'VerifyApk',
+    p.absolute(path),
+  ], bundle: bundle);
+  if (result != null && result.ok) {
+    final output = result.output.trim();
+    if (output == 'INVALID') {
+      return (
+        status: status == Signature.unsigned ? status : Signature.invalid,
+        signer: null,
+      );
+    }
+    if (RegExp(r'^[0-9a-f]{64}(,[0-9a-f]{64})*$').hasMatch(output)) {
+      return (status: Signature.verified, signer: output);
+    }
+  }
+  throw ProcessException(java, const [], '内置 APK 验签工具运行失败，请检查安装文件');
+}
+
 Future<Verification> verifyApk(
   String path,
   Signature status,
@@ -133,6 +181,16 @@ Future<Verification> verifyApk(
 ) async {
   final fallback = (status: status, signer: null);
   if (!useTools) return fallback;
+  final bin = p.dirname(Platform.resolvedExecutable);
+  final bundle = p.join(
+    Platform.isMacOS ? p.join(p.dirname(bin), 'Resources') : bin,
+    'apk-verifier',
+  );
+  // Installed Windows builds must not silently skip a missing verifier.
+  if (Directory(bundle).existsSync() ||
+      (Platform.isWindows && File(p.join(bin, 'version.txt')).existsSync())) {
+    return verifyBundledApk(bundle, path, status);
+  }
   try {
     final env = Platform.environment;
     final java = Platform.isWindows ? 'java.exe' : 'java';

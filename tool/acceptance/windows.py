@@ -228,6 +228,14 @@ def main():
                     "flutter_secure_storage_windows_plugin.dll"}
         # Exclude build metadata (native_assets.json references the developer machine).
         files = set(required)
+        verifier = BUILD / "apk-verifier"
+        for name in ("VerifyApk.class", "apksig.jar", "runtime/bin/java.exe", "runtime/lib/modules"):
+            assert (verifier / name).is_file(), "Run python tool/release/apk_verifier.py before building"
+        for source in verifier.rglob("*"):
+            if source.is_file():
+                name = source.relative_to(BUILD).as_posix()
+                assert (RELEASE / name).read_bytes() == source.read_bytes(), name
+                files.add(name)
         # The JNI plugin only emits its bundled library on supported builds.
         if (RELEASE / "dartjni.dll").is_file():
             files.add("dartjni.dll")

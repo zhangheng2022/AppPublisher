@@ -42,6 +42,18 @@ void main() {
       expect(info.signature.status, Signature.detected);
     });
   }
+  test('内置 APK 验签工具缺失时中止，不能退回仅检测签名', () async {
+    await expectLater(
+      verifyBundledApk(temp.path, '${temp.path}/test.apk', Signature.detected),
+      throwsA(
+        isA<ProcessException>().having(
+          (e) => e.message,
+          'message',
+          contains('内置 APK 验签工具运行失败'),
+        ),
+      ),
+    );
+  });
   test('缺少签名与结构异常分别阻断', () async {
     final a = apk()..removeWhere((key, _) => key.startsWith('META-INF/'));
     expect((await parse(a, '.apk')).signature.status, Signature.unsigned);

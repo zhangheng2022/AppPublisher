@@ -32,6 +32,12 @@ dart run tool/check.dart
 | Windows | `flutter run -d windows` | `flutter build windows --debug --no-pub` |
 | macOS | `flutter run -d macos` | `flutter build macos --debug --no-pub` |
 
+### 内置 APK 验签
+
+发行构建前，将 `JAVA_HOME` 指向目标平台和架构的完整 Eclipse Temurin JDK 21，运行 `python tool/release/apk_verifier.py`，再执行 Flutter 桌面构建。脚本从 Google Maven 下载并校验固定版本的 apksig，编译只读验签入口，使用 jlink 生成 `build/apk-verifier`。更换架构或升级 JDK 后重新生成，`flutter clean` 后也需重新生成。Windows 发布流程会检查打包结果，macOS 构建时将目录复制到应用的 Resources，分发前还需在目标 Mac 验证签名及沙箱权限。
+
+本地开发可省略生成步骤，此时尝试使用系统 Android SDK 和 Java。不要提交生成的运行环境、测试 APK 或密钥。
+
 开发前请阅读[仓库约定](AGENTS.md)和[架构规范](docs/architecture.md)。常用入口如下。
 
 | 需要修改的内容 | 源码与测试 |

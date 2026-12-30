@@ -14,7 +14,9 @@ description: 为已有应用核对包名、Bundle ID、版本和签名，管理�
 3. 在应用详情查看各平台安装包的版本、签名和副本。签名身份变化时须复核。内容相同的文件共用一个副本。再次导入同一文件会重新检查签名并恢复已清理的副本。升级前未归属的包仍可在首页确认归属。
 4. 打开“管理缓存”勾选副本并预览，确认后仅清理缓存，保留原件和历史。默认手动清理。可选的自动规则作用于所有应用，按最后使用时间或每个平台和完整标识的保留版本数计算。待确认和使用中的副本受保护。
 
-Windows 副本位于 `%LOCALAPPDATA%\AppPublisher\packages`，macOS 位于沙箱的 Application Support 下。安装包和 SQLite 索引以本地文件保存，请按敏感数据管理。基础解析无需安装开发工具。自动检测 Android SDK 中的 apksigner 与 Java，macOS 下尝试使用 codesign。检测到签名但未完成验签时可本地归档，单独确认风险后可继续发布，不能据此认定符合商店要求。
+Windows 副本位于 `%LOCALAPPDATA%\AppPublisher\packages`，macOS 位于沙箱的 Application Support 下。安装包和 SQLite 索引以本地文件保存，请按敏感数据管理。
+
+带有内置验签组件的版本会在导入和预检时离线验证 APK，无需另装 Java 或 Android SDK。请保留程序附带的 `apk-verifier` 文件夹。未签名或验签失败的 APK 会被拦截。IPA 在 macOS 上尝试使用 codesign 验证。
 
 ## 关联和删除应用
 
