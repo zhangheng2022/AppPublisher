@@ -1,6 +1,27 @@
 part of 'store_client.dart';
 
 extension ListingCheck on Listing {
+  void requireUpgrade(Market market, String code, bool repeat) {
+    final local = int.tryParse(code) ?? 0;
+    final online = int.tryParse(onlineBuild);
+    if (repeat && code == build) {
+      if (market == Market.xiaomi) {
+        require(online != null, '小米未返回在架构建号，无法确认同号重提，请先到后台核实');
+        require(local > online!, '版本码须大于小米在架构建 $online');
+        return;
+      }
+      // requireReady has matched the blocked listing to this rejection.
+      if ((market == Market.oppo || market == Market.vivo) &&
+          block.isNotEmpty) {
+        return;
+      }
+    }
+    require(
+      local > int.parse(build) && local > (online ?? 0),
+      '版本码须大于商店现有构建 $build${onlineBuild.isNotEmpty && onlineBuild != build ? " 和在架构建 $onlineBuild" : ""}',
+    );
+  }
+
   void requireReady(
     Market market,
     PublishAction action,

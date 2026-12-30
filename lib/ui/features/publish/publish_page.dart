@@ -700,7 +700,7 @@ class _EditorState extends ConsumerState<_Editor> {
                   ),
                 if (stale) errorAlert('账号或绑定已更改，请移除后重新选择。'),
                 if (row.origin case final int origin)
-                  Text('修复任务 #$origin · 请换用新构建并重新预检。'),
+                  Text('修复任务 #$origin · 请按驳回原因修改资料或换包，再重新预检。'),
                 TargetOptions(
                   vm,
                   row,

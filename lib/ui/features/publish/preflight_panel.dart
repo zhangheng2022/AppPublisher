@@ -150,6 +150,16 @@ class _Result extends StatelessWidget {
   final Widget? repair;
   final bool accepted;
   final TargetCheck check;
+
+  String get _repeatNotice {
+    final prior = check.repeat!;
+    if (check.reuseBuild != null) return '本次复用 Apple 后台构建。';
+    final unchanged = check.files.indexed.every(
+      (entry) => entry.$2.hash == prior.files[entry.$1].hash,
+    );
+    return unchanged ? '将重新上传原安装包，商店可能拒绝重复提交。' : '安装包已更换，商店可能拒绝相同构建号。';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
@@ -249,6 +259,23 @@ class _Result extends StatelessWidget {
         ],
         if (row.action != PublishAction.upload || r.notes.isNotEmpty)
           Text('更新说明 · ${r.notes.isEmpty ? "未填写" : r.notes}'),
+        if (r.repeat case final prior? when r.eligible)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              Icon(
+                FLucideIcons.triangleAlert,
+                size: 16,
+                color: theme.colors.background.computeLuminance() < 0.5
+                    ? const Color(0xffffce55)
+                    : const Color(0xff896000),
+              ),
+              Expanded(
+                child: Text('任务 #${prior.id} 曾被驳回，请确认已修复。$_repeatNotice'),
+              ),
+            ],
+          ),
         if (r.skip) const Text('小米上传后会自动提审。要发布，请改选“上传并提审”。'),
         for (final issue in r.errors) errorAlert(issue),
         if (repair != null)

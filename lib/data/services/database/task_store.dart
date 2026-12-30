@@ -178,8 +178,63 @@ class TaskStore {
     );
   }
 
+  ReleaseTask? rejectedBuild(int app, Map<String, Object?> target) {
+    final remote = target['remoteId'];
+    final history = db.select(
+      """
+      SELECT j.id,j.phase FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch
+      WHERE c.live=1 AND market=? AND (identifier=? OR (?<>'' AND remote=?))
+        AND phase <> 'cancelled' ORDER BY j.id DESC
+      """,
+      [target['market'], target['identifier'], remote, remote],
+    );
+    final files = (target['files'] as List<Object?>)
+        .cast<Map<String, Object?>>();
+    ReleaseTask? match;
+    for (final row in history) {
+      if (row['phase'] != 'submitted') {
+        throw DraftError('${target["identifier"]} 仍有未结束任务，请先在发布记录中处理');
+      }
+      final prior = job(row['id'] as int);
+      if (!files.any(
+        (file) =>
+            prior.files.any((f) => f.hash == file['hash']) ||
+            prior.containsBuild(
+              file['version']! as String,
+              file['build']! as String,
+            ),
+      )) {
+        continue;
+      }
+      // Older rejections may belong to the same chain, never to another binding.
+      if (prior.review?.stage != ReviewStage.rejected ||
+          prior.app != app ||
+          prior.identifier != target['identifier'] ||
+          prior.remote != remote ||
+          prior.account != target['account'] ||
+          prior.input['binding'] != target['binding'] ||
+          prior.input['revision'] != target['revision'] ||
+          prior.files.length != files.length ||
+          prior.files.indexed.any(
+            (e) =>
+                e.$2.role != files[e.$1]['role'] ||
+                e.$2.build != files[e.$1]['build'],
+          ) ||
+          match == null && prior.id != history.first['id']) {
+        throw DraftError('${target["identifier"]} 此构建已提审，请核对最新发布记录');
+      }
+      match ??= prior;
+    }
+    if (match != null &&
+        target['origin'] != null &&
+        target['origin'] != match.id) {
+      throw const DraftError('驳回记录已更新，请从最新记录带回草稿');
+    }
+    return match;
+  }
+
   // Must run in the same transaction that consumes the draft.
-  void enqueue(int batch, List<Map<String, Object?>> targets) {
+  void enqueue(int app, int batch, List<Map<String, Object?>> targets) {
     if (db.select('SELECT id FROM mock_confirmations WHERE id=? AND live=1', [
       batch,
     ]).isEmpty) {
@@ -204,29 +259,12 @@ class TaskStore {
           throw const DraftError('关联的审核记录已变化，请重新确认');
         }
       }
-      final conflicts = db.select(
-        """
-        SELECT j.id,j.phase FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch WHERE c.live=1 AND market=? AND (identifier=? OR (?<>'' AND remote=?))
-        AND phase <> 'cancelled'""",
-        [t['market'], t['identifier'], remote, remote],
-      );
-      final files = t['files'] as List<Object?>;
-      for (final old in conflicts) {
-        if (old['phase'] != 'submitted') {
-          throw DraftError('${t["identifier"]} 仍有未结束任务，请先在发布记录中处理');
-        }
-        final done = job(old['id'] as int);
-        if (files.cast<Map<String, Object?>>().any(
-          (file) =>
-              done.files.any((f) => f.hash == file['hash']) ||
-              done.containsBuild(
-                file['version']! as String,
-                file['build']! as String,
-              ),
-        )) {
-          throw DraftError('${t["identifier"]} 此构建已提审，请勿重复提交');
-        }
+      final repeat = rejectedBuild(app, t);
+      if (repeat?.review?.revision != t['repeatRevision'] ||
+          repeat != null && repeat.id != t['origin']) {
+        throw const DraftError('驳回记录已变化，请重新预检');
       }
+      final files = t['files'] as List<Object?>;
       db.execute(
         'INSERT INTO release_jobs(batch,slot,market,identifier,remote,phase,action,notes) VALUES(?,?,?,?,?,?,?,?)',
         [

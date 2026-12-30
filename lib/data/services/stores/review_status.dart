@@ -286,6 +286,7 @@ extension StoreReview on StoreClient {
       );
     }
     if ({'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'}.contains(state)) {
+      if (j.repeatsBuild && itemState != 'REJECTED') return _unclear;
       return _rejected();
     }
     if (itemState == 'REJECTED') return _rejected();

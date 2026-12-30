@@ -4,6 +4,8 @@ import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/data/models/packages.dart';
 import 'package:app_publisher/data/models/publishing.dart';
+import 'package:app_publisher/data/models/review.dart';
+import 'package:app_publisher/data/repositories/releases/release_queue.dart';
 import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
 import 'package:app_publisher/app/local_repositories.dart';
 import 'package:flutter/services.dart';
@@ -750,7 +752,36 @@ void onlineTests() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('真实发布需单独确认风险，深色窄窗显示目标与动作，返回后保留草稿', (tester) async {
+  testWidgets('驳回重提显示原包风险，深色窄窗可用键盘确认签名，返回保留草稿', (tester) async {
+    await tester.runAsync(() async {
+      final repo = fixture.repo;
+      await repo.confirm(
+        await repo.check(1),
+        acceptSignature: true,
+        acceptVersion: true,
+      );
+      final queue = fixture.local.queue;
+      for (var i = 0; i < 3; i++) {
+        queue.tasks.db.execute('UPDATE release_jobs SET due=0');
+        await queue.tick();
+      }
+      final job = queue.tasks.job(1);
+      queue.recordReview(
+        1,
+        revision: job.review!.revision,
+        identifier: pkg,
+        version: job.version,
+        builds: job.builds,
+        stage: ReviewStage.rejected,
+      );
+      fixture.requests.clear();
+      repo.repair(
+        1,
+        revision: repo.read(1).revision,
+        reviewRevision: queue.tasks.job(1).review!.revision,
+        replace: false,
+      );
+    });
     final container = ProviderContainer(
       overrides: [localRepositories.overrideWith((_) => fixture.local)],
     );
@@ -796,6 +827,7 @@ void onlineTests() {
     await tap('下一步：准备发布');
     await tap('开始预检（1）', io: true);
     expect(find.textContaining('线上版本'), findsOneWidget);
+    expect(find.textContaining('任务 #1 曾被驳回'), findsOneWidget);
     const submit = '确认真实上传并提审';
     final button = find.widgetWithText(FButton, submit);
     expect(tester.widget<FButton>(button).onPress, isNull);
@@ -818,7 +850,7 @@ void onlineTests() {
       expect(tester.widget<FButton>(button).onPress != null, checked);
     }
     expect(fixture.calls('file'), isEmpty);
-    expect(fixture.local.queue.tasks.batches(), isEmpty);
+    expect(fixture.local.queue.tasks.batches(), hasLength(1));
     await tap('取消确认');
     await tap('上一步');
     await tap('返回');

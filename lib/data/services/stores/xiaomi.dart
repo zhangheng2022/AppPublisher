@@ -121,11 +121,14 @@ extension XiaomiStore on StoreClient {
         -20030 => '签名数据格式有误',
         -2 => '安装包与提交的包名不一致',
         -32 => '请先在小米后台创建对应包名的应用',
-        -92 => '安装包不符合要求，请检查是否重复提交同一版本',
+        -92 => '请检查是否重复提交了同版本、同一 APK。可换用修复后的安装包再预检',
         -20034 => '测试账号资料格式有误',
         _ => '请在小米开发者后台核对账号权限和应用状态',
       };
-      throw StoreFailure('小米$action失败（错误码 $code），$reason');
+      throw StoreFailure(
+        '小米$action失败（错误码 $code），$reason',
+        refused: code == -92,
+      );
     }
     return r;
   }

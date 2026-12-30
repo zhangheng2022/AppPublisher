@@ -298,6 +298,15 @@ extension LiveQueue on ReleaseQueue {
       api.beforeWrite = () {
         checkSchedule(j.action, extra, now);
         require(!_closed);
+        if (j.repeatsBuild) {
+          final prior = tasks.job(j.origin!);
+          require(
+            prior.review?.stage == ReviewStage.rejected &&
+                prior.review?.revision == j.input['repeatRevision'] &&
+                !tasks.reviewing(j.market.name, j.identifier, j.remote),
+            '原审核记录已变化，请重新核实',
+          );
+        }
         final current = tasks.job(j.id);
         require(
           !current.held && !current.stopped && _identityIssue(current) == null,

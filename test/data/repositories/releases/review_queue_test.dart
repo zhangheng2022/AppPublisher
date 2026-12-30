@@ -25,6 +25,26 @@ void main() {
   }
 
   void due() => queue().tasks.db.execute('UPDATE reviews SET due=0');
+  void newDraft() {
+    final draft = f.repo.read(1)..notes = '修正应用资料';
+    final row = DraftTarget.select(
+      f.accounts.state.links.single,
+      f.accounts.state.accounts.single,
+      f.repo.library,
+    )..action = PublishAction.automatic;
+    if (row.market == Market.xiaomi) row.extras['icon'] = samplePng(512, 512);
+    if (row.market == Market.oppo) row.extras['test_desc'] = '无需测试账号';
+    draft.rows.add(row);
+    f.repo.save(draft);
+  }
+
+  Future<int> confirm() async => f.repo.confirm(
+    await f.repo.check(1),
+    acceptSignature: true,
+    acceptVersion: true,
+    acceptDraft: true,
+  );
+
   void record(ReviewStage stage, {String note = ''}) => queue().recordReview(
     1,
     revision: review().revision,
@@ -343,17 +363,21 @@ void main() {
     await queue().refreshReview(1);
     expect(review().stage, ReviewStage.unknown);
   });
-  test('驳回只复制本目标，保留其他草稿，原构建阻断，修复后创建关联批次', () async {
+  test('驳回只复制本目标，保留其他草稿，同号换包和升级均可关联', () async {
     await f.submit(Market.huawei);
     f.intercept = (r) async => r.url.path.endsWith('app-info')
         ? reply({
             ...hw,
             'appInfo': {
               'releaseState': 8,
+              'defaultLang': 'zh-CN',
               'versionCode': 25,
               'onShelfVersionCode': 1,
               'auditReason': '补充说明',
             },
+            'languages': [
+              {'lang': 'zh-CN'},
+            ],
           })
         : null;
     await queue().refreshReview(1);
@@ -376,14 +400,13 @@ void main() {
     expect(copy.rows.last.notes, job().notes);
     expect(f.requests, hasLength(before));
     expect(() => repair(false), throwsA(isA<DraftError>()));
-    expect((await f.repo.check(1)).results.last.eligible, isFalse);
+    expect((await f.repo.check(1)).results.last.eligible, isTrue);
     final reused = await f.add('changed.apk', apk(version: '2.6', code: 25));
     copy.rows.last.first = reused.hash;
     f.repo.save(copy);
-    expect(
-      (await f.repo.check(1)).results.last.errors,
-      contains('原构建已提审，请选择修复后的新构建'),
-    );
+    final changed = (await f.repo.check(1)).results.last;
+    expect(changed.errors, isEmpty);
+    expect(changed.repeat?.id, 1);
     final fixed = repair(true);
     fixed.rows.removeAt(0);
     fixed.rows.single.first = p.hash;
@@ -409,6 +432,227 @@ void main() {
     expect(queue().tasks.steps(2)['repairOf'], '1');
     expect(job().review!.stage, ReviewStage.rejected);
   });
+  test('小米自动关联最近一次驳回，保留新资料，在架同号拦截，-92 停止推送', () async {
+    await f.submit(Market.xiaomi);
+    record(ReviewStage.rejected);
+    newDraft();
+    var online = 25;
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('/query')) {
+        return reply({
+          'result': 0,
+          'updateVersion': true,
+          'packageInfo': {
+            'packageName': pkg,
+            'appName': name,
+            'versionCode': 25,
+            'versionName': '2.5',
+            'onlineVersionCode': online,
+          },
+        });
+      }
+      if (r.url.path.endsWith('/push') && f.calls('push').length == 2) {
+        return reply({'result': -92});
+      }
+      return null;
+    };
+    expect((await f.repo.check(1)).included, isEmpty);
+    online = 24;
+    final result = (await f.repo.check(1)).included.single;
+    expect(result.repeat?.id, 1);
+    expect(result.notes, '修正应用资料');
+    expect(f.repo.read(1).rows.single.origin, isNull);
+    await confirm();
+    await queue().tick();
+    final second = queue().tasks.job(2);
+    expect(second.phase, TaskPhase.submitted, reason: second.message);
+    expect(second.origin, 1);
+    queue().recordReview(
+      2,
+      revision: second.review!.revision,
+      identifier: pkg,
+      version: second.version,
+      builds: second.builds,
+      stage: ReviewStage.rejected,
+    );
+    newDraft();
+    await confirm();
+    expect(queue().tasks.job(3).origin, 2);
+    await queue().tick();
+    await queue().tick();
+    expect(queue().tasks.job(3).phase, TaskPhase.blocked);
+    expect(queue().tasks.job(3).message, contains('-92'));
+    expect(f.calls('push'), hasLength(2));
+  });
+
+  for (final market in [
+    Market.huawei,
+    Market.honor,
+    Market.oppo,
+    Market.vivo,
+    Market.tencent,
+  ]) {
+    test('${market.label} 在线匹配驳回后，同号原包可确认入队', () async {
+      await f.submit(market);
+      var status = 4;
+      f.intercept = (r) async {
+        final path = r.url.pathSegments.last;
+        if (path == 'get-app-current-release') {
+          return reply({
+            'code': 0,
+            'data': {
+              'versionCode': 25,
+              'releaseId': 'review',
+              'auditResult': 2,
+            },
+          });
+        }
+        if (path == 'get-audit-result') {
+          return reply({
+            'code': 0,
+            'data': [
+              {'releaseId': 'review', 'auditResult': 2},
+            ],
+          });
+        }
+        if (path == 'query_app_update_status') {
+          return reply({'ret': 0, 'audit_status': 2, 'version_code': 25});
+        }
+        if (path == 'app-info' ||
+            path == 'info' ||
+            path == 'rest' && body(r).contains('app.query.details')) {
+          final response = f.respond(r)! as Json;
+          final data = (response['appInfo'] ?? response['data']) as Json;
+          final changes = switch (market) {
+            Market.huawei => {'releaseState': 8, 'versionCode': 25},
+            Market.oppo => {'audit_status': '444', 'version_code': 25},
+            _ => {'status': status, 'versionCode': 25},
+          };
+          return reply({
+            ...response,
+            (path == 'app-info' ? 'appInfo' : 'data'): {...data, ...changes},
+          });
+        }
+        return null;
+      };
+      await queue().refreshReview(1);
+      expect(review().stage, ReviewStage.rejected, reason: review().error);
+      newDraft();
+      final check = (await f.repo.check(1)).results.single;
+      expect(check.eligible, isTrue, reason: check.errors.toString());
+      expect(check.origin, 1);
+      await confirm();
+      expect(queue().tasks.steps(2)['repairOf'], '1');
+      if (market == Market.vivo || market == Market.honor) {
+        await queue().tick();
+        await queue().tick();
+        await queue().refreshReview(2);
+        expect(queue().tasks.job(2).review!.stage, ReviewStage.unknown);
+      }
+      if (market == Market.vivo) {
+        status = 2;
+        await queue().refreshReview(2);
+        expect(queue().tasks.job(2).review!.stage, ReviewStage.reviewing);
+        await restart();
+        status = 4;
+        await queue().refreshReview(2);
+        expect(queue().tasks.job(2).review!.stage, ReviewStage.rejected);
+      }
+    });
+  }
+
+  test('Apple 元数据驳回仅复用原草稿的有效构建', () async {
+    await f.submit(Market.apple);
+    f.state = 'METADATA_REJECTED';
+    f.item = 'REJECTED';
+    await queue().refreshReview(1);
+    expect(review().stage, ReviewStage.rejected);
+    newDraft();
+    f.intercept = null;
+    expect((await f.repo.check(1)).included, isEmpty);
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('/version') && r.method == 'PATCH') {
+        return reply({
+          'data': {'id': 'version'},
+        });
+      }
+      if (r.url.queryParameters['filter[appVersionState]']?.startsWith(
+            'PREPARE',
+          ) ==
+          true) {
+        return f.status(r);
+      }
+      return null;
+    };
+    final check = (await f.repo.check(1)).results.single;
+    expect(check.eligible, isTrue, reason: check.errors.toString());
+    expect(check.reuseBuild, 'build');
+    await confirm();
+    expect(queue().tasks.job(2).input['reuseBuild'], 'build');
+    await queue().tick();
+    expect(queue().tasks.job(2).phase, TaskPhase.submitted);
+    expect(f.calls('buildUploads'), isEmpty);
+  });
+
+  test('双包按架构和构建号一起匹配，单包不能沿用双包驳回记录', () async {
+    final a = await f.add('32.apk', {
+      ...apk(),
+      'lib/armeabi-v7a/a.so': [1],
+    });
+    final b = await f.add('64.apk', {
+      ...apk(),
+      'lib/arm64-v8a/a.so': [2],
+    });
+    await f.bindOnline(Market.xiaomi, a);
+    final draft = f.repo.read(1);
+    draft.rows.single
+      ..dual = true
+      ..first = a.hash
+      ..second = b.hash;
+    f.repo.save(draft);
+    await confirm();
+    await queue().tick();
+    record(ReviewStage.rejected);
+    newDraft();
+    expect((await f.repo.check(1)).included.single.origin, 1);
+    final single = f.repo.read(1);
+    single.rows.single
+      ..dual = false
+      ..first = b.hash
+      ..second = null;
+    f.repo.save(single);
+    expect((await f.repo.check(1)).included, isEmpty);
+  });
+
+  test('排队后原驳回改为已上架，重启后停止推送', () async {
+    await f.submit(Market.xiaomi);
+    record(ReviewStage.rejected);
+    f.intercept = null;
+    newDraft();
+    await confirm();
+    record(ReviewStage.listed);
+    await restart();
+    await queue().tick();
+    expect(queue().tasks.job(2).phase, TaskPhase.blocked);
+    expect(f.calls('push'), isEmpty);
+  });
+
+  test('预检后驳回记录变化，取消本次确认并保留草稿', () async {
+    await f.submit(Market.xiaomi);
+    record(ReviewStage.rejected);
+    f.intercept = null;
+    newDraft();
+    final report = await f.repo.check(1);
+    expect(report.included.single.origin, 1);
+    record(ReviewStage.listed);
+    await expectLater(
+      f.repo.confirm(report, acceptSignature: true, acceptVersion: true),
+      throwsA(isA<DraftError>()),
+    );
+    expect(f.repo.read(1).rows, hasLength(1));
+    expect(f.calls('push'), isEmpty);
+  });
+
   test('驳回原包已清理，草稿需重选，旧草稿修订不可覆盖新编辑', () async {
     await f.submit(Market.xiaomi);
     record(ReviewStage.rejected);

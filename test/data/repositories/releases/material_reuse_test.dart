@@ -173,6 +173,9 @@ void main() {
     f.store.tasks.db.execute("UPDATE reviews SET stage='listed' WHERE job=1");
     row.extras.clear();
     f.repo.save(f.repo.read(1)..rows.add(row));
+    expect((await f.repo.check(1)).included, isEmpty);
+    final next = await f.add('next.apk', apk(code: 26));
+    f.repo.save(f.repo.read(1)..rows.single.first = next.hash);
     final reused = (await f.repo.check(1)).included.single;
     expect(reused.apkIcon, isFalse);
     expect(reused.extras['icon'], icon);

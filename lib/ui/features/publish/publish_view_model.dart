@@ -76,7 +76,7 @@ class PublishViewModel extends ChangeNotifier {
     lastBatch = null;
     signature = false;
     versions = resumeDraft = apkIcon = false;
-    message = '已将被驳回的版本放回草稿，请换包并重新预检。';
+    message = '已将被驳回的版本放回草稿，请修复后重新预检。';
     error = null;
     report = null;
     refresh();

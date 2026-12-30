@@ -103,6 +103,7 @@ class ReleaseTask {
   String get alias => input['alias'] as String? ?? '未知账号';
   String get title => input['title'] as String? ?? identifier;
   int? get origin => input['origin'] as int?;
+  bool get repeatsBuild => input['repeatRevision'] != null;
   String get identifier => input['identifier'] as String;
   String get remote => input['remoteId'] as String;
   String get version => files.first.version;

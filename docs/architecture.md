@@ -106,7 +106,7 @@ v11 在 `retired_apps` 记录停用的应用 ID。仅旧版合并的记录有 `s
 - [ReviewQueue](../lib/data/repositories/releases/review_queue.dart) 复用桌面会话时钟和账号互斥。首次查询约 15 秒后进行，审核中约 15 分钟，等待分发或放行结果约 5 分钟，待开发者放行约 1 小时，按任务错峰。失败从 1 分钟起退避，遵守更长的 Retry-After。重复刷新共用同一请求。小米、已结束、人工记录及冲突不主动轮询。
 - [状态查询](../lib/data/services/stores/review_status.dart) 只用确认快照及已保存的远端标识，不依赖本机安装包。账号或绑定发生变化时丢弃迟到结果。查询错误与业务状态分开保存。操作记录只追加，人工记录须匹配版本和全部构建号。接口与人工在架分别计数。
 - [审核面板](../lib/ui/features/releases/review_panel.dart) 按单目标重新查询并显示确认信息。真实放行仅限手动模式 Apple，确认后复核修订号、申请、版本、构建及商店状态。发送前先用修订号及空意图条件抢占唯一一次写入。请求超时或进程中断只查不发，超过一天提示后台核对。放行回执与在架证据独立保存。
-- [驳回修复](../lib/data/repositories/publishing/publish_repository.dart) 按草稿与审核修订号合并目标，保护未保存编辑。预检和入队均检查未决审核，入队复查历史摘要与构建号。Android 比较版本码，iOS 比较版本名称与构建号。新任务以 `repairOf` 关联旧任务。
+- [驳回修复](../lib/data/repositories/publishing/publish_repository.dart) 按草稿与审核修订号合并目标，保护未保存编辑。新建发布和带回草稿共用[历史匹配](../lib/data/services/database/task_store.dart)，预检及入队核对未决任务、账号版本、绑定、应用、渠道和每个架构的构建号。仅最近一次提交被驳回时允许同号重提，确认记录保留原任务及审核修订号。Android 仍检查在架版本，iOS 复核原 IPA 和已绑定的有效构建。新任务以 `repairOf` 关联旧任务。仅按版本码查审时，未观察到新一轮审核就返回驳回，先标为待核实。
 
 ## Riverpod 与导航
 

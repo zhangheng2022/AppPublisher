@@ -79,7 +79,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
       '带回草稿',
       [
         details,
-        '保留通用说明和其他目标。换包后需重新预检并确认。',
+        '保留通用说明和其他目标。修改资料或换包后需重新预检并确认。',
         if (existing != null) ...[
           '当前草稿 · ${existing.action.label}\n${existing.notes ?? draft.notes}\n${existing.hashes.whereType<String>().join(" / ")}',
           '驳回目标 · ${j.action.label}\n${j.notes}\n${j.files.map((f) => f.hash).join(" / ")}',

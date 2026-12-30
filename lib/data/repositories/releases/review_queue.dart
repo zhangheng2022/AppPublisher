@@ -137,9 +137,25 @@ extension ReviewQueue on ReleaseQueue {
     try {
       final api = await _session(j);
       if (!current()) return;
-      final result = await api.reviewStatus(j);
+      var result = await api.reviewStatus(j);
       if (!current()) return;
       require(_identityIssue(j) == null, '账号或绑定已变化，请重新核实');
+      // A version-only query may still return the previous submission's rejection.
+      if (j.repeatsBuild && api.checkpoints['seenReview'] == null) {
+        final reviewId = api.checkpoints['review'];
+        final newSubmission =
+            (j.market == Market.honor || j.market == Market.apple) &&
+            reviewId != null &&
+            reviewId != tasks.steps(j.origin!)['review'];
+        if (result.stage == ReviewStage.reviewing) {
+          api.remember('seenReview', '1');
+        } else if (result.stage == ReviewStage.rejected && !newSubmission) {
+          result = const Observation(
+            ReviewStage.unknown,
+            '同号构建曾被驳回，无法确认此次审核结果，请在后台核实',
+          );
+        }
+      }
       final old = j.review!;
       if (old.source == Evidence.manual &&
           old.stage != ReviewStage.unknown &&

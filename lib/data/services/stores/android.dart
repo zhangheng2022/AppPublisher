@@ -667,6 +667,7 @@ extension AndroidStore on StoreClient {
         final state = value(task['task_state']);
         require(state != '3', 'OPPO 任务处理失败，请核对后台');
         if (state == '2' &&
+            !j.repeatsBuild &&
             task['pkg_name'] != null &&
             task['version_code'] != null) {
           return true;

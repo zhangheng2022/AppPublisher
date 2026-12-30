@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import '../../models/accounts.dart';
 import '../../models/packages.dart';
 import '../../models/publishing.dart';
+import '../../models/release_tasks.dart';
 import '../../models/review.dart';
 import '../../services/packages/package_reader.dart';
 import '../../services/database/package_store.dart';
@@ -26,6 +27,8 @@ class TargetCheck {
     this.unverified,
   );
   Listing? listing;
+  ReleaseTask? repeat;
+  int? get origin => repeat?.id ?? target.origin;
   bool apkIcon = false;
   Map<String, String> extras = {};
   final DraftTarget target;
@@ -51,7 +54,8 @@ class TargetCheck {
   bool get eligible => errors.isEmpty && !skip;
 
   Map<String, Object?> toJson() => {
-    'origin': ?target.origin,
+    'origin': ?origin,
+    'repeatRevision': ?repeat?.review?.revision,
     'market': target.market.name,
     'binding': target.linkId,
     'identifier': target.identifier,
@@ -374,6 +378,8 @@ class PublishRepository {
     for (final r in results.where((r) => r.eligible)) {
       final t = r.target;
       try {
+        final repeat = _store.tasks.rejectedBuild(appId, r.toJson());
+        r.repeat = repeat;
         final listing = await _live!.lookup(
           r.account!,
           t.identifier,
@@ -401,13 +407,23 @@ class PublishRepository {
         listing.requireReady(
           t.market,
           t.action,
-          t.origin == null ? null : _store.tasks.job(t.origin!),
+          r.origin == null ? null : _store.tasks.job(r.origin!),
           t.accountId,
           t.accountRevision,
           r.extras,
         );
         final first = r.files.first.info;
         if (t.market == Market.apple) {
+          if (repeat != null) {
+            final original = _store.tasks.steps(repeat.id);
+            require(
+              r.reuseBuild != null &&
+                  r.reuseBuild == original['build'] &&
+                  listing.data['draftId'] == original['version'] &&
+                  repeat.files.single.hash == r.files.single.hash,
+              '请选用原 IPA 并核对 Apple 草稿绑定的构建，换包时请使用新构建号',
+            );
+          }
           if (listing.data['draftId'] != null) {
             require(
               t.action != PublishAction.upload &&
@@ -430,12 +446,7 @@ class PublishRepository {
           );
         } else {
           for (final file in r.files) {
-            require(
-              (int.tryParse(file.info.build) ?? 0) > int.parse(listing.build) &&
-                  (int.tryParse(file.info.build) ?? 0) >
-                      (int.tryParse(listing.onlineBuild) ?? 0),
-              '版本码须大于商店现有构建 ${listing.build}${listing.onlineBuild.isNotEmpty && listing.onlineBuild != listing.build ? " 和在架构建 ${listing.onlineBuild}" : ""}',
-            );
+            listing.requireUpgrade(t.market, file.info.build, repeat != null);
           }
         }
         checkSchedule(
@@ -454,6 +465,8 @@ class PublishRepository {
             listing.notesByLocale(r.notes, r.extras, t.market.noteLimit);
           }
         }
+      } on DraftError catch (e) {
+        r.errors.add(e.message);
       } on StoreFailure catch (e) {
         r.errors.add(e.message);
       } catch (_) {
@@ -493,11 +506,6 @@ class PublishRepository {
           prior.identifier != row.identifier ||
           prior.review?.stage != ReviewStage.rejected) {
         errors.add('原驳回记录已变化，请重新选择目标');
-      } else if (row.hashes.any((hash) {
-        final info = hash == null ? null : current.find(hash)?.info;
-        return info != null && prior.containsBuild(info.version, info.build);
-      })) {
-        errors.add('原构建已提审，请选择修复后的新构建');
       }
     }
     final a = metadata.find(row.accountId);
@@ -617,7 +625,7 @@ class PublishRepository {
     draft.rows.clear();
     final batch = _store.transaction(() {
       final id = _store.drafts.record(draft, payload);
-      _store.tasks.enqueue(id, targets);
+      _store.tasks.enqueue(fresh.appId, id, targets);
       _store.drafts.write(draft);
       return id;
     });
