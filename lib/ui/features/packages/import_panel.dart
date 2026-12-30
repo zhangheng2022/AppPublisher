@@ -8,6 +8,7 @@ import '../../../app/theme.dart';
 import '../../../data/models/packages.dart';
 import '../../../app/local_repositories.dart';
 import '../../shared/file_size.dart';
+import '../../shared/sections.dart';
 import 'library_view_model.dart';
 
 void _details(BuildContext context, LocalPackage package) =>
@@ -128,7 +129,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
               border: Border.all(
                 color: hovering ? theme.colors.primary : theme.colors.border,
               ),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: theme.style.borderRadius.lg,
               color: hovering
                   ? theme.colors.secondary
                   : theme.colors.background,
@@ -341,17 +342,7 @@ class PackageRow extends StatelessWidget {
             assigned &&
             constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(540);
         return FItem(
-          style: assigned
-              ? .delta(
-                  backgroundColor: FVariants(null, variants: const {}),
-                  contentDecoration: .delta([
-                    .base(.shapeDelta(color: theme.colors.card)),
-                  ]),
-                  padding: .value(
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                  ),
-                )
-              : const .context(),
+          style: assigned ? cardItemStyle(context) : const .context(),
           prefix: assigned ? const Icon(FLucideIcons.package) : null,
           onPress: () => _details(context, item),
           title: Text(

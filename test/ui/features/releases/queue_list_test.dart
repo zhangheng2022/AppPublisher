@@ -54,6 +54,10 @@ void main() {
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tap('队列设置');
     expect(find.byType(FDialog), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(FDialog), findsNothing);
+    await tap('队列设置');
     expect(find.text('保存设置').hitTestable(), findsOneWidget);
     expect(canInstallUpdate(router), isFalse);
     await tester.tapAt(const Offset(2, 2));

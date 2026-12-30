@@ -352,6 +352,9 @@ class _EditorState extends ConsumerState<_Editor> {
                         prefix: vm.busy
                             ? const FCircularProgress.loader(size: .sm)
                             : null,
+                        suffix: vm.busy
+                            ? null
+                            : const Icon(FLucideIcons.arrowRight),
                         variant: missing.isNotEmpty ? .secondary : .primary,
                         onPress: busy || rows.isEmpty || missing.isNotEmpty
                             ? null
@@ -375,7 +378,7 @@ class _EditorState extends ConsumerState<_Editor> {
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 16,
-              runSpacing: 10,
+              runSpacing: 12,
               children: [
                 Wrap(
                   spacing: 8,
@@ -385,8 +388,25 @@ class _EditorState extends ConsumerState<_Editor> {
                       Semantics(
                         selected: i == step,
                         child: FBadge(
-                          variant: i == step ? .primary : .secondary,
-                          child: Text('${i + 1}  $label'),
+                          variant: i == step
+                              ? .primary
+                              : i < step
+                              ? .secondary
+                              : .outline,
+                          child: i < step
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 5,
+                                  children: [
+                                    const Icon(
+                                      FLucideIcons.check,
+                                      size: 14,
+                                      semanticLabel: '已完成',
+                                    ),
+                                    Text(label),
+                                  ],
+                                )
+                              : Text('${i + 1}  $label'),
                         ),
                       ),
                   ],
@@ -425,66 +445,68 @@ class _EditorState extends ConsumerState<_Editor> {
                 if (vm.message case final String message)
                   FAlert(title: Text(message)),
               ] else ...[
-                SectionHeading(
-                  '发布方式',
-                  action: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final action in [
-                        PublishAction.upload,
-                        PublishAction.automatic,
-                      ])
-                        OptionButton(
-                          action == PublishAction.upload
-                              ? '统一仅上传'
-                              : '统一提审 · 审核通过后自动上架',
-                          unified.isNotEmpty &&
-                              unified.every((r) => r.action == action),
-                          busy || unified.isEmpty
-                              ? null
-                              : () => vm.edit(() {
-                                  for (final row in unified) {
-                                    row.action = action;
-                                  }
-                                }),
-                        ),
-                    ],
-                  ),
+                TaskPanel(
+                  children: [
+                    SectionHeading(
+                      '发布设置',
+                      action: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final action in [
+                            PublishAction.upload,
+                            PublishAction.automatic,
+                          ])
+                            OptionButton(
+                              action == PublishAction.upload
+                                  ? '统一仅上传'
+                                  : '统一提审 · 审核通过后自动上架',
+                              unified.isNotEmpty &&
+                                  unified.every((r) => r.action == action),
+                              busy || unified.isEmpty
+                                  ? null
+                                  : () => vm.edit(() {
+                                      for (final row in unified) {
+                                        row.action = action;
+                                      }
+                                    }),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      unified.isEmpty
+                          ? '所有渠道均已单独设置。展开渠道可恢复跟随统一方式。'
+                          : '预检只查询商店，确认后才会上传。展开渠道可单独设置，统一修改时会跳过该渠道。',
+                      style: context.theme.typography.body.sm.copyWith(
+                        color: context.theme.colors.mutedForeground,
+                      ),
+                    ),
+                    if (rows.any(
+                      (r) =>
+                          r.market == Market.xiaomi &&
+                          r.action == PublishAction.upload,
+                    ))
+                      errorAlert('小米上传即提审，请选择提审方式或移出本次发布。'),
+                    FTextField(
+                      readOnly: busy,
+                      focusNode: commonFocus,
+                      label: const Text('通用更新说明'),
+                      hint: '填写更新内容，各渠道可单独修改',
+                      minLines: 2,
+                      maxLines: 5,
+                      control: .managed(
+                        initial: TextEditingValue(text: draft.notes),
+                        onChange: (v) {
+                          if (v.text != draft.notes) {
+                            vm.edit(() => draft.notes = v.text, typing: true);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  unified.isEmpty
-                      ? '所有渠道均已单独设置。展开渠道可恢复跟随统一方式。'
-                      : '预检只查询商店，确认后才会上传。展开渠道可单独设置，统一修改时会跳过该渠道。',
-                  style: context.theme.typography.body.sm.copyWith(
-                    color: context.theme.colors.mutedForeground,
-                  ),
-                ),
-                if (rows.any(
-                  (r) =>
-                      r.market == Market.xiaomi &&
-                      r.action == PublishAction.upload,
-                ))
-                  errorAlert('小米上传即提审，请选择提审方式或移出本次发布。'),
-                const SizedBox(height: 14),
-                FTextField(
-                  readOnly: busy,
-                  focusNode: commonFocus,
-                  label: const Text('通用更新说明'),
-                  hint: '填写更新内容，各渠道可单独修改',
-                  minLines: 2,
-                  maxLines: 5,
-                  control: .managed(
-                    initial: TextEditingValue(text: draft.notes),
-                    onChange: (v) {
-                      if (v.text != draft.notes) {
-                        vm.edit(() => draft.notes = v.text, typing: true);
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
               ],
               PlatformPanels(
                 children: [
@@ -614,13 +636,7 @@ class _EditorState extends ConsumerState<_Editor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FItem(
-          style: .delta(
-            backgroundColor: FVariants(null, variants: const {}),
-            contentDecoration: .delta([
-              .base(.shapeDelta(color: theme.colors.card)),
-            ]),
-            padding: .value(const EdgeInsets.all(6)),
-          ),
+          style: cardItemStyle(context, padding: const EdgeInsets.all(8)),
           title: Text(
             '${row.market.label}  ·  ${account?.display ?? "原账号已删除"}',
             maxLines: 6,

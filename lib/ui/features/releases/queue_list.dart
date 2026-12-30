@@ -8,6 +8,7 @@ import '../../../data/models/release_tasks.dart';
 import '../../../app/local_repositories.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
+import 'batch_badge.dart';
 import 'queue_settings_dialog.dart';
 import 'release_date.dart';
 
@@ -296,35 +297,24 @@ class _QueueListState extends ConsumerState<QueueList> {
       maxLines: 5,
     );
     final date = Text(releaseDate(b.created), style: muted);
-    final status = Text(
-      '${b.group.label} · ${b.summary}',
-      maxLines: 10,
-      style: theme.typography.body.sm.copyWith(
-        color: b.attention ? theme.colors.error : theme.colors.foreground,
-      ),
+    final status = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        BatchBadge(b.group),
+        Text(b.summary, style: theme.typography.body.sm),
+      ],
     );
     return FItem(
       key: ValueKey(b.id),
-      style: .delta(
-        padding: .value(
-          const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-        ),
-        backgroundColor: FVariants(null, variants: const {}),
-        contentDecoration: .delta([
-          .base(.shapeDelta(color: theme.colors.card)),
-        ]),
-      ),
-      prefix: Icon(switch (b.group) {
-        BatchGroup.attention => FLucideIcons.circleAlert,
-        BatchGroup.running => FLucideIcons.clock,
-        BatchGroup.finished => FLucideIcons.history,
-      }, color: b.attention ? theme.colors.error : null),
+      style: cardItemStyle(context),
       title: LayoutBuilder(
         builder: (context, size) {
           if (size.maxWidth < MediaQuery.textScalerOf(context).scale(600)) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 3,
+              spacing: 6,
               children: [title, status, channels, date],
             );
           }

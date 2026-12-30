@@ -10,45 +10,46 @@ extension PublisherColors on FColors {
 }
 
 FThemeData desktopTheme(Brightness brightness) {
-  final dark = brightness == Brightness.dark;
-  final colors = dark
+  final colors = brightness == Brightness.dark
       ? FColors.neutralDark
-      : FColors.neutralLight.copyWith(mutedForeground: const Color(0xFF696969));
+      : FColors.neutralLight;
   final typeface = FTypeface.inherit(
     colors: colors,
     touch: false,
     fontFamilyFallback: const ['Microsoft YaHei', 'PingFang SC'],
   );
   final typography = FTypography(
-    display: typeface,
+    display: typeface.copyWith(
+      md: typeface.md.copyWith(fontSize: 16, height: 1.4, fontWeight: .w600),
+      lg: typeface.lg.copyWith(fontSize: 16, height: 1.4, fontWeight: .w600),
+      xl: typeface.xl.copyWith(fontSize: 20, height: 1.3, fontWeight: .w700),
+      xl2: typeface.xl2.copyWith(fontSize: 24, height: 1.3, fontWeight: .w700),
+    ),
     body: typeface.copyWith(
-      xs: typeface.xs.copyWith(height: 1.45),
-      sm: typeface.sm.copyWith(height: 1.4),
+      xs: typeface.xs.copyWith(fontSize: 12, height: 1.4),
+      sm: typeface.sm.copyWith(fontSize: 13, height: 1.4),
+      md: typeface.md.copyWith(fontSize: 14, height: 1.5),
+      lg: typeface.lg.copyWith(fontSize: 16, height: 1.4),
     ),
   );
-  final style = FStyle.inherit(
-    colors: colors,
-    typography: typography,
-    touch: false,
+  const radii = FBorderRadius(
+    md: BorderRadius.all(Radius.circular(8)),
+    lg: BorderRadius.all(Radius.circular(12)),
   );
+  final style =
+      FStyle.inherit(
+        colors: colors,
+        typography: typography,
+        touch: false,
+      ).copyWith(
+        borderRadius: radii,
+        focusedOutlineStyle: .delta(borderRadius: radii.md),
+        pagePadding: .value(const EdgeInsets.fromLTRB(32, 24, 32, 32)),
+      );
   return FThemeData(
     colors: colors,
     touch: false,
     typography: typography,
     style: style,
-    buttonStyles: FButtonStyles.inherit(
-      colors: colors.copyWith(
-        primary: dark ? const Color(0xFFFF984F) : const Color(0xFFA73500),
-        border: dark ? const Color(0xFF717171) : const Color(0xFF898989),
-        card: colors.secondary,
-        secondary: dark ? const Color(0xFF383838) : const Color(0xFFE4E4E4),
-        destructive: dark ? const Color(0xFFFF8585) : const Color(0xFFB91C1C),
-        hoverLighten: 0.055,
-        disabledOpacity: 0.65,
-      ),
-      typography: typography,
-      style: style,
-      touch: false,
-    ),
   );
 }

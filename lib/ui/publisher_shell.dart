@@ -88,6 +88,7 @@ class PublisherShell extends ConsumerWidget {
           return FButton(
             size: .sm,
             variant: path == '/updates' ? .secondary : .ghost,
+            selected: path == '/updates',
             mainAxisSize: .min,
             onPress: open,
             child: label == '应用更新'
@@ -188,6 +189,7 @@ class PublisherShell extends ConsumerWidget {
                     child: Wrap(
                       spacing: constraints.maxWidth < 360 ? 0 : 2,
                       runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         for (final d in Destination.values)
                           FButton(
@@ -252,7 +254,8 @@ class PublisherPage extends StatelessWidget {
             !narrow &&
             constraints.maxHeight >= 540 &&
             MediaQuery.textScalerOf(context).scale(14) <= 18;
-        final inset = narrow ? 16.0 : 36.0;
+        final padding = theme.style.pagePadding;
+        final inset = narrow ? 16.0 : padding.left;
         final short =
             constraints.maxHeight < 320 ||
             (narrow && MediaQuery.textScalerOf(context).scale(14) > 18);
@@ -270,7 +273,7 @@ class PublisherPage extends StatelessWidget {
                         ? 6
                         : narrow
                         ? 12
-                        : 24,
+                        : padding.top,
                     inset,
                     short ? 6 : 16,
                   ),
@@ -297,11 +300,9 @@ class PublisherPage extends StatelessWidget {
                             title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style:
-                                (narrow || short
-                                        ? theme.typography.display.xl
-                                        : theme.typography.display.xl2)
-                                    .copyWith(fontWeight: FontWeight.w700),
+                            style: narrow || short
+                                ? theme.typography.display.xl
+                                : theme.typography.display.xl2,
                           ),
                         ),
                       ),
@@ -341,7 +342,16 @@ class PublisherPage extends StatelessWidget {
                 if (!short && footer != null)
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: inset),
-                    child: footer,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FDivider(
+                          style: .delta(padding: .value(EdgeInsets.zero)),
+                        ),
+                        footer!,
+                      ],
+                    ),
                   ),
               ],
             ),

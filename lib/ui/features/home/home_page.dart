@@ -9,6 +9,7 @@ import '../packages/import_panel.dart';
 import '../packages/library_view_model.dart';
 import '../accounts/accounts_view_model.dart';
 import '../../../app/local_repositories.dart';
+import '../releases/batch_badge.dart';
 import '../releases/release_date.dart';
 
 class HomePage extends ConsumerWidget {
@@ -33,6 +34,7 @@ class HomePage extends ConsumerWidget {
               ? null
               : FButton(
                   mainAxisSize: .min,
+                  variant: library.apps.isEmpty ? .primary : .outline,
                   prefix: const Icon(FLucideIcons.plus),
                   onPress: () => context.push('/apps/new'),
                   child: const Text('创建应用'),
@@ -142,6 +144,7 @@ class HomePage extends ConsumerWidget {
                               errorBuilder: (_, _, _) => fallback,
                             ),
                       title: entry.value,
+                      badge: batch == null ? null : BatchBadge(batch.group),
                       description: [
                         for (final item in platforms.entries)
                           '${item.value.join(" / ")} · ${item.key}',
@@ -151,12 +154,12 @@ class HomePage extends ConsumerWidget {
                       ].join('\n'),
                     );
                     return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: FCard(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 12,
+                            vertical: 16,
                           ),
                           child: wide
                               ? Row(

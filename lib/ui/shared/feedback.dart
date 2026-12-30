@@ -34,12 +34,7 @@ Future<T?> showPublisherDialog<T>(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
-          Text(
-            title,
-            style: context.theme.typography.display.md.copyWith(
-              fontWeight: .w600,
-            ),
-          ),
+          Text(title, style: context.theme.typography.display.md),
           Flexible(child: body(context)),
         ],
       ),

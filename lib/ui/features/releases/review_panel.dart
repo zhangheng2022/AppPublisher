@@ -153,10 +153,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
       spacing: 8,
       children: [
         const FDivider(),
-        Text(
-          '审核与上架 · ${r.stage.label}',
-          style: theme.typography.display.lg.copyWith(fontWeight: .w600),
-        ),
+        Text('审核与上架 · ${r.stage.label}', style: theme.typography.display.lg),
         Text('${r.source.label} · ${j.version} (${j.builds})', style: quiet),
         if (r.detail.isNotEmpty) Text(r.detail),
         if (r.intent case final at?)

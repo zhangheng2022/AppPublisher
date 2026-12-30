@@ -37,6 +37,18 @@ class LocalDataStatus extends ConsumerWidget {
   }
 }
 
+// Keep Forui's hover and focus states while matching the enclosing card at rest.
+FItemStyleDelta cardItemStyle(
+  BuildContext context, {
+  EdgeInsets padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+}) => .delta(
+  padding: .value(padding),
+  backgroundColor: FVariants(null, variants: const {}),
+  contentDecoration: .delta([
+    .base(.shapeDelta(color: context.theme.colors.card)),
+  ]),
+);
+
 /// A single task or form, kept distinct from the actions around it.
 class TaskPanel extends StatelessWidget {
   const TaskPanel({required this.children, this.spacing = 12, super.key});
@@ -45,7 +57,7 @@ class TaskPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FCard(
     child: Padding(
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 560 ? 14 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: spacing,
@@ -93,12 +105,7 @@ class SectionHeading extends StatelessWidget {
     children: [
       Semantics(
         header: true,
-        child: Text(
-          title,
-          style: context.theme.typography.display.lg.copyWith(
-            fontWeight: .w600,
-          ),
-        ),
+        child: Text(title, style: context.theme.typography.display.lg),
       ),
       ?action,
     ],
@@ -110,12 +117,14 @@ class DetailRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.description,
+    this.badge,
     this.action,
     super.key,
   });
 
   final Widget icon;
   final String title, description;
+  final Widget? badge;
   final Widget? action;
 
   @override
@@ -128,12 +137,12 @@ class DetailRow extends StatelessWidget {
           spacing: 14,
           children: [
             Container(
-              width: 46,
-              height: 46,
+              width: 44,
+              height: 44,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: theme.colors.secondary,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: theme.style.borderRadius.lg,
               ),
               child: icon,
             ),
@@ -142,11 +151,14 @@ class DetailRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 4,
                 children: [
-                  Text(
-                    title,
-                    style: theme.typography.display.lg.copyWith(
-                      fontWeight: .w600,
-                    ),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(title, style: theme.typography.display.lg),
+                      ?badge,
+                    ],
                   ),
                   Text(
                     description,

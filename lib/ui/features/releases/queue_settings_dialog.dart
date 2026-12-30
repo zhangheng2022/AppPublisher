@@ -67,6 +67,7 @@ class _Settings extends ConsumerState<_QueueSettings> {
               '首次重试间隔（1–3600 秒）',
             ].indexed)
               FTextField(
+                autofocus: i == 0,
                 control: .managed(
                   controller: inputs[i],
                   onChange: (_) => setState(() => error = null),

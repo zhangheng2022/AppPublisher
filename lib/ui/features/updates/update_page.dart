@@ -15,9 +15,7 @@ class UpdatePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final updates = ref.watch(updatesProvider);
     final theme = context.theme;
-    final heading = theme.typography.display.lg.copyWith(
-      fontWeight: FontWeight.w600,
-    );
+    final heading = theme.typography.display.lg;
     return ListenableBuilder(
       listenable: updates,
       builder: (context, _) {
