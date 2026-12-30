@@ -10,6 +10,15 @@ import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
 
+Widget queueSettingsButton(BuildContext context) => FButton(
+  size: .sm,
+  mainAxisSize: .min,
+  variant: .outline,
+  onPress: () => showQueueSettings(context),
+  prefix: const Icon(FLucideIcons.settings2),
+  child: const Text('队列设置'),
+);
+
 Future<void> showQueueSettings(BuildContext context) async {
   final saved = await showPublisherDialog<bool>(
     context,

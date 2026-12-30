@@ -19,6 +19,35 @@ import '../../../data/fixtures/package_fixtures.dart';
 import '../../../data/fixtures/publish_fixture.dart';
 
 void main() {
+  testWidgets('直接进入缓存管理会回填已保存的清理规则，主题切换保留编辑', (tester) async {
+    final f = PublishFixture()..open();
+    addTearDown(f.dispose);
+    final id = f.packages.saveApp('笔记', [
+      (platform: 'Android', identifier: 'org.example.notes'),
+    ]);
+    f.packages.savePolicy((mode: CleanupMode.days, limit: 21), {});
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    container.read(routerProvider).go('/apps/$id/cache');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('未使用天数'), findsOneWidget);
+    expect(find.text('21'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), '30');
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(find.text('30'), findsOneWidget);
+    expect(f.packages.state.library.policy.limit, 21);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('直接打开安装包详情时等待读库，切换安装包重新初始化归属', (tester) async {
     final f = PublishFixture()..open();
     addTearDown(f.dispose);

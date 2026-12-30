@@ -13,6 +13,31 @@ import '../../../data/fixtures/history_fixture.dart';
 import '../../../data/fixtures/live_fixture.dart';
 
 void main() {
+  testWidgets('空队列隐藏无效筛选，可用键盘前往应用管理', (tester) async {
+    final f = LiveFixture()..open();
+    addTearDown(f.dispose);
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    container.read(routerProvider).go('/releases');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('还没有发布记录'), findsOneWidget);
+    expect(find.text('筛选批次'), findsNothing);
+    expect(find.text('队列设置'), findsOneWidget);
+    Focus.of(tester.element(find.text('前往应用管理'))).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('创建第一个应用'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('历史按页显示，切换筛选回到第一页，详情与原批次一致', (tester) async {
     final f = LiveFixture()..open();
     addTearDown(f.dispose);
@@ -96,10 +121,24 @@ void main() {
     expect(find.text('第 1 / 2 页 · 21 批'), findsOneWidget);
     expect(find.textContaining(RegExp(r'  #1$')), findsNothing);
     expect(find.byType(FPagination), findsOneWidget);
+    await tap('筛选批次');
+    await tap('华为');
+    await tap('松林笔记 #1');
     await tap('2');
+    await tap('收起筛选');
+    expect(find.text('华为'), findsOneWidget);
+    expect(find.text('松林笔记 #1'), findsOneWidget);
     expect(find.text('第 2 / 2 页 · 21 批'), findsOneWidget);
     expect(find.textContaining(RegExp(r'  #1$')), findsOneWidget);
     await tap('提审已受理 · 21');
+    await tap('筛选批次');
+    await tap('收起筛选');
+    expect(
+      tester
+          .widget<FButton>(find.widgetWithText(FButton, '提审已受理 · 21'))
+          .selected,
+      isTrue,
+    );
     expect(find.text('第 1 / 2 页 · 21 批'), findsOneWidget);
     final recent = find.textContaining('  #21').first;
     await tester.ensureVisible(recent);

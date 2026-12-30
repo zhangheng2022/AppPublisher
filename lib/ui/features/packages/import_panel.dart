@@ -325,11 +325,10 @@ class PackageRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide =
-            assigned &&
             constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(540);
         return FItem(
-          style: assigned ? cardItemStyle(context) : const .context(),
-          prefix: assigned ? const Icon(FLucideIcons.package) : null,
+          style: cardItemStyle(context),
+          prefix: const Icon(FLucideIcons.package),
           onPress: () => _details(context, item),
           title: Text(
             item.filename,

@@ -24,16 +24,19 @@ class CachePage extends ConsumerStatefulWidget {
 }
 
 class _CachePageState extends ConsumerState<CachePage> {
-  late CleanupMode mode;
-  late TextEditingController threshold;
+  CleanupMode? mode;
+  final threshold = TextEditingController();
   final selected = <String>{};
 
   @override
   void initState() {
     super.initState();
-    final policy = ref.read(libraryProvider).value?.library.policy;
-    mode = policy?.mode ?? CleanupMode.manual;
-    threshold = TextEditingController(text: (policy?.limit ?? 3).toString());
+    ref.listenManual(libraryProvider, (_, next) {
+      final policy = next.value?.library.policy;
+      if (policy == null || mode != null) return;
+      mode = policy.mode;
+      threshold.text = policy.limit.toString();
+    }, fireImmediately: true);
   }
 
   @override
@@ -60,12 +63,12 @@ class _CachePageState extends ConsumerState<CachePage> {
       );
     }
     final library = state.library;
+    final rule = mode ?? library.policy.mode;
     final vm = ref.read(libraryProvider.notifier);
     final protected = vm.protected;
     final items = library.forApp(id).where((p) => p.cached);
     final limit = int.tryParse(threshold.text.trim()) ?? 0;
-    final valid = mode == CleanupMode.manual || limit > 0 && limit <= 36500;
-    final theme = context.theme;
+    final valid = rule == CleanupMode.manual || limit > 0 && limit <= 36500;
     Future<void> preview(Policy? policy) async {
       final hashes = policy == null
           ? selected
@@ -139,7 +142,7 @@ class _CachePageState extends ConsumerState<CachePage> {
             const SectionHeading('所有应用的清理规则'),
             Text('当前规则 · ${_policyLabel(library.policy)}'),
             RadioOptions<CleanupMode>(
-              value: mode,
+              value: rule,
               options: {
                 for (final option in CleanupMode.values) option: option.label,
               },
@@ -147,10 +150,9 @@ class _CachePageState extends ConsumerState<CachePage> {
                   ? null
                   : (option) => setState(() => mode = option),
             ),
-            if (mode != CleanupMode.manual) ...[
-              const SizedBox(height: 12),
+            if (rule != CleanupMode.manual) ...[
               Text(
-                mode == CleanupMode.versions
+                rule == CleanupMode.versions
                     ? '各平台、包标识分别计算。同版本的渠道包一起保留。'
                     : '清理超过指定天数未使用的副本。',
               ),
@@ -159,7 +161,8 @@ class _CachePageState extends ConsumerState<CachePage> {
                   controller: threshold,
                   onChange: (_) => setState(() {}),
                 ),
-                label: Text(mode == CleanupMode.versions ? '保留版本数' : '未使用天数'),
+                enabled: !state.busy,
+                label: Text(rule == CleanupMode.versions ? '保留版本数' : '未使用天数'),
                 hint: '1–36500',
                 error: valid ? null : const Text('请输入 1 至 36500 的整数'),
               ),
@@ -173,8 +176,8 @@ class _CachePageState extends ConsumerState<CachePage> {
                     ? null
                     : () {
                         final policy = (
-                          mode: mode,
-                          limit: mode == CleanupMode.manual
+                          mode: rule,
+                          limit: rule == CleanupMode.manual
                               ? library.policy.limit
                               : limit,
                         );
@@ -186,41 +189,41 @@ class _CachePageState extends ConsumerState<CachePage> {
           ],
         ),
         const SizedBox(height: 24),
-        Text('手动清理 · ${library.apps[id]}', style: theme.typography.display.lg),
-        if (items.isEmpty) const Text('此应用暂无缓存。'),
-        for (final item in items)
-          Padding(
-            key: ValueKey(item.hash),
-            padding: const EdgeInsets.only(top: 12),
-            child: FCheckbox(
-              enabled: !state.busy && !protected.contains(item.hash),
-              value: selected.contains(item.hash),
-              label: Text(item.filename),
-              description: Text(
-                '${item.info.identity.identifier} · ${item.info.version} · ${fileSize(item.size)}${protected.contains(item.hash) ? " · 使用中，无法清理" : ""}',
-                maxLines: 6,
-              ),
-              onChange: (checked) => setState(() {
-                if (checked) {
-                  selected.add(item.hash);
-                } else {
-                  selected.remove(item.hash);
-                }
-              }),
-            ),
-          ),
-        const SizedBox(height: 12),
-        if (items.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FButton(
-              mainAxisSize: .min,
-              onPress: state.busy || selected.isEmpty
+        TaskPanel(
+          children: [
+            SectionHeading(
+              '手动清理 · ${library.apps[id]}',
+              action: items.isEmpty
                   ? null
-                  : () => preview(null),
-              child: Text('预览清理（${selected.length}）'),
+                  : FButton(
+                      mainAxisSize: .min,
+                      onPress: state.busy || selected.isEmpty
+                          ? null
+                          : () => preview(null),
+                      child: Text('预览清理（${selected.length}）'),
+                    ),
             ),
-          ),
+            if (items.isEmpty) const Text('此应用暂无缓存。'),
+            for (final item in items)
+              FCheckbox(
+                key: ValueKey(item.hash),
+                enabled: !state.busy && !protected.contains(item.hash),
+                value: selected.contains(item.hash),
+                label: Text(item.filename),
+                description: Text(
+                  '${item.info.identity.identifier} · ${item.info.version} · ${fileSize(item.size)}${protected.contains(item.hash) ? " · 使用中，无法清理" : ""}',
+                  maxLines: 6,
+                ),
+                onChange: (checked) => setState(() {
+                  if (checked) {
+                    selected.add(item.hash);
+                  } else {
+                    selected.remove(item.hash);
+                  }
+                }),
+              ),
+          ],
+        ),
       ],
     );
   }

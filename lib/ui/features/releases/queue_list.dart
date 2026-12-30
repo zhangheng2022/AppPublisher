@@ -56,13 +56,44 @@ class _QueueListState extends ConsumerState<QueueList> {
           market: market,
           status: status,
           group: group,
-          filters: filters,
+          filters: filters || appId == null && status != null,
           page: page,
         );
         final header = widget.headerBuilder?.call(active);
         if (appId != null && total == 0 && q.error == null) {
           return header ?? const SizedBox.shrink();
         }
+        Widget filterRow(String label, List<Widget> options) {
+          final title = Text(
+            label,
+            style: context.theme.typography.body.sm.copyWith(
+              color: context.theme.colors.mutedForeground,
+            ),
+          );
+          final buttons = Wrap(spacing: 8, runSpacing: 6, children: options);
+          return Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: LayoutBuilder(
+              builder: (context, size) {
+                final scaler = MediaQuery.textScalerOf(context);
+                if (size.maxWidth < scaler.scale(440)) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [title, buttons],
+                  );
+                }
+                return Row(
+                  children: [
+                    SizedBox(width: scaler.scale(72), child: title),
+                    Expanded(child: buttons),
+                  ],
+                );
+              },
+            ),
+          );
+        }
+
         return Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: Column(
@@ -75,120 +106,61 @@ class _QueueListState extends ConsumerState<QueueList> {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    if (appId == null)
-                      OptionButton(
-                        filters ? '收起筛选' : '筛选批次',
-                        filters,
-                        () => setState(() {
-                          filters = !filters;
-                          app = null;
-                          market = null;
-                          page = 0;
-                          status = null;
-                        }),
-                      ),
-                    if (appId != null)
+                    if (appId == null && total > 0)
                       FButton(
                         size: .sm,
                         mainAxisSize: .min,
-                        variant: .ghost,
-                        onPress: () => showQueueSettings(context),
-                        prefix: const Icon(FLucideIcons.settings2),
-                        child: const Text('队列设置'),
-                      )
-                    else
-                      OptionButton(
-                        '队列设置',
-                        false,
-                        () => showQueueSettings(context),
+                        variant: filters ? .secondary : .outline,
+                        selected: filters,
+                        prefix: const Icon(FLucideIcons.listFilter),
+                        onPress: () => setState(() => filters = !filters),
+                        child: Text(filters ? '收起筛选' : '筛选批次'),
                       ),
+                    queueSettingsButton(context),
                   ],
                 ),
               ),
               if (total > 0) ...[
-                if (appId == null) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final item in <BatchGroup?>[
-                        null,
-                        ...BatchGroup.values,
-                      ])
-                        OptionButton(
-                          item?.label ?? '全部',
-                          group == item,
-                          () => setState(() {
-                            group = item;
-                            page = 0;
-                            status = null;
-                          }),
-                        ),
-                      if (group != null ||
-                          status != null ||
-                          app != null ||
-                          market != null)
-                        OptionButton(
-                          '清除筛选',
-                          false,
-                          () => setState(() {
-                            group = null;
-                            app = null;
-                            market = null;
-                            status = null;
-                            page = 0;
-                          }),
-                        ),
-                    ],
-                  ),
-                ],
+                if (appId == null)
+                  filterRow('批次状态', [
+                    for (final item in <BatchGroup?>[
+                      null,
+                      ...BatchGroup.values,
+                    ])
+                      OptionButton(
+                        item?.label ?? '全部',
+                        group == item,
+                        () => setState(() {
+                          group = item;
+                          page = 0;
+                          status = null;
+                        }),
+                      ),
+                    if (group != null ||
+                        status != null ||
+                        app != null ||
+                        market != null)
+                      OptionButton(
+                        '清除筛选',
+                        false,
+                        () => setState(() {
+                          group = null;
+                          app = null;
+                          market = null;
+                          status = null;
+                          page = 0;
+                        }),
+                      ),
+                  ]),
                 if (pending > 0 && appId != null)
                   Text(
                     '待办 $pending 批',
                     style: context.theme.typography.body.sm,
                   ),
-                if (states.isNotEmpty || status != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    '按目标状态筛选',
-                    style: context.theme.typography.body.sm.copyWith(
-                      color: context.theme.colors.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final e in states.entries)
-                        OptionButton(
-                          '${e.key} · ${e.value}',
-                          status == e.key,
-                          () => setState(() {
-                            page = 0;
-                            status = status == e.key ? null : e.key;
-                          }),
-                        ),
-                      if (status != null)
-                        OptionButton(
-                          '清除状态筛选',
-                          false,
-                          () => setState(() {
-                            page = 0;
-                            status = null;
-                          }),
-                        ),
-                    ],
-                  ),
-                ],
-                if (filters) ...[
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final m in channels)
+                if (filters || market != null)
+                  filterRow('渠道', [
+                    for (final m in channels)
+                      if (filters || market == m)
                         OptionButton(
                           m.label,
                           market == m,
@@ -198,14 +170,11 @@ class _QueueListState extends ConsumerState<QueueList> {
                             status = null;
                           }),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final entry in apps.entries)
+                  ]),
+                if (filters || app != null)
+                  filterRow('应用', [
+                    for (final entry in apps.entries)
+                      if (filters || app == entry.key)
                         OptionButton(
                           '${entry.value.runes.length > 10 ? "${String.fromCharCodes(entry.value.runes.take(10))}…" : entry.value} #${entry.key}',
                           app == entry.key,
@@ -215,26 +184,46 @@ class _QueueListState extends ConsumerState<QueueList> {
                             status = null;
                           }),
                         ),
-                    ],
-                  ),
-                ],
+                  ]),
+                if (states.isNotEmpty || status != null)
+                  filterRow('目标状态', [
+                    for (final label in {
+                      if (appId != null || filters || status == null)
+                        ...states.keys,
+                      ?status,
+                    })
+                      OptionButton(
+                        '$label · ${states[label] ?? 0}',
+                        status == label,
+                        () => setState(() {
+                          page = 0;
+                          status = status == label ? null : label;
+                        }),
+                      ),
+                  ]),
+                const SizedBox(height: 12),
                 if (matched == 0) const Text('没有符合条件的批次，请调整筛选。'),
-                const SizedBox(height: 8),
               ],
-              if (q.error case final String error)
-                FItem(
-                  title: Text(error),
-                  subtitle: const Text('点击重试'),
-                  suffix: const Icon(FLucideIcons.refreshCw),
-                  onPress: q.restart,
+              if (q.error case final String error) retryItem(error, q.restart),
+              if (total == 0 && q.error == null) ...[
+                const SizedBox(height: 12),
+                TaskPanel(
+                  children: [
+                    DetailRow(
+                      icon: const Icon(FLucideIcons.history),
+                      title: '还没有发布记录',
+                      description: '发布新版本后，可在这里跟踪上传与审核进度。',
+                      action: FButton(
+                        variant: .outline,
+                        mainAxisSize: .min,
+                        suffix: const Icon(FLucideIcons.arrowRight),
+                        onPress: () => context.go('/'),
+                        child: const Text('前往应用管理'),
+                      ),
+                    ),
+                  ],
                 ),
-              if (total == 0)
-                FItem(
-                  title: const Text('还没有发布记录'),
-                  subtitle: const Text('前往应用管理发布新版本'),
-                  suffix: const Icon(FLucideIcons.chevronRight),
-                  onPress: () => context.go('/'),
-                ),
+              ],
               if (pages > 1) ...[
                 Center(
                   child: Text(
@@ -260,19 +249,11 @@ class _QueueListState extends ConsumerState<QueueList> {
                 const SizedBox(height: 12),
               ],
               if (visible.isNotEmpty)
-                FCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (i, b) in visible.indexed) ...[
-                        if (i > 0)
-                          FDivider(
-                            style: .delta(padding: .value(EdgeInsets.zero)),
-                          ),
-                        _batch(context, b, versions[b.id] ?? '版本记录异常'),
-                      ],
-                    ],
-                  ),
+                ItemCard(
+                  children: [
+                    for (final b in visible)
+                      _batch(context, b, versions[b.id] ?? '版本记录异常'),
+                  ],
                 ),
             ],
           ),

@@ -44,12 +44,8 @@ class HomePage extends ConsumerWidget {
               const LocalDataStatus('正在打开应用…')
             else ...[
               if (queue?.error case final String error)
-                FItem(
-                  title: Text(error),
-                  subtitle: const Text('点击重试'),
-                  onPress: queue!.restart,
-                ),
-              if (library.apps.isEmpty)
+                retryItem(error, queue!.restart),
+              if (library.apps.isEmpty && pending.isEmpty)
                 const TaskPanel(
                   children: [
                     DetailRow(
@@ -61,8 +57,14 @@ class HomePage extends ConsumerWidget {
                 ),
               if (pending.isNotEmpty) ...[
                 SectionHeading('待确认归属 · ${pending.length}'),
-                for (final item in pending) PackageRow(item),
-                const SizedBox(height: 18),
+                const SizedBox(height: 12),
+                ItemCard(
+                  children: [
+                    for (final item in pending)
+                      PackageRow(item, key: ValueKey(item.hash)),
+                  ],
+                ),
+                const SizedBox(height: 24),
               ],
               for (final entry in library.apps.entries)
                 LayoutBuilder(

@@ -37,6 +37,14 @@ class LocalDataStatus extends ConsumerWidget {
   }
 }
 
+Widget retryItem(String message, VoidCallback retry) => FItem(
+  prefix: const Icon(FLucideIcons.circleAlert),
+  title: Text(message, maxLines: 6),
+  subtitle: const Text('点击重试'),
+  suffix: const Icon(FLucideIcons.refreshCw),
+  onPress: retry,
+);
+
 // Keep Forui's hover and focus states while matching the enclosing card at rest.
 FItemStyleDelta cardItemStyle(
   BuildContext context, {
@@ -48,6 +56,24 @@ FItemStyleDelta cardItemStyle(
     .base(.shapeDelta(color: context.theme.colors.card)),
   ]),
 );
+
+class ItemCard extends StatelessWidget {
+  const ItemCard({required this.children, super.key});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => FCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, child) in children.indexed) ...[
+          if (i > 0) FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
+          child,
+        ],
+      ],
+    ),
+  );
+}
 
 /// A single task or form, kept distinct from the actions around it.
 class TaskPanel extends StatelessWidget {

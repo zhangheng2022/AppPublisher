@@ -217,6 +217,7 @@ class AppPage extends ConsumerWidget {
         .fold(0, (sum, item) => sum + item.size);
     final theme = context.theme;
     final name = library?.apps[id];
+    final identities = library?.identities(id).toList() ?? const <Identity>[];
     final packages = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -243,56 +244,51 @@ class AppPage extends ConsumerWidget {
           ),
           for (final entry in groups.entries) ...[
             const SizedBox(height: 12),
-            FCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 14,
-                    ),
-                    child: Wrap(
-                      spacing: 16,
-                      runSpacing: 6,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          '${entry.key.platform}  ·  ${entry.key.identifier}',
-                          style: theme.typography.body.md.copyWith(
-                            fontWeight: .w600,
-                          ),
-                        ),
-                        if (accounts != null)
-                          for (final link in accounts.links.where(
-                            (e) =>
-                                e.target.appId == id &&
-                                e.target.identity == entry.key,
-                          ))
-                            if (accounts.find(link.accountId) case final a?)
-                              DefaultTextStyle(
-                                style: theme.typography.body.sm.copyWith(
-                                  color: theme.colors.mutedForeground,
-                                ),
-                                child: Wrap(
-                                  spacing: 12,
-                                  runSpacing: 4,
-                                  children: [
-                                    Text('${a.market.label} · ${a.display}'),
-                                    Text(link.statusFor(a)),
-                                  ],
-                                ),
-                              ),
-                      ],
-                    ),
+            ItemCard(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 14,
                   ),
-                  for (final item in entry.value) ...[
-                    FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
-                    PackageRow(item),
-                  ],
-                ],
-              ),
+                  child: Wrap(
+                    spacing: 16,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '${entry.key.platform}  ·  ${entry.key.identifier}',
+                        style: theme.typography.body.md.copyWith(
+                          fontWeight: .w600,
+                        ),
+                      ),
+                      if (accounts != null)
+                        for (final link in accounts.links.where(
+                          (e) =>
+                              e.target.appId == id &&
+                              e.target.identity == entry.key,
+                        ))
+                          if (accounts.find(link.accountId) case final a?)
+                            DefaultTextStyle(
+                              style: theme.typography.body.sm.copyWith(
+                                color: theme.colors.mutedForeground,
+                              ),
+                              child: Wrap(
+                                spacing: 12,
+                                runSpacing: 4,
+                                children: [
+                                  Text('${a.market.label} · ${a.display}'),
+                                  Text(link.statusFor(a)),
+                                ],
+                              ),
+                            ),
+                    ],
+                  ),
+                ),
+                for (final item in entry.value)
+                  PackageRow(item, key: ValueKey(item.hash)),
+              ],
             ),
           ],
           const SizedBox(height: 10),
@@ -340,56 +336,21 @@ class AppPage extends ConsumerWidget {
         else if (name == null)
           const Text('未找到本地应用')
         else ...[
-          for (final identity in library.identities(id))
-            Wrap(
-              key: ValueKey(identity),
-              spacing: 10,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text('${identity.platform} · ${identity.identifier}'),
-                if (library.identities(id).length > 1)
-                  ConfirmRemoval(
-                    '移除平台',
-                    '移除 ${identity.platform} · ${identity.identifier} 的标识、绑定、草稿渠道及安装包缓存？保留其他平台、账号、原件和历史记录。不会下架应用。',
-                    () {
-                      if (ref
-                          .read(libraryProvider.notifier)
-                          .removeIdentity(id, identity)) {
-                        showNotice(context, '已移除${identity.platform}平台');
-                      }
-                    },
-                  ),
-              ],
-            ),
+          for (final identity in identities)
+            if (!groups.containsKey(identity))
+              Text('${identity.platform} · ${identity.identifier}'),
           if (ref.watch(libraryProvider).value?.message
               case final String message)
             FAlert(title: Text(message)),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ClearDraft(id),
-              FButton(
-                mainAxisSize: .min,
-                variant: .ghost,
-                onPress: () => showDeleteApp(context, id),
-                child: Text(
-                  '删除应用',
-                  style: TextStyle(color: theme.colors.error),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
           QueueList(
             appId: id,
             headerBuilder: (active) => LayoutBuilder(
               builder: (context, size) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (size.maxWidth < 540 && active != null)
+                  if (size.maxWidth <
+                          MediaQuery.textScalerOf(context).scale(540) &&
+                      active != null)
                     FItem(
                       prefix: Icon(
                         active.attention
@@ -412,6 +373,47 @@ class AppPage extends ConsumerWidget {
               ),
             ),
           ),
+          const FDivider(),
+          SectionHeading(
+            '管理应用',
+            action: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ClearDraft(id),
+                FButton(
+                  mainAxisSize: .min,
+                  size: .sm,
+                  variant: .destructive,
+                  prefix: const Icon(FLucideIcons.trash2),
+                  onPress: () => showDeleteApp(context, id),
+                  child: const Text('删除应用'),
+                ),
+              ],
+            ),
+          ),
+          if (identities.length > 1)
+            for (final identity in identities)
+              Wrap(
+                key: ValueKey(identity),
+                spacing: 10,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('${identity.platform} · ${identity.identifier}'),
+                  ConfirmRemoval(
+                    '移除平台',
+                    '移除 ${identity.platform} · ${identity.identifier} 的标识、绑定、草稿渠道及安装包缓存？保留其他平台、账号、原件和历史记录。不会下架应用。',
+                    () {
+                      if (ref
+                          .read(libraryProvider.notifier)
+                          .removeIdentity(id, identity)) {
+                        showNotice(context, '已移除${identity.platform}平台');
+                      }
+                    },
+                  ),
+                ],
+              ),
         ],
       ],
     );
