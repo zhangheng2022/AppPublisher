@@ -225,8 +225,6 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
             ),
           ),
         ),
-        if (state?.message case final message?)
-          Text(message, style: TextStyle(color: theme.colors.error)),
         if (remote && enabled) ...[
           FTextField(
             label: Text('$format 下载直链（最大 6 GiB）'),
@@ -260,7 +258,6 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
         ],
         if (hasHistory && (quickPick || history))
           for (final p in others) file(p, selected: false),
-        if (async.hasError) Text('无法打开本地数据。请关闭其他窗口或检查文件夹权限。', style: quiet),
         if (active)
           for (final (i, item) in state.batch.indexed)
             if (!widget.candidates.any((p) => p.hash == item.hash) ||

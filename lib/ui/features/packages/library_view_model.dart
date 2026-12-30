@@ -166,7 +166,13 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
 
   bool confirm(String hash, {int? appId, String? name}) =>
       _apply(() => _repo.confirm(hash, appId: appId, name: name));
-  bool clean(Set<String> hashes) => _apply(() => _repo.clean(hashes));
-  bool save(Policy policy, Set<String> hashes) =>
-      _apply(() => _repo.savePolicy(policy, hashes));
+  int? clean(Set<String> hashes, {Policy? policy}) {
+    int? freed;
+    _apply(() {
+      freed = policy == null
+          ? _repo.clean(hashes)
+          : _repo.savePolicy(policy, hashes);
+    });
+    return freed;
+  }
 }

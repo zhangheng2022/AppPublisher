@@ -31,7 +31,12 @@ class PublishPage extends ConsumerWidget {
     if (!local.hasValue) {
       return PublisherPage(
         title: '准备发布',
-        children: [Text(local.hasError ? '无法打开草稿，请返回应用管理重试' : '正在打开草稿…')],
+        children: [
+          if (local.hasError)
+            errorAlert('无法打开草稿，请返回应用管理重试')
+          else
+            const Text('正在打开草稿…'),
+        ],
       );
     }
     return _Editor(
@@ -199,7 +204,8 @@ class _EditorState extends ConsumerState<_Editor> {
 
   @override
   Widget build(BuildContext context) {
-    final libraryState = ref.watch(libraryProvider).value;
+    final library = ref.watch(libraryProvider);
+    final libraryState = library.value;
     final importing = libraryState?.busy ?? false;
     if (libraryState != null) vm.library = libraryState.library;
     ref.listen(libraryProvider, (previous, current) {
@@ -236,7 +242,10 @@ class _EditorState extends ConsumerState<_Editor> {
           return PublisherPage(
             title: '恢复草稿',
             backTo: '/',
-            children: [Text(vm.error!), OptionButton('重试保存', false, vm.save)],
+            children: [
+              errorAlert(vm.error!),
+              OptionButton('重试保存', false, vm.save),
+            ],
           );
         }
         if (choosing && vm.busy) {
@@ -336,7 +345,10 @@ class _EditorState extends ConsumerState<_Editor> {
                                   return;
                                 }
                                 vm.clear();
-                                if (!vm.unsaved) context.go('/');
+                                if (!vm.unsaved) {
+                                  showNotice(context, '草稿已清空');
+                                  context.go('/');
+                                }
                               },
                         child: const Text('清空草稿'),
                       ),
@@ -401,16 +413,19 @@ class _EditorState extends ConsumerState<_Editor> {
           ),
           children: [
             if (vm.error case final String error) ...[
-              Text(error, style: TextStyle(color: context.theme.colors.error)),
+              errorAlert(error),
               if (vm.unsaved) OptionButton('重试保存', false, vm.save),
             ],
             if (review)
               PreflightPanel(vm, fix, confirm)
             else ...[
               if (packages) ...[
-                if (libraryState?.message case final String message)
-                  Text(message),
-                if (vm.message case final String message) Text(message),
+                if (library.hasError)
+                  errorAlert('无法打开本地数据。请关闭其他窗口或检查文件夹权限。')
+                else if (libraryState?.message case final String message)
+                  FAlert(title: Text(message)),
+                if (vm.message case final String message)
+                  FAlert(title: Text(message)),
               ] else ...[
                 SectionHeading(
                   '发布方式',
@@ -453,10 +468,7 @@ class _EditorState extends ConsumerState<_Editor> {
                       r.market == Market.xiaomi &&
                       r.action == PublishAction.upload,
                 ))
-                  Text(
-                    '小米上传即提审，请选择提审方式或移出本次发布。',
-                    style: TextStyle(color: context.theme.colors.error),
-                  ),
+                  errorAlert('小米上传即提审，请选择提审方式或移出本次发布。'),
                 const SizedBox(height: 14),
                 FTextField(
                   readOnly: busy,
@@ -670,17 +682,10 @@ class _EditorState extends ConsumerState<_Editor> {
                 if (repairIssue != null)
                   Focus(
                     autofocus: true,
-                    child: Text(
-                      repairIssue!,
-                      key: repairKey,
-                      style: TextStyle(color: context.theme.colors.error),
-                    ),
+                    key: repairKey,
+                    child: errorAlert(repairIssue!),
                   ),
-                if (stale)
-                  Text(
-                    '账号或绑定已更改，请移除后重新选择。',
-                    style: TextStyle(color: context.theme.colors.error),
-                  ),
+                if (stale) errorAlert('账号或绑定已更改，请移除后重新选择。'),
                 if (row.origin case final int origin)
                   Text('修复任务 #$origin · 请换用新构建并重新预检。'),
                 TargetOptions(

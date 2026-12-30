@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 
 import '../../../data/models/accounts.dart';
 import '../../../data/repositories/accounts/account_repository.dart';
+import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
 import 'accounts_page.dart';
@@ -178,7 +179,7 @@ class _BackupState extends State<BackupPage> {
       if (error != null)
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: Text(error!, style: TextStyle(color: theme.colors.error)),
+          child: errorAlert(error!),
         ),
     ];
   });

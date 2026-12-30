@@ -409,7 +409,8 @@ void main() {
     expect(repo.state.message, contains('无法删除'));
     expect(library().find(item.hash)!.cached, isTrue);
     expect(file.existsSync(), isTrue);
-    repo.clean({item.hash});
+    expect(repo.clean({item.hash}), item.size);
+    expect(repo.state.message, isNull);
     expect(file.existsSync(), isFalse);
   });
 }

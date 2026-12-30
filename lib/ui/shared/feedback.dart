@@ -11,6 +11,9 @@ void showNotice(BuildContext context, String text, {bool warning = false}) {
   );
 }
 
+Widget errorAlert(String message) =>
+    FAlert(variant: .destructive, title: Text(message));
+
 Future<T?> showPublisherDialog<T>(
   BuildContext context,
   String title,
@@ -91,6 +94,8 @@ Future<bool> confirmAction(
   String title,
   String description, {
   String? action,
+  String cancel = '取消',
+  bool destructive = true,
 }) async {
   final confirmed = await showPublisherDialog<bool>(
     context,
@@ -102,11 +107,11 @@ Future<bool> confirmAction(
           mainAxisSize: .min,
           variant: .outline,
           onPress: () => Navigator.pop(dialog),
-          child: const Text('取消'),
+          child: Text(cancel),
         ),
         FButton(
           mainAxisSize: .min,
-          variant: .destructive,
+          variant: destructive ? .destructive : .primary,
           onPress: () => Navigator.pop(dialog, true),
           child: Text(action ?? '确认$title'),
         ),

@@ -150,6 +150,10 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
     await tap('带回草稿');
     f.intercept =
         null; // Resume full shop lookups after the review-only responses.
+    expect(find.byType(FDialog), findsOneWidget);
+    await tap('取消');
+    expect(find.byType(FDialog), findsNothing);
+    await tap('带回草稿');
     await tap('确认带回草稿');
     await waitForVerification(tester);
     expect(find.textContaining('修复任务 #2'), findsOneWidget);

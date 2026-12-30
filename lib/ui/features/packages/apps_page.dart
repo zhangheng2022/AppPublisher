@@ -137,14 +137,13 @@ class _AppFormState extends ConsumerState<AppForm> {
                     ),
                   ),
               if (warned && matches.isNotEmpty) ...[
-                Text(
-                  '发现同名应用或相同包标识',
-                  style: context.theme.typography.display.lg,
-                ),
-                Text(
-                  taken
-                      ? '此平台的包标识已登记，请使用已有应用。'
-                      : '同一款应用的 Android 和 iOS 可以一起管理。关联后保留已有名称和配置。',
+                FAlert(
+                  title: const Text('发现同名应用或相同包标识'),
+                  subtitle: Text(
+                    taken
+                        ? '此平台的包标识已登记，请使用已有应用。'
+                        : '同一款应用的 Android 和 iOS 可以一起管理。关联后保留已有名称和配置。',
+                  ),
                 ),
                 for (final id in matches)
                   Builder(
@@ -177,11 +176,7 @@ class _AppFormState extends ConsumerState<AppForm> {
                     },
                   ),
               ],
-              if (error != null)
-                Text(
-                  error!,
-                  style: TextStyle(color: context.theme.colors.error),
-                ),
+              if (error != null) errorAlert(error!),
               Align(
                 alignment: Alignment.centerRight,
                 child: FButton(
@@ -353,15 +348,19 @@ class AppPage extends ConsumerWidget {
                   ConfirmRemoval(
                     '移除平台',
                     '移除 ${identity.platform} · ${identity.identifier} 的标识、绑定、草稿渠道及安装包缓存？保留其他平台、账号、原件和历史记录。不会下架应用。',
-                    () => ref
-                        .read(libraryProvider.notifier)
-                        .removeIdentity(id, identity),
+                    () {
+                      if (ref
+                          .read(libraryProvider.notifier)
+                          .removeIdentity(id, identity)) {
+                        showNotice(context, '已移除${identity.platform}平台');
+                      }
+                    },
                   ),
               ],
             ),
           if (ref.watch(libraryProvider).value?.message
               case final String message)
-            Text(message),
+            FAlert(title: Text(message)),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -424,7 +423,6 @@ class _PackagePageState extends ConsumerState<PackagePage> {
   final name = TextEditingController();
   void Function()? release;
   int? selected;
-  bool prompt = false;
 
   @override
   void initState() {
@@ -541,6 +539,7 @@ class _PackagePageState extends ConsumerState<PackagePage> {
                         release?.call();
                         release = null;
                         if (vm.deletePackage(item.hash)) {
+                          showNotice(context, '已删除安装包记录，原始文件已保留');
                           if (context.canPop()) {
                             context.pop();
                           } else {
@@ -554,31 +553,10 @@ class _PackagePageState extends ConsumerState<PackagePage> {
             ),
           ],
         ),
-        if (state.message case final String message) Text(message),
+        if (state.message case final String message)
+          FAlert(title: Text(message)),
         const SizedBox(height: 16),
         if (appId != null) ...[
-          if (prompt) ...[
-            const Text('备份中有此应用的待恢复绑定，请核对后恢复。'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FButton(
-                  mainAxisSize: .min,
-                  onPress: () =>
-                      context.pushReplacement('/apps/$appId/channels'),
-                  child: const Text('查看待恢复绑定'),
-                ),
-                FButton(
-                  mainAxisSize: .min,
-                  variant: .outline,
-                  onPress: () => setState(() => prompt = false),
-                  child: const Text('稍后处理'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -665,8 +643,28 @@ class _PackagePageState extends ConsumerState<PackagePage> {
                             onError: (Object _) => false,
                           );
                       if (!context.mounted) return;
-                      if (hasPending) {
-                        setState(() => prompt = true);
+                      if (ModalRoute.of(context)?.isCurrent != true) return;
+                      if (!hasPending) {
+                        showNotice(context, '已确认安装包归属');
+                        return;
+                      }
+                      final open = await confirmAction(
+                        context,
+                        '已确认安装包归属',
+                        '备份中有此应用的待恢复绑定，请核对后恢复。',
+                        action: '查看待恢复绑定',
+                        cancel: '稍后处理',
+                        destructive: false,
+                      );
+                      if (!open || !context.mounted) return;
+                      final id = ref
+                          .read(libraryProvider)
+                          .value
+                          ?.library
+                          .find(item.hash)
+                          ?.appId;
+                      if (id != null) {
+                        context.pushReplacement('/apps/$id/channels');
                       }
                     },
               child: const Text('确认归属'),

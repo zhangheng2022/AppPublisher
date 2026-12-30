@@ -56,6 +56,7 @@ class _DeleteAppState extends ConsumerState<_DeleteApp> {
     ].join(' · ');
     return dialogContent(
       children: [
+        if (error != null) errorAlert(error!),
         Text(
           '${library.apps[id]} · #$id',
           style: context.theme.typography.display.lg,
@@ -69,17 +70,9 @@ class _DeleteAppState extends ConsumerState<_DeleteApp> {
         ),
         const Text('将删除此应用的包标识、渠道绑定、草稿和安装包缓存。保留渠道账号、原始文件及历史发布记录。不会下架商店应用。'),
         const Text('此操作无法撤销。有未结束的发布、审核或上架任务时无法操作。'),
-        if (accounts == null) const Text('暂时无法读取渠道配置，请稍后重试。'),
+        if (accounts == null) errorAlert('暂时无法读取渠道配置，请稍后重试。'),
       ],
       actions: [
-        if (error != null)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              error!,
-              style: TextStyle(color: context.theme.colors.error),
-            ),
-          ),
         FButton(
           mainAxisSize: .min,
           variant: .outline,

@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import '../../../data/repositories/publishing/publish_repository.dart';
 import '../../../data/models/accounts.dart';
 import '../../../data/models/publishing.dart';
+import '../../shared/feedback.dart';
 import '../../shared/sections.dart';
 import 'publish_view_model.dart';
 
@@ -256,8 +257,7 @@ class _Result extends StatelessWidget {
         if (row.action != PublishAction.upload || r.notes.isNotEmpty)
           Text('更新说明 · ${r.notes.isEmpty ? "未填写" : r.notes}'),
         if (r.skip) const Text('小米上传后会自动提审。要发布，请改选“上传并提审”。'),
-        for (final issue in r.errors)
-          Text(issue, style: TextStyle(color: theme.colors.error)),
+        for (final issue in r.errors) errorAlert(issue),
         if (repair != null)
           Align(alignment: Alignment.centerLeft, child: repair),
       ],

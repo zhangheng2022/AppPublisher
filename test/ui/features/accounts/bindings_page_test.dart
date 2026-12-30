@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
 
 import '../../../data/fixtures/live_fixture.dart';
 import '../../../data/fixtures/package_fixtures.dart';
@@ -18,6 +19,39 @@ void main() {
     await f.account(Market.xiaomi);
   });
   tearDown(() => f.dispose());
+
+  testWidgets('撤销授权必须明确确认，取消不影响联网权限', (t) async {
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    container.read(routerProvider).go('/accounts/1');
+    await t.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap('撤销授权');
+    expect(find.byType(FDialog), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(f.accounts.state.accounts.single.online, isTrue);
+    await tap('撤销授权');
+    await tap('确认撤销授权');
+    expect(f.accounts.state.accounts.single.online, isFalse);
+    expect(find.text('已撤销商店查询授权'), findsOneWidget);
+    expect(f.requests, isEmpty);
+  });
 
   testWidgets('发布选账号只列出已有账号，双平台同屏，添加后返回保留勾选', (t) async {
     await t.runAsync(() async {
@@ -142,6 +176,21 @@ void main() {
     final link = f.accounts.state.links.single;
     expect(link.matched, isTrue);
     expect(link.remote.remoteId, pkg);
+    container.read(routerProvider).go('/accounts/1');
+    await t.pumpAndSettle();
+    final diagnose = find.text('只读诊断');
+    await t.ensureVisible(diagnose);
+    await t.pumpAndSettle();
+    await t.runAsync(() async {
+      await t.tap(diagnose);
+      await Future<void>.delayed(Duration.zero);
+    });
+    await t.pumpAndSettle();
+    expect(find.byType(FDialog), findsOneWidget);
+    expect(find.textContaining('应用读取通过 · ID $pkg'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(FDialog), findsNothing);
     expect(f.calls('push'), isEmpty);
   });
 }

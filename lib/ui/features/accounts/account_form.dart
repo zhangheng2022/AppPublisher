@@ -186,11 +186,7 @@ class _FieldsState extends State<_Fields> {
                           : (apple ? '已选私钥，点击更换' : '已选公钥，点击更换'),
                     ),
                   ),
-                  if (fileError != null)
-                    Text(
-                      fileError!,
-                      style: TextStyle(color: context.theme.colors.error),
-                    ),
+                  if (fileError != null) errorAlert(fileError!),
                 ] else
                   FTextField(
                     key: ValueKey(field),

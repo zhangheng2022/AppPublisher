@@ -128,6 +128,36 @@ void main() {
     expect(repo.state.links, hasLength(1));
   });
 
+  testWidgets('删除本机账号先预览，返回修改或取消都保留绑定', (t) async {
+    await repo.save(
+      alias: '示例',
+      market: Market.huawei,
+      fields: credentials(Market.huawei),
+    );
+    final identity = local.packages.state.library.forApp(1).last.info.identity;
+    repo.confirm(
+      repo.state.accounts.single,
+      (appId: 1, identity: identity),
+      (identifier: identity.identifier, remoteId: '123', name: '示例应用'),
+    );
+    await launch(t);
+    await tap(t, '渠道账号');
+    await tap(t, '示例 · #1');
+    await tap(t, '删除本机账号');
+    await tap(t, '解除绑定');
+    await tap(t, '预览变更');
+    expect(find.byType(FDialog), findsOneWidget);
+    expect(find.textContaining('核对绑定变更 · 1 个绑定'), findsOneWidget);
+    await tap(t, '返回修改');
+    expect(repo.state.links, hasLength(1));
+    expect(repo.state.accounts, hasLength(1));
+    await tap(t, '预览变更');
+    await tap(t, '确认删除本机账号');
+    expect(repo.state.accounts, isEmpty);
+    expect(repo.state.links, isEmpty);
+    expect(find.text('已移除本机账号'), findsOneWidget);
+  });
+
   testWidgets('账号读取失败只重试账号，不销毁已打开的本地会话', (t) async {
     var opens = 0;
     final db = store.tasks.db;

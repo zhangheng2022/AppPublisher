@@ -9,12 +9,13 @@ import '../../../data/models/publishing.dart';
 import '../../../data/models/release_tasks.dart';
 import '../../../data/repositories/releases/release_queue.dart';
 import '../../../data/models/review.dart';
+import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import '../publish/publish_view_model.dart';
 import '../packages/library_view_model.dart';
 import 'release_date.dart';
 
-enum _ReviewAction { manual, release, repair }
+enum _ReviewAction { manual, release }
 
 class ReviewPanel extends ConsumerStatefulWidget {
   const ReviewPanel(this.queue, this.job, {super.key});
@@ -35,7 +36,6 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
   ReviewStage? decision;
   String? error;
   int? revision;
-  PublishDraft? draft;
   bool busy = false;
 
   @override
@@ -80,12 +80,48 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
     }
   }
 
+  Future<void> repair(ReleaseTask j, String details) async {
+    final vm = ref.read(publishProvider(j.app));
+    if (vm.unsaved || vm.busy) {
+      throw const DraftError('草稿正在保存或预检，请先完成当前编辑');
+    }
+    final draft = vm.repo.read(j.app);
+    final existing = draft.rows
+        .where((t) => t.market == j.market && t.identifier == j.identifier)
+        .firstOrNull;
+    final confirmed = await confirmAction(
+      context,
+      '带回草稿',
+      [
+        details,
+        '保留通用说明和其他目标。换包后需重新预检并确认。',
+        if (existing != null) ...[
+          '当前草稿 · ${existing.action.label}\n${existing.notes ?? draft.notes}\n${existing.hashes.whereType<String>().join(" / ")}',
+          '驳回目标 · ${j.action.label}\n${j.notes}\n${j.files.map((f) => f.hash).join(" / ")}',
+          '替换会覆盖此目标的安装包和设置。',
+        ],
+      ].join('\n\n'),
+      action: existing == null ? '确认带回草稿' : '替换此目标',
+      destructive: existing != null,
+      cancel: existing == null ? '取消' : '保留原草稿',
+    );
+    if (!confirmed || !mounted) return;
+    ref
+        .read(publishProvider(j.app))
+        .restoreRejected(
+          j.id,
+          revision: draft.revision,
+          reviewRevision: j.review!.revision,
+          replace: existing != null,
+        );
+    context.go('/publish/${j.app}', extra: true);
+  }
+
   void reset() {
     action = null;
     decision = null;
     revision = null;
     error = null;
-    draft = null;
     identifier.clear();
     version.clear();
     builds.clear();
@@ -103,14 +139,12 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
     final quiet = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final existing = draft?.rows
-        .where((t) => t.market == j.market && t.identifier == j.identifier)
-        .firstOrNull;
+    final details =
+        '${j.title} · ${j.market.label} ${j.market.platform} · ${j.alias} #${j.account}\n${j.identifier} · ${j.remote} · ${j.version} (${j.builds})';
     final changed = revision != null && revision != r.revision;
     final controls = <_ReviewAction, String>{
       if (r.canRelease && j.action == PublishAction.manual)
         _ReviewAction.release: '立即上架',
-      if (r.stage == ReviewStage.rejected) _ReviewAction.repair: '带回草稿',
       if (!r.stage.finished || r.source == Evidence.manual)
         _ReviewAction.manual: r.source == Evidence.manual ? '更正人工记录' : '人工核实',
     };
@@ -133,8 +167,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
         if (r.checked > 0)
           Text('最近核实 · ${releaseDate(r.checked)}', style: quiet),
         if (r.due > 0) Text('下次查询 · ${releaseDate(r.due)}', style: quiet),
-        if (r.error.isNotEmpty)
-          Text(r.error, style: TextStyle(color: theme.colors.error)),
+        if (r.error.isNotEmpty) errorAlert(r.error),
         if (limited) Text('商店限流至 ${releaseDate(r.limited)}'),
         if (deleted)
           const Text('本地应用已删除，仅保留发布记录。')
@@ -152,6 +185,12 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
                       : () => run(() => q.refreshReview(j.id)),
                 ),
               OptionButton('打开商店后台', false, () => run(openStore)),
+              if (r.stage == ReviewStage.rejected)
+                OptionButton(
+                  '带回草稿',
+                  false,
+                  waiting ? null : () => run(() => repair(j, details)),
+                ),
               for (final entry in controls.entries)
                 OptionButton.action(
                   entry.value,
@@ -169,13 +208,6 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
                             revision = latest.revision;
                           } else {
                             revision = r.revision;
-                            if (entry.key == _ReviewAction.repair) {
-                              final vm = ref.read(publishProvider(j.app));
-                              if (vm.unsaved || vm.busy) {
-                                throw const DraftError('草稿正在保存或预检，请先完成当前编辑');
-                              }
-                              draft = vm.repo.read(j.app);
-                            }
                           }
                           action = entry.key;
                         }),
@@ -183,13 +215,11 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
             ],
           )
         else ...[
-          Text(
-            '${j.title} · ${j.market.label} ${j.market.platform} · ${j.alias} #${j.account}\n${j.identifier} · ${j.remote} · ${j.version} (${j.builds})',
-          ),
+          Text(details),
           if (changed)
-            const Text('记录已更新，请返回重新核对。')
+            const FAlert(title: Text('记录已更新，请返回重新核对。'))
           else if (action == _ReviewAction.release) ...[
-            const Text('请核对账号和构建号。确认后将向商店申请上架此版本。'),
+            const FAlert(title: Text('请核对账号和构建号。确认后将向商店申请上架此版本。')),
             Align(
               alignment: Alignment.centerLeft,
               child: OptionButton.action(
@@ -262,50 +292,17 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
                       }),
               ),
             ),
-          ] else if (action == _ReviewAction.repair) ...[
-            const Text('保留通用说明和其他目标。换包后需重新预检并确认。'),
-            if (existing != null) ...[
-              Text(
-                '当前草稿 · ${existing.action.label}\n${existing.notes ?? draft!.notes}\n${existing.hashes.whereType<String>().join(" / ")}',
-              ),
-              Text(
-                '驳回目标 · ${j.action.label}\n${j.notes}\n${j.files.map((f) => f.hash).join(" / ")}',
-              ),
-              const Text('替换会覆盖此目标的安装包和设置。'),
-            ],
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OptionButton(
-                existing == null ? '确认带回草稿' : '替换此目标',
-                false,
-                waiting
-                    ? null
-                    : () => run(() async {
-                        ref
-                            .read(publishProvider(j.app))
-                            .restoreRejected(
-                              j.id,
-                              revision: draft!.revision,
-                              reviewRevision: revision!,
-                              replace: existing != null,
-                            );
-                        reset();
-                        context.go('/publish/${j.app}', extra: true);
-                      }),
-              ),
-            ),
           ],
           Align(
             alignment: Alignment.centerLeft,
             child: OptionButton(
-              existing == null ? '取消' : '保留原草稿',
+              '取消',
               false,
               waiting ? null : () => setState(reset),
             ),
           ),
         ],
-        if (error != null)
-          Text(error!, style: TextStyle(color: theme.colors.error)),
+        if (error != null) errorAlert(error!),
       ],
     );
   }

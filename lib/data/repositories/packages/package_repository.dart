@@ -436,12 +436,12 @@ class PackageRepository {
   List<LocalPackage> preview(Policy policy) =>
       cleanupCandidates(_library, policy, DateTime.now(), protected: protected);
 
-  void savePolicy(Policy policy, Set<String> approved) {
+  int? savePolicy(Policy policy, Set<String> approved) {
     if (_busy) throw const ImportFailure('导入完成后再调整清理规则');
     final selected = preview(policy).map((p) => p.hash).toSet();
     _store.savePolicy(policy);
     _refresh();
-    clean(selected.intersection(approved));
+    return clean(selected.intersection(approved));
   }
 
   void _autoClean() {
@@ -449,7 +449,8 @@ class PackageRepository {
     clean(preview(_library.policy).map((p) => p.hash).toSet(), automatic: true);
   }
 
-  void clean(Set<String> hashes, {bool automatic = false}) {
+  /// Returns the bytes released, or null when a cleanup error needs attention.
+  int? clean(Set<String> hashes, {bool automatic = false}) {
     if (!automatic && _busy) throw const ImportFailure('请等待导入完成');
     final inUse = protected;
     var failed = 0, freed = 0;
@@ -467,10 +468,14 @@ class PackageRepository {
         failed++;
       }
     }
-    if (freed > 0 || failed > 0 || !automatic) {
-      _message =
-          '已释放 $freed 字节${failed == 0 ? '' : '，$failed 个文件无法删除，请解除占用后重试'}';
+    if (failed > 0) {
+      _message = '已释放 $freed 字节，$failed 个文件无法删除，请解除占用后重试';
+    } else if (!automatic) {
+      _message = null;
+    } else if (freed > 0) {
+      _message = '已释放 $freed 字节';
     }
     _refresh();
+    return failed == 0 ? freed : null;
   }
 }

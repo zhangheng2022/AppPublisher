@@ -22,10 +22,8 @@ class JobPanel extends StatefulWidget {
   State<JobPanel> createState() => _JobState();
 }
 
-enum _Prompt { review, upload }
-
 class _JobState extends State<JobPanel> {
-  _Prompt? prompt;
+  bool reviewing = false;
   String? error;
   final identifier = TextEditingController(),
       buildNumber = TextEditingController();
@@ -46,7 +44,7 @@ class _JobState extends State<JobPanel> {
     try {
       action();
       setState(() {
-        prompt = null;
+        reviewing = false;
         error = null;
       });
     } catch (e) {
@@ -120,23 +118,17 @@ class _JobState extends State<JobPanel> {
         if (j.receipt != null) Text('商店申请编号 · ${j.receipt}', style: quiet),
         if (j.review != null) ReviewPanel(q, j, key: ValueKey(j.id)),
         if (j.review == null && j.message.isNotEmpty)
-          Text(
-            j.message,
-            style: theme.typography.body.sm.copyWith(
-              color: j.phase == TaskPhase.blocked || j.phase == TaskPhase.failed
-                  ? theme.colors.error
-                  : null,
-            ),
-          ),
+          if (j.phase == TaskPhase.blocked || j.phase == TaskPhase.failed)
+            errorAlert(j.message)
+          else
+            Text(j.message, style: theme.typography.body.sm),
         if (waiting)
           Text(
             '已自动重试 ${j.retries} 次 · 剩余 ${(q.settings.retries - j.retries).clamp(0, 10)} 次 · ${time > 0 ? "$time 秒后重试" : "等待调度"}',
           ),
         if (limited) Text('重试受限 · ${releaseDate(j.due)} 后可手动重试'),
         if (j.batchPaused && !done) const Text('本批次已暂停，恢复批次后才能继续。'),
-        if (!j.held &&
-            j.phase == TaskPhase.staged &&
-            prompt == _Prompt.review) ...[
+        if (!j.held && j.phase == TaskPhase.staged && reviewing) ...[
           const Text('确认后将用暂存文件更新商店资料并提交真实审核。请勿填写密钥或密码。'),
           for (final field in j.market.fieldsForUpdate.entries)
             FTextField(
@@ -203,23 +195,11 @@ class _JobState extends State<JobPanel> {
                   ),
                 ),
               ),
-              OptionButton('返回修改', false, () => setState(() => prompt = null)),
-            ],
-          ),
-        ] else if (!j.held &&
-            j.phase == TaskPhase.expired &&
-            prompt == _Prompt.upload) ...[
-          Text('只重新上传已过期的文件，然后继续 · ${j.action.label}'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              OptionButton.action(
-                '确认重传',
-                true,
-                () => run(() => q.reupload(j.id)),
+              OptionButton(
+                '返回修改',
+                false,
+                () => setState(() => reviewing = false),
               ),
-              OptionButton('返回修改', false, () => setState(() => prompt = null)),
             ],
           ),
         ] else
@@ -244,14 +224,19 @@ class _JobState extends State<JobPanel> {
                     OptionButton.action(
                       '继续提审',
                       true,
-                      () => setState(() => prompt = _Prompt.review),
+                      () => setState(() => reviewing = true),
                     ),
                   if (j.phase == TaskPhase.expired)
-                    OptionButton(
-                      '重新上传',
-                      false,
-                      () => setState(() => prompt = _Prompt.upload),
-                    ),
+                    OptionButton('重新上传', false, () async {
+                      final confirmed = await confirmAction(
+                        context,
+                        '重新上传过期文件',
+                        '${j.market.label} · ${j.alias} #${j.account}\n${j.identifier} · ${j.version} (${j.builds})\n\n只重新上传已过期的文件，然后继续 · ${j.action.label}',
+                        action: '确认重传',
+                        destructive: false,
+                      );
+                      if (confirmed && mounted) run(() => q.reupload(j.id));
+                    }),
                 ],
                 OptionButton('取消目标', false, () async {
                   if (await confirmAction(
@@ -332,8 +317,7 @@ class _JobState extends State<JobPanel> {
               ],
             ),
           ],
-        if (error != null)
-          Text(error!, style: TextStyle(color: theme.colors.error)),
+        if (error != null) errorAlert(error!),
       ],
     );
   }

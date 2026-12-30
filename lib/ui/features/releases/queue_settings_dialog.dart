@@ -57,6 +57,7 @@ class _Settings extends ConsumerState<_QueueSettings> {
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): cancel},
       child: dialogContent(
         children: [
+          if (error != null) errorAlert(error!),
           if (q != null) ...[
             const Text('设置适用于所有批次。同一账号依次执行，双包算一个任务。调低上限不会中断上传。'),
             for (final (i, label) in [
@@ -96,14 +97,6 @@ class _Settings extends ConsumerState<_QueueSettings> {
             const Text('正在打开队列…'),
         ],
         actions: [
-          if (error != null)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                error!,
-                style: TextStyle(color: context.theme.colors.error),
-              ),
-            ),
           if (q != null)
             OptionButton(
               '恢复默认值',

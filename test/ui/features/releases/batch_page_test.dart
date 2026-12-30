@@ -61,6 +61,39 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('重传过期文件需确认，取消时任务不变', (t) async {
+    final q = f.local.queue;
+    f.store.tasks.db.execute(
+      "UPDATE release_jobs SET phase='expired',due=0 WHERE id=2",
+    );
+    f.requests.clear();
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [localRepositories.overrideWith((_) => f.local)],
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final target = find.text(label).first;
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap('查看待办');
+    await tap('重新上传');
+    expect(find.byType(FDialog), findsOneWidget);
+    await tap('取消');
+    expect(q.tasks.job(2).phase, TaskPhase.expired);
+    await tap('重新上传');
+    await tap('确认重传');
+    expect(q.tasks.job(2).phase, TaskPhase.queued);
+    expect(f.requests, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('限流阻止提前重试，其他目标仍可操作', (tester) async {
     var now = DateTime(2026, 12, 25);
     final queue = ReleaseQueue(f.store, live: f.live, clock: () => now);

@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
-import 'package:material_ui/material_ui.dart' show LinearProgressIndicator;
 
 import '../../publisher_shell.dart';
+import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
 import '../../shared/sections.dart';
 import 'update_controller.dart';
@@ -68,15 +68,10 @@ class UpdatePage extends ConsumerWidget {
                   Text(offer.notes),
                   const SizedBox(height: 12),
                 ],
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    updates.message,
-                    style: updates.phase == UpdatePhase.failed
-                        ? TextStyle(color: theme.colors.error)
-                        : null,
-                  ),
-                ),
+                if (updates.phase == UpdatePhase.failed)
+                  errorAlert(updates.message)
+                else
+                  Semantics(liveRegion: true, child: Text(updates.message)),
                 if (offer != null && updates.canDownload)
                   Padding(
                     padding: const EdgeInsets.only(top: 14),
@@ -107,7 +102,10 @@ class UpdatePage extends ConsumerWidget {
                   ),
                 if (updates.phase == UpdatePhase.downloading) ...[
                   const SizedBox(height: 12),
-                  LinearProgressIndicator(value: updates.progress),
+                  FDeterminateProgress(
+                    value: updates.progress,
+                    semanticsLabel: '更新下载进度',
+                  ),
                   Text('${(updates.progress * 100).floor()}%'),
                 ],
               ],

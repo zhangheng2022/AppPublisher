@@ -37,7 +37,7 @@ class AccountPage extends ConsumerWidget {
       maxWidth: maxWidth,
       children: [
         if (async.hasError) ...[
-          const Text('无法读取账号。请关闭其他窗口或检查文件夹权限。'),
+          errorAlert('无法读取账号。请关闭其他窗口或检查文件夹权限。'),
           FButton(
             onPress: () {
               if (ref.read(localRepositories).hasError) {
@@ -60,10 +60,7 @@ class AccountPage extends ConsumerWidget {
           if (state.error case final String error)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(
-                error,
-                style: TextStyle(color: context.theme.colors.error),
-              ),
+              child: errorAlert(error),
             ),
         ] else
           const Text('正在读取本地账号…'),
@@ -269,20 +266,15 @@ class _AccountsPageState extends State<AccountsPage> {
       });
 }
 
-class AccountDetailsPage extends ConsumerStatefulWidget {
+class AccountDetailsPage extends ConsumerWidget {
   const AccountDetailsPage(this.id, {super.key});
   final int id;
-  @override
-  ConsumerState<AccountDetailsPage> createState() => _DetailsState();
-}
 
-class _DetailsState extends ConsumerState<AccountDetailsPage> {
-  final diagnostics = <(int, int, String), Lookup>{};
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(libraryProvider).value?.library;
     return AccountPage('账号详情', (state, vm) {
-      final a = state.data.find(widget.id);
+      final a = state.data.find(id);
       if (a == null) return [const Text('账号已移除')];
       final links = state.data.forAccount(a.id);
       final theme = context.theme;
@@ -361,7 +353,19 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
                         : FButton(
                             mainAxisSize: .min,
                             variant: .outline,
-                            onPress: state.busy ? null : () => vm.revoke(a),
+                            onPress: state.busy
+                                ? null
+                                : () async {
+                                    if (await confirmAction(
+                                          context,
+                                          '撤销授权',
+                                          '撤销「${a.market.label} · ${a.display}」的商店查询授权？后续请求将停止，再次使用前需在渠道配置中重新核验。',
+                                        ) &&
+                                        await vm.revoke(a) &&
+                                        context.mounted) {
+                                      showNotice(context, '已撤销商店查询授权');
+                                    }
+                                  },
                             child: const Text('撤销授权'),
                           ),
                   ),
@@ -425,23 +429,21 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
                     onPress: state.busy
                         ? null
                         : () async {
-                            final key = (
-                              link.id,
-                              a.revision,
-                              link.remote.remoteId,
-                            );
-                            setState(() => diagnostics.remove(key));
                             final result = await vm.diagnose(a, link);
-                            if (mounted && result != null) {
-                              setState(() => diagnostics[key] = result);
+                            if (result == null ||
+                                !context.mounted ||
+                                ModalRoute.of(context)?.isCurrent != true) {
+                              return;
                             }
+                            await showDetails(context, '只读诊断', [
+                              '${a.market.label} · ${a.display}',
+                              '${link.remote.name} · ${link.target.identity.identifier}',
+                              result.diagnosis,
+                            ]);
                           },
                     child: const Text('只读诊断'),
                   ),
                 ),
-                if (diagnostics[(link.id, a.revision, link.remote.remoteId)]
-                    case final result?)
-                  Text(result.diagnosis),
               ],
             ],
           ],
@@ -479,7 +481,14 @@ class _DetailsState extends ConsumerState<AccountDetailsPage> {
                                 )) {
                               return;
                             }
-                            if (mounted) await vm.toggle(a);
+                            if (context.mounted &&
+                                await vm.toggle(a) &&
+                                context.mounted) {
+                              showNotice(
+                                context,
+                                a.enabled ? '账号已停用' : '账号已重新启用，请重新核验应用',
+                              );
+                            }
                           },
                     child: Text(a.enabled ? '停用账号' : '重新启用'),
                   ),

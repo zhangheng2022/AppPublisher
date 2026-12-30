@@ -12,6 +12,7 @@ import '../../../data/fixtures/account_fixtures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
 
 import '../../../data/fixtures/package_fixtures.dart';
 
@@ -70,6 +71,7 @@ void main() {
     expect(find.text('用此包准备发布'), findsNothing);
     expect(find.text('检测到签名，尚未验证'), findsOneWidget);
     await tap('确认归属');
+    expect(find.byType(FDialog), findsOneWidget);
     await tap('稍后处理');
     await tap('查看应用');
     expect(find.textContaining('cn.example.pine'), findsWidgets);
@@ -86,6 +88,7 @@ void main() {
     await tap('管理缓存');
     await tap('保留版本数');
     await tap('预览规则变更');
+    expect(find.byType(FDialog), findsOneWidget);
     expect(repo.state.library.policy.mode, CleanupMode.manual);
     await tap('确认保存');
     expect(repo.state.library.policy.mode, CleanupMode.versions);
@@ -94,9 +97,21 @@ void main() {
     await tap('取消');
     expect(repo.state.library.packages.single.cached, isTrue);
     await tap('预览清理（1）');
+    expect(find.byType(FDialog), findsOneWidget);
+    final release = repo.retain(repo.state.library.packages.single.hash);
+    await tap('确认清理');
+    expect(repo.state.library.packages.single.cached, isTrue);
+    expect(find.textContaining('跳过 1 份副本'), findsOneWidget);
+    release();
+    await tap('返回');
+    await tap('管理缓存');
+    await tap(filename);
+    await tap('预览清理（1）');
     await tap('确认清理');
     expect(repo.state.library.packages.single.cached, isFalse);
     expect(source.existsSync(), isTrue);
+    expect(repo.state.message, isNull);
+    expect(find.textContaining('已释放'), findsOneWidget);
     await tap('返回');
     expect(find.textContaining('副本已清理'), findsWidgets);
     await tester.pumpWidget(const SizedBox());

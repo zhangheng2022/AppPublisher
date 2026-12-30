@@ -358,8 +358,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
             ),
           ),
         ],
-        if (errors[key] case final String message)
-          Text(message, style: TextStyle(color: theme.colors.error)),
+        if (errors[key] case final String message) errorAlert(message),
         if (!publishing && old != null)
           Align(
             alignment: Alignment.centerLeft,
@@ -379,6 +378,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                         return;
                       }
                       if (await vm.unlink(old) && mounted) {
+                        showNotice(context, '已解除${m.label}绑定');
                         setState(() {
                           choices.remove(key);
                           results.remove(key);
@@ -437,6 +437,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                               : () async {
                                   if (await vm.restore(p, target, a) &&
                                       mounted) {
+                                    showNotice(this.context, '已恢复绑定，请重新核验');
                                     setState(
                                       () =>
                                           choices[(

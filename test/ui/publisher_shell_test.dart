@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
 import 'package:http/testing.dart';
 
 import '../data/fixtures/package_fixtures.dart';
@@ -252,6 +253,7 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
           await tester.pumpAndSettle();
           expect(find.text('重新检查'), findsOneWidget);
+          expect(find.byType(FAlert), findsOneWidget);
           final releases = find.text('打开 GitHub 发布页');
           await tester.ensureVisible(releases);
           await tester.pumpAndSettle();

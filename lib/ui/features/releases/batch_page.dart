@@ -165,7 +165,7 @@ class _BatchControlState extends State<_BatchControls> {
             OptionButton('队列设置', false, () => showQueueSettings(context)),
           ],
         ),
-        if (error != null) Text(error!),
+        if (error != null) errorAlert(error!),
       ],
     );
   }

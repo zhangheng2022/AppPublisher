@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import '../../../data/models/accounts.dart';
 import '../../../data/models/packages.dart';
 import '../../../data/models/publishing.dart';
+import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';
 import '../../shared/schedule_field.dart';
@@ -122,10 +123,7 @@ class _TargetOptionsState extends State<TargetOptions> {
           if (options.isNotEmpty &&
               hash != null &&
               !options.any((p) => p.hash == hash))
-            Text(
-              '原副本不可用，请恢复或重新选择',
-              style: TextStyle(color: theme.colors.error),
-            ),
+            errorAlert('原副本不可用，请恢复或重新选择'),
           if (row.dual && !options.any((p) => matches(p, index)))
             const Text('没有匹配架构的 APK'),
           for (final p in options.where((p) => matches(p, index)))
