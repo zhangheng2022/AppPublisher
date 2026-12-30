@@ -139,7 +139,9 @@ class _JobState extends State<JobPanel> {
         if (j.receipt != null) Text('商店申请编号 · ${j.receipt}', style: quiet),
         if (j.review != null) ReviewPanel(q, j, history, key: ValueKey(j.id)),
         if (j.review == null && j.message.isNotEmpty)
-          if (j.phase == TaskPhase.blocked || j.phase == TaskPhase.failed)
+          if (j.phase == TaskPhase.blocked ||
+              j.phase == TaskPhase.failed ||
+              j.phase == TaskPhase.taskFailed)
             errorAlert(j.message)
           else
             Text(j.message, style: theme.typography.body.sm),
@@ -261,7 +263,7 @@ class _JobState extends State<JobPanel> {
               ],
               if (done)
                 OptionButton('操作记录', false, history)
-              else if (receipt == null)
+              else if (receipt == null && j.phase != TaskPhase.taskFailed)
                 OptionButton.action(
                   j.paused ? '恢复目标' : '暂停目标',
                   j.paused && !j.phase.uncertain,

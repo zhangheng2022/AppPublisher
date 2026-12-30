@@ -542,6 +542,56 @@ void main() {
     expect(job().phase, TaskPhase.submitted);
   });
 
+  test('OPPO 失败缺少归属，保留待核实且不重发', () async {
+    await prepare(Market.oppo);
+    await queue().tick();
+    await queue().tick();
+    f.intercept = (r) async => r.url.path.endsWith('/task-state')
+        ? reply({
+            'errno': 0,
+            'data': {'task_state': 3},
+          })
+        : null;
+    advance();
+    await queue().tick();
+    expect(job().phase, TaskPhase.unknown);
+    expect(f.calls('upd'), hasLength(1));
+  });
+
+  test('资料指纹忽略映射键序，保留列表顺序和实际值', () {
+    String stamp(Json data) => Listing(
+      (identifier: pkg, remoteId: '123', name: name),
+      '1',
+      '1',
+      data,
+    ).stamp;
+    final original = stamp({
+      'lang': {'en': 'a', 'ja': 'b'},
+      'files': [1, 2],
+    });
+    expect(
+      stamp({
+        'files': [1, 2],
+        'lang': {'ja': 'b', 'en': 'a'},
+      }),
+      original,
+    );
+    expect(
+      stamp({
+        'lang': {'en': 'a', 'ja': 'b'},
+        'files': [2, 1],
+      }),
+      isNot(original),
+    );
+    expect(
+      stamp({
+        'lang': {'en': 'x', 'ja': 'b'},
+        'files': [1, 2],
+      }),
+      isNot(original),
+    );
+  });
+
   test('OPPO 异步任务失败不重放更新', () async {
     await prepare(Market.oppo);
     await queue().tick();
@@ -555,7 +605,8 @@ void main() {
         : null;
     advance();
     await queue().tick();
-    expect(job().phase, TaskPhase.unknown);
+    expect(job().phase, TaskPhase.taskFailed);
+    expect(job().message, contains('处理失败'));
     queue().retry(1);
     await queue().tick();
     expect(f.calls('upd'), hasLength(1));

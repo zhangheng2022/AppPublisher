@@ -402,6 +402,132 @@ void main() {
     });
   });
 
+  test('Apple 原审核单存在未解决项目时只引导处理原单', () async {
+    await f.bindOnline(Market.apple, await f.add('app.ipa', ipa()));
+    f.intercept = (r) async => r.url.path.endsWith('/reviewSubmissions')
+        ? reply({
+            'data': [
+              {
+                'id': 'old',
+                'attributes': {'state': 'UNRESOLVED_ISSUES'},
+              },
+            ],
+          })
+        : null;
+    expect(
+      (await f.repo.check(1)).results.single.errors.join(),
+      contains('原审核单'),
+    );
+    expect(
+      f.calls('reviewSubmissions').every((r) => r.method == 'GET'),
+      isTrue,
+    );
+    expect(f.calls('buildUploads'), isEmpty);
+  });
+
+  test('Apple 处理超过一天降频，重启后继续核对，不重复上传', () async {
+    await f.bindOnline(
+      Market.apple,
+      await f.add('app.ipa', ipa()),
+      action: PublishAction.upload,
+    );
+    await confirm();
+    await tick(1);
+    final tasks = f.local.queue.tasks;
+    expect(tasks.steps(1)['deliveredAt'], isNotNull);
+    tasks.checkpoint(
+      1,
+      'deliveredAt',
+      '${f.local.queue.now - const Duration(days: 1).inMilliseconds}',
+    );
+    await f.local.close();
+    f.open();
+    f.intercept = (r) async =>
+        r.url.path.endsWith('/builds') ? reply({'data': <Object>[]}) : null;
+    await tick(1);
+    expect(job().phase, TaskPhase.processing);
+    expect(job().message, contains('24 小时'));
+    expect(job().due - f.local.queue.now, greaterThan(600000));
+    f.intercept = null;
+    await tick(1);
+    expect(job().phase, TaskPhase.staged);
+    expect(f.calls('buildUploads'), hasLength(1));
+  });
+
+  test('华为仅上传停在 OBS，确认后仅绑定一次', () async {
+    await f.bindOnline(
+      Market.huawei,
+      await f.add('app.apk', apk()),
+      action: PublishAction.upload,
+    );
+    await confirm();
+    await tick(2);
+    expect(job().phase, TaskPhase.staged);
+    for (final path in ['app-file-info', 'app-submit', 'app-language-info']) {
+      expect(f.calls(path), isEmpty);
+    }
+    f.local.queue.submit(1, PublishAction.automatic, '更新说明');
+    await tick(3);
+    expect(f.calls('app-file-info'), hasLength(1));
+    expect(f.calls('app-submit'), hasLength(1));
+  });
+
+  test('商店标明 vivo 游戏时预检阻断普通更新', () async {
+    await f.bindOnline(Market.vivo, await f.add('app.apk', apk()));
+    f.intercept = (r) async {
+      if (!r.url.path.endsWith('/rest') ||
+          !body(r).contains('app.query.details')) {
+        return null;
+      }
+      final result =
+          jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+      result['data']['appType'] = '2';
+      return reply(result);
+    };
+    expect(
+      (await f.repo.check(1)).results.single.errors.join(),
+      contains('游戏'),
+    );
+    expect(f.calls('rest').any((r) => body(r).contains('app.upload')), isFalse);
+  });
+
+  test('应用宝仅校验本次修改的简介，拒绝越界和表情', () async {
+    await f.bindOnline(Market.tencent, await f.add('app.apk', apk()));
+    final draft = f.repo.read(1);
+    final fields = draft.rows.single.extras;
+    for (final (key, min, max) in [
+      ('introduce', 60, 500),
+      ('one_word_summary', 5, 15),
+    ]) {
+      for (final count in [min - 1, min, max, max + 1]) {
+        fields[key] = '字' * count;
+        f.repo.save(draft);
+        expect(
+          (await f.repo.check(1)).results.single.eligible,
+          count >= min && count <= max,
+          reason: '$key $count',
+        );
+      }
+      fields[key] = '${'字' * (min - 1)}😀';
+      f.repo.save(draft);
+      expect((await f.repo.check(1)).included, isEmpty);
+      fields.clear();
+    }
+    f.repo.save(draft);
+    f.intercept = (r) async => r.url.path.endsWith('/query_app_detail')
+        ? reply({
+            'ret': 0,
+            'app_name': name,
+            'pkg_name': pkg,
+            'VersionCode': 1,
+            'introduce': '旧文',
+          })
+        : null;
+    await confirm();
+    await tick(2);
+    expect(body(f.calls('update_app').single), isNot(contains('introduce')));
+  });
+
   test('Apple 查询构建时校验回显版本号', () async {
     await f.bindOnline(Market.apple, await f.add('app.ipa', ipa()));
     await confirm();

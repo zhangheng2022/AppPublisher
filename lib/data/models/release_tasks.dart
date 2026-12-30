@@ -11,6 +11,7 @@ enum TaskPhase {
   unknown('待核实'),
   waiting('等待重试'),
   failed('等待手动重试'),
+  taskFailed('商店任务失败'),
   blocked('待修复'),
   verifyReceipt('待核实暂存文件'),
   expired('待确认重传'),
@@ -27,6 +28,7 @@ enum TaskPhase {
   bool get needsAttention =>
       this == unknown ||
       this == failed ||
+      this == taskFailed ||
       this == blocked ||
       this == verifyReceipt ||
       this == expired ||

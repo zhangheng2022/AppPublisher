@@ -97,9 +97,17 @@ void checkExtra(Market market, Fields fields, {Fields store = const {}}) {
           'briefInfo',
           'brief',
           'detailDesc',
+          'one_word_summary',
+          'introduce',
         }.contains(e.key) &&
         store[e.key] == val) {
       continue;
+    }
+    if (e.key == 'one_word_summary' || e.key == 'introduce') {
+      final (min, max) = e.key == 'one_word_summary' ? (5, 15) : (60, 500);
+      final length = val.runes.length;
+      require(length >= min && length <= max, '应用宝${e.value}限 $min 至 $max 字');
+      require(!containsEmoji(val), '应用宝${e.value}请移除表情符号');
     }
     if (e.key == 'description') {
       require(val.runes.length <= 4000, 'Apple 应用介绍最多 4000 字');

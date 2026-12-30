@@ -66,6 +66,9 @@ extension ListingCheck on Listing {
         block,
       );
     }
+    if (market == Market.vivo && action != PublishAction.upload) {
+      require(data['appType'] != '2', 'vivo 游戏不能使用普通应用更新接口，请在游戏后台提交');
+    }
     if (market == Market.oppo && action != PublishAction.upload) {
       require(data['type'] != '8', 'OPPO 合作游戏需要游戏资质、版号和封面等专属资料，请在商店后台提交');
     }

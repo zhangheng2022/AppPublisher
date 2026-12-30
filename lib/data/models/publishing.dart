@@ -29,6 +29,12 @@ const optionalOppo = {
   'adaptive_type': '适配类型',
 };
 
+final _emoji = RegExp(
+  r'\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3|\p{Emoji_Modifier}',
+  unicode: true,
+);
+bool containsEmoji(String text) => _emoji.hasMatch(text);
+
 extension PackageCapabilities on Market {
   bool requiresField(String key) => switch (this) {
     Market.oppo => !optionalOppo.containsKey(key),
@@ -86,7 +92,7 @@ extension PackageCapabilities on Market {
     if (notes.trim().runes.length < min || notes.runes.length > max) {
       return '请填写 $min 至 $max 字的更新说明';
     }
-    if (this == Market.tencent && notes.runes.any((c) => c > 0xffff)) {
+    if (this == Market.tencent && containsEmoji(notes)) {
       return '应用宝更新说明请移除表情符号';
     }
     return null;

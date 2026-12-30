@@ -33,6 +33,10 @@ class StoreFailure implements Exception {
   final bool refused;
 }
 
+class StoreTaskFailed extends StoreFailure {
+  const StoreTaskFailed(super.message);
+}
+
 void require(bool ok, [String reason = '商店返回的资料不完整，请到后台核实']) {
   if (!ok) throw StoreFailure(reason);
 }
@@ -112,29 +116,42 @@ class Listing {
 
   String get onlineVersion => onlineBuild == build ? version : '';
   // Binding an APK changes the draft state and pending version only.
-  String get huaweiMetadata => Listing(app, version, build, {
+  Listing get huaweiMetadata => Listing(app, version, build, {
     'language': data['language'],
     'locale': data['locale'],
     if (data.containsKey('translations')) 'translations': data['translations'],
-  }).stamp;
+  });
 
-  // Store only a fingerprint of the material remote fields, never the raw response.
-  String get stamp => sha256
-      .convert(
-        utf8.encode(
-          jsonEncode([
-            app.remoteId,
-            app.identifier,
-            app.name,
-            version,
-            build,
-            block,
-            defaults,
-            data,
-          ]),
-        ),
-      )
-      .toString();
+  static Object? _ordered(Object? v) => switch (v) {
+    Map<String, dynamic> m => {
+      for (final k in m.keys.toList()..sort()) k: _ordered(m[k]),
+    },
+    List<dynamic> l => l.map(_ordered).toList(),
+    _ => v,
+  };
+
+  String _fingerprint(bool ordered) {
+    final fields = [
+      app.remoteId,
+      app.identifier,
+      app.name,
+      version,
+      build,
+      block,
+      defaults,
+      data,
+    ];
+    return sha256
+        .convert(utf8.encode(jsonEncode(ordered ? _ordered(fields) : fields)))
+        .toString();
+  }
+
+  String get stamp => 'v2:${_fingerprint(true)}';
+
+  // Old confirmations must match their original byte order.
+  bool matchesStamp(Object? saved) =>
+      saved is String &&
+      (saved.startsWith('v2:') ? saved == stamp : saved == _fingerprint(false));
 }
 
 class StoreAccess {

@@ -61,10 +61,12 @@ void main() {
         Market.oppo => ('info', 'summary'),
         Market.vivo => ('rest', 'simpleDesc'),
       };
+      final saved = market == Market.tencent ? 'local' * 12 : 'local';
+      final manual = market == Market.tencent ? 'manual' * 10 : 'manual';
       final first = f.repo.read(1);
       first.rows.single.first = old.hash;
       first.rows.single.extras.addAll({
-        key: 'local',
+        key: saved,
         releaseTimeKey: '2099-01-01 10:30',
         scheduleVerifiedKey: '2099-01-01 10:30',
       });
@@ -105,7 +107,7 @@ void main() {
       final report = await f.repo.check(1);
       expect(report.results.single.errors, isEmpty);
       final local = report.included.single;
-      expect(local.extras[key], 'local');
+      expect(local.extras[key], saved);
       expect(local.notes, '本次更新说明');
       expect(local.extras.keys, isNot(contains(releaseTimeKey)));
       expect(local.extras.keys, isNot(contains(scheduleVerifiedKey)));
@@ -118,9 +120,9 @@ void main() {
         f.repo.confirm(checked, acceptSignature: true, acceptVersion: true),
         throwsA(isA<DraftError>()),
       );
-      row.extras[key] = 'manual';
+      row.extras[key] = manual;
       f.repo.save(next);
-      expect((await f.repo.check(1)).included.single.extras[key], 'manual');
+      expect((await f.repo.check(1)).included.single.extras[key], manual);
       row.extras.clear();
       remote = null;
       f.repo.save(next);

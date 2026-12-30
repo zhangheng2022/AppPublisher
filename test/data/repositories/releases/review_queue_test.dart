@@ -547,7 +547,15 @@ void main() {
       expect(queue().activeByApp()[1]?.id, 2);
       online = 25;
       await queue().refreshReview(2);
-      expect(queue().review(2)!.stage, ReviewStage.listed);
+      expect(queue().review(2)!.stage, ReviewStage.unknown);
+      queue().recordReview(
+        2,
+        revision: queue().review(2)!.revision,
+        identifier: pkg,
+        version: queue().tasks.job(2).version,
+        builds: '25',
+        stage: ReviewStage.listed,
+      );
       await restart();
       expect(queue().historyPage().pending, 0);
       expect(queue().activeByApp(), isEmpty);

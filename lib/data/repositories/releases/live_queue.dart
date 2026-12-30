@@ -81,7 +81,17 @@ extension LiveQueue on ReleaseQueue {
           return;
         }
         if (latest.phase == TaskPhase.processing) {
-          latest.due = now + 30000;
+          final delivered = int.tryParse(steps['deliveredAt'] ?? '');
+          if (delivered == null) api.remember('deliveredAt', '$now');
+          final delayed =
+              delivered != null &&
+              now - delivered >= const Duration(days: 1).inMilliseconds;
+          latest.due =
+              now + (delayed ? const Duration(hours: 1).inMilliseconds : 30000);
+          if (delayed) {
+            latest.message =
+                'Apple 构建处理已满 24 小时，请在 App Store Connect 核实。后续每小时查询，不会重新上传';
+          }
           _save(latest);
           return;
         }
@@ -122,9 +132,11 @@ extension LiveQueue on ReleaseQueue {
         _move(latest, TaskPhase.processing, '商店查询限流，将按要求稍后只读核对');
         return;
       }
-      if (e is StoreFailure &&
-          latest.phase == TaskPhase.processing &&
-          e.message.contains('处理失败')) {
+      if (e is StoreTaskFailed) {
+        _move(latest, TaskPhase.taskFailed, e.message);
+        return;
+      }
+      if (e is StoreFailure && latest.phase == TaskPhase.processing) {
         _uncertain(latest, e.message);
         return;
       }
@@ -226,7 +238,7 @@ extension LiveQueue on ReleaseQueue {
       if (j.market == Market.huawei && bound != null) {
         require(
           review &&
-              info.huaweiMetadata == bound &&
+              info.huaweiMetadata.matchesStamp(bound) &&
               {'0', '7'}.contains(value(info.data['state'])),
           '华为版本或资料变化，请到后台核实',
         );
@@ -254,7 +266,7 @@ extension LiveQueue on ReleaseQueue {
           j.input['revision'] as int,
           j.extras,
         );
-        require(info.stamp == j.input['stamp'], '商店版本或资料变化，请重新预检');
+        require(info.matchesStamp(j.input['stamp']), '商店版本或资料变化，请重新预检');
       }
       if (!combined && j.files.length == 2 && j.next == null) {
         require(
@@ -351,7 +363,7 @@ extension LiveQueue on ReleaseQueue {
       if (binding) {
         await api.bindHuawei(j);
         if (_closed) return;
-        api.remember('bound', info.huaweiMetadata);
+        api.remember('bound', info.huaweiMetadata.stamp);
         api.remember('pollStart', '$now');
         final latest = tasks.job(j.id);
         latest.due = now + 120000;
@@ -420,6 +432,7 @@ extension LiveQueue on ReleaseQueue {
         if (latest.stopped) {
           _move(latest, TaskPhase.cancelled, '已收到文件，停止后续操作');
         } else if (j.market == Market.apple) {
+          api.remember('deliveredAt', '$now');
           latest.due = now + 15000;
           _move(latest, TaskPhase.processing, 'Apple 文件已送达，等待构建处理');
         } else if (latest.next != null ||

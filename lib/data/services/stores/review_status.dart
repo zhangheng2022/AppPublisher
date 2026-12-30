@@ -234,10 +234,9 @@ extension StoreReview on StoreClient {
         if (package['packageName'] != pkg || job.remote != pkg) return _unclear;
         final online = value(package['onlineVersionCode']);
         if ((int.tryParse(online) ?? 0) <= 0) return _unclear;
-        if (same(online)) return _listed;
         return Observation(
           ReviewStage.unknown,
-          '当前在架构建 $online，无法证明本次审核状态，请在后台核对',
+          '小米查询返回构建 $online，无法证明本次版本已在架，请在后台核对',
         );
     }
   }

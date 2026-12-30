@@ -333,6 +333,7 @@ extension AndroidStore on StoreClient {
           {
             'status': info['status'],
             'sale': info['saleStatus'],
+            if (info['appType'] != null) 'appType': value(info['appType']),
             for (final key in ['simpleDesc', 'detailDesc'])
               if (info[key] != null) key: value(info[key]),
           },
@@ -686,13 +687,15 @@ extension AndroidStore on StoreClient {
           'OPPO 返回其他应用或版本的任务',
         );
         final state = value(task['task_state']);
-        require(state != '3', 'OPPO 任务处理失败，请核对后台');
-        if (state == '2' &&
+        final matched =
             !j.repeatsBuild &&
             task['pkg_name'] != null &&
-            task['version_code'] != null) {
-          return true;
+            task['version_code'] != null;
+        if (state == '3') {
+          require(matched, '无法确认 OPPO 失败任务归属');
+          throw const StoreTaskFailed('OPPO 任务处理失败，请在后台核对原因，取消此目标后重新预检');
         }
+        if (state == '2' && matched) return true;
         if (state != '2' && !timedOut) return false;
         return _oppoAccepted(j);
       case Market.honor:

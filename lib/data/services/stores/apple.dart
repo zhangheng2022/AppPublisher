@@ -187,6 +187,8 @@ extension AppleStore on StoreClient {
     );
     final block = blockedByCompliance
         ? 'Apple 等待出口合规声明，请先在 App Store Connect 核实'
+        : active.any((r) => r['attributes']?['state'] == 'UNRESOLVED_ISSUES')
+        ? '请在 App Store Connect 处理原审核单中被拒的项目，核实后再刷新。不会创建新的审核单'
         : active.isNotEmpty || drafts.isNotEmpty && !editable
         ? 'Apple 已有待处理版本或审核项目，请先在后台核对'
         : '';

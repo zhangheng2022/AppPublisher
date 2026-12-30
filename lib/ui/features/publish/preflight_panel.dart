@@ -189,7 +189,7 @@ class _Result extends StatelessWidget {
         ),
         if (r.listing case final info?) ...[
           Text(
-            '线上版本 · ${info.onlineVersion}${info.onlineBuild.isEmpty ? (info.onlineVersion.isEmpty ? "待核实" : "") : " (${info.onlineBuild})"}${info.app.name == r.link?.remote.name ? "" : " · ${info.app.name}"}',
+            '${row.market == Market.xiaomi ? "商店回显（在架待核实）" : "线上版本"} · ${info.onlineVersion}${info.onlineBuild.isEmpty ? (info.onlineVersion.isEmpty ? "待核实" : "") : " (${info.onlineBuild})"}${info.app.name == r.link?.remote.name ? "" : " · ${info.app.name}"}',
             style: muted,
           ),
           if (r.reuseBuild != null)
@@ -214,7 +214,7 @@ class _Result extends StatelessWidget {
             const Text('将更新商店资料并提交审核。'),
             if (row.market == Market.xiaomi &&
                 (r.extras['privacyUrl'] ?? '').trim().isEmpty)
-              const Text('隐私政策网址 · 本次不提交'),
+              const Text('隐私政策网址 · 本次不提交。小米文档将此项列为必填，更新可能被拒。'),
             if (row.action == PublishAction.scheduled)
               Text(
                 '预约上架 · ${r.extras[releaseTimeKey] ?? "未填写"} 北京时间 UTC+08:00 · 审核和分发可能延迟',
