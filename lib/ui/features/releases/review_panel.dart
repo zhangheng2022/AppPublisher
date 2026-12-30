@@ -15,8 +15,6 @@ import '../publish/publish_view_model.dart';
 import '../packages/library_view_model.dart';
 import 'release_date.dart';
 
-enum _ReviewAction { manual, release }
-
 class ReviewPanel extends ConsumerStatefulWidget {
   const ReviewPanel(this.queue, this.job, {super.key});
   final ReleaseQueue queue;
@@ -26,26 +24,11 @@ class ReviewPanel extends ConsumerStatefulWidget {
 }
 
 class _ReviewPanelState extends ConsumerState<ReviewPanel> {
-  final identifier = TextEditingController(),
-      version = TextEditingController(),
-      builds = TextEditingController(),
-      note = TextEditingController();
   ReleaseTask get job => widget.job;
   ReleaseQueue get q => widget.queue;
-  _ReviewAction? action;
-  ReviewStage? decision;
   String? error;
-  int? revision;
+  int? releaseRevision;
   bool busy = false;
-
-  @override
-  void dispose() {
-    identifier.dispose();
-    version.dispose();
-    builds.dispose();
-    note.dispose();
-    super.dispose();
-  }
 
   Future<void> run(Future<void> Function() doWork) async {
     if (busy) return;
@@ -117,15 +100,115 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
     context.go('/publish/${j.app}', extra: true);
   }
 
-  void reset() {
-    action = null;
-    decision = null;
-    revision = null;
-    error = null;
-    identifier.clear();
-    version.clear();
-    builds.clear();
-    note.clear();
+  Future<void> record(ReleaseTask target, String title) async {
+    final review = target.review!;
+    final builds = target.files.length == 1
+        ? '构建号 ${target.builds}'
+        : target.files
+              .map((file) => '${file.role} 位 · ${file.build}')
+              .join(' / ');
+    ReviewStage? decision;
+    var note = '';
+    String? problem;
+    await showPublisherDialog<void>(
+      context,
+      title,
+      (dialog) => StatefulBuilder(
+        builder: (context, update) {
+          final theme = context.theme;
+          final muted = theme.typography.body.sm.copyWith(
+            color: theme.colors.mutedForeground,
+          );
+          final invalidNote = note.isNotEmpty && !safeReviewText(note);
+          void save() {
+            try {
+              final library = mounted
+                  ? ref.read(libraryProvider).value?.library
+                  : null;
+              if (library?.apps.containsKey(target.app) != true ||
+                  q.review(target.id)?.revision != review.revision) {
+                throw const DraftError('记录已更新，请关闭后重新核对。');
+              }
+              q.recordReview(
+                target.id,
+                revision: review.revision,
+                identifier: target.identifier,
+                version: target.version,
+                builds: target.builds,
+                stage: decision!,
+                note: note,
+              );
+              Navigator.pop(dialog);
+            } catch (e) {
+              update(() => problem = e is DraftError ? e.message : '保存失败，请重试。');
+            }
+          }
+
+          return dialogContent(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(
+                    '${target.title} · ${target.version}（$builds）',
+                    style: theme.typography.display.lg,
+                  ),
+                  Text(
+                    '${target.market.label} · ${target.alias} #${target.account}',
+                    style: muted,
+                  ),
+                  Text(
+                    [
+                      target.identifier,
+                      if (target.remote != target.identifier)
+                        'ID ${target.remote}',
+                    ].join(' · '),
+                    style: muted,
+                  ),
+                ],
+              ),
+              Text(
+                target.files.length > 1
+                    ? '请核对商店后台的两个构建号，再选择状态。'
+                    : '请按商店后台显示的状态选择。',
+              ),
+              RadioOptions<ReviewStage>(
+                optionWidth: 72,
+                value: decision,
+                options: {
+                  for (final stage in [
+                    ReviewStage.reviewing,
+                    ReviewStage.listed,
+                    ReviewStage.rejected,
+                  ])
+                    stage: stage.label,
+                },
+                onChange: (stage) => update(() => decision = stage),
+              ),
+              FTextField(
+                hint: decision == ReviewStage.rejected ? '驳回原因（选填）' : '备注（选填）',
+                maxLength: 300,
+                control: .managed(
+                  onChange: (value) => update(() => note = value.text.trim()),
+                ),
+                error: invalidNote ? const Text('备注限 300 字，不能含网址或凭证') : null,
+              ),
+              Text('仅保存到本机，不会提交审核或上架。', style: muted),
+              if (problem != null) errorAlert(problem!),
+            ],
+            actions: [
+              OptionButton('取消', false, () => Navigator.pop(dialog)),
+              OptionButton.action(
+                '确认保存',
+                true,
+                decision == null || invalidNote ? null : save,
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -141,13 +224,9 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
     );
     final details =
         '${j.title} · ${j.market.label} ${j.market.platform} · ${j.alias} #${j.account}\n${j.identifier} · ${j.remote} · ${j.version} (${j.builds})';
-    final changed = revision != null && revision != r.revision;
-    final controls = <_ReviewAction, String>{
-      if (r.canRelease && j.action == PublishAction.manual)
-        _ReviewAction.release: '立即上架',
-      if (!r.stage.finished || r.source == Evidence.manual)
-        _ReviewAction.manual: r.source == Evidence.manual ? '更正人工记录' : '人工核实',
-    };
+    final changed = releaseRevision != null && releaseRevision != r.revision;
+    final canRecord = !r.stage.finished || r.source == Evidence.manual;
+    final manualLabel = r.source == Evidence.manual ? '更正人工记录' : '人工核实';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -168,12 +247,12 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
         if (limited) Text('商店限流至 ${releaseDate(r.limited)}'),
         if (deleted)
           const Text('本地应用已删除，仅保留发布记录。')
-        else if (action == null)
+        else if (releaseRevision == null)
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (!r.stage.finished || r.source == Evidence.manual)
+              if (canRecord)
                 OptionButton(
                   waiting ? '正在核对…' : '刷新审核状态',
                   false,
@@ -188,26 +267,27 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
                   false,
                   waiting ? null : () => run(() => repair(j, details)),
                 ),
-              for (final entry in controls.entries)
+              if (r.canRelease && j.action == PublishAction.manual)
                 OptionButton.action(
-                  entry.value,
-                  entry.key == _ReviewAction.release,
-                  waiting || (limited && entry.key == _ReviewAction.release)
+                  '立即上架',
+                  true,
+                  waiting || limited
                       ? null
                       : () => run(() async {
-                          if (entry.key == _ReviewAction.release) {
-                            await q.refreshReview(j.id);
-                            if (!mounted) return;
-                            final latest = q.review(j.id)!;
-                            if (!latest.canRelease) {
-                              throw const DraftError('商店状态已变化，请重新核对');
-                            }
-                            revision = latest.revision;
-                          } else {
-                            revision = r.revision;
+                          await q.refreshReview(j.id);
+                          if (!mounted) return;
+                          final latest = q.review(j.id)!;
+                          if (!latest.canRelease) {
+                            throw const DraftError('商店状态已变化，请重新核对');
                           }
-                          action = entry.key;
+                          releaseRevision = latest.revision;
                         }),
+                ),
+              if (canRecord)
+                OptionButton(
+                  manualLabel,
+                  false,
+                  waiting ? null : () => record(j, manualLabel),
                 ),
             ],
           )
@@ -215,7 +295,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
           Text(details),
           if (changed)
             const FAlert(title: Text('记录已更新，请返回重新核对。'))
-          else if (action == _ReviewAction.release) ...[
+          else ...[
             const FAlert(title: Text('请核对账号和构建号。确认后将向商店申请上架此版本。')),
             Align(
               alignment: Alignment.centerLeft,
@@ -225,65 +305,11 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
                 waiting || limited
                     ? null
                     : () => run(() async {
-                        await q.releaseVersion(j.id, revision: revision!);
-                        if (mounted) reset();
-                      }),
-              ),
-            ),
-          ] else if (action == _ReviewAction.manual) ...[
-            const Text('请先到商店核对版本。人工记录单独统计，不能用于上架。'),
-            FTextField(
-              label: const Text('完整包标识'),
-              control: .managed(controller: identifier),
-            ),
-            FTextField(
-              label: const Text('版本名称'),
-              control: .managed(controller: version),
-            ),
-            FTextField(
-              label: const Text('构建号（双包用 / 分隔）'),
-              control: .managed(controller: builds),
-            ),
-            RadioOptions<ReviewStage>(
-              value: decision,
-              options: {
-                for (final state in [
-                  ReviewStage.reviewing,
-                  ReviewStage.listed,
-                  ReviewStage.rejected,
-                ])
-                  state: state.label,
-              },
-              onChange: waiting
-                  ? null
-                  : (state) => setState(() => decision = state),
-            ),
-            FTextField(
-              label: const Text('备注或驳回原因（选填）'),
-              maxLength: 300,
-              control: .managed(controller: note),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OptionButton.action(
-                '保存核实结果',
-                true,
-                decision == null || waiting
-                    ? null
-                    : () => run(() async {
-                        q.recordReview(
+                        await q.releaseVersion(
                           j.id,
-                          revision: revision!,
-                          identifier: identifier.text.trim(),
-                          version: version.text.trim(),
-                          builds: builds.text
-                              .split('/')
-                              .map((v) => v.trim())
-                              .join(' / '),
-                          stage: decision!,
-                          note: note.text.trim(),
+                          revision: releaseRevision!,
                         );
-                        reset();
+                        if (mounted) releaseRevision = null;
                       }),
               ),
             ),
@@ -293,7 +319,12 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
             child: OptionButton(
               '取消',
               false,
-              waiting ? null : () => setState(reset),
+              waiting
+                  ? null
+                  : () => setState(() {
+                      releaseRevision = null;
+                      error = null;
+                    }),
             ),
           ),
         ],

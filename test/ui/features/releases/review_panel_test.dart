@@ -1,5 +1,7 @@
 import 'package:app_publisher/data/repositories/releases/release_queue.dart';
 import 'package:app_publisher/app/app.dart';
+import 'package:app_publisher/app/router.dart';
+import 'package:app_publisher/ui/features/releases/review_panel.dart';
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/app/local_repositories.dart';
 import 'package:app_publisher/data/models/publishing.dart';
@@ -29,6 +31,18 @@ void main() {
       (await f.bind(Market.xiaomi, file))..action = PublishAction.automatic,
       (await f.bind(Market.vivo, file))..action = PublishAction.automatic,
     ]);
+    final arm32 = await f.add('32.apk', {
+      ...apk(),
+      'lib/armeabi-v7a/app.so': [1],
+    });
+    final arm64 = await f.add('64.apk', {
+      ...apk(code: 26),
+      'lib/arm64-v8a/app.so': [2],
+    });
+    d.rows.last
+      ..dual = true
+      ..first = arm32.hash
+      ..second = arm64.hash;
     f.repo.save(d);
     await f.repo.confirm(
       await f.repo.check(1),
@@ -80,6 +94,73 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
     expect(tester.widget<FButton>(buttons.first).onPress, isNotNull);
     expect(tester.widget<FButton>(release).onPress, isNotNull);
     expect(find.textContaining('商店限流至'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('人工核实可取消，校验备注，拒绝覆盖已更新的审核记录', (tester) async {
+    final q = f.local.queue;
+    final j = q.tasks.job(4);
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    container.read(routerProvider).go('/releases/batch/1');
+    await tester.binding.setSurfaceSize(const Size(320, 380));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final panel = find.byWidgetPredicate(
+      (w) => w is ReviewPanel && w.job.id == j.id,
+    );
+    final dialog = find.byType(FDialog);
+    Future<void> tap(Finder parent, String label) async {
+      final target = find.descendant(of: parent, matching: find.text(label));
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(panel, '人工核实');
+    expect(find.textContaining('32 位 · 25 / 64 位 · 26'), findsOneWidget);
+    await tap(dialog, '已上架');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(q.review(j.id)!.revision, j.review!.revision);
+    await tap(panel, '人工核实');
+    await tap(dialog, '已驳回');
+    await tester.enterText(find.byType(EditableText), 'https://example.com');
+    await tester.pumpAndSettle();
+    expect(find.text('备注限 300 字，不能含网址或凭证'), findsOneWidget);
+    expect(
+      tester.widget<FButton>(find.widgetWithText(FButton, '确认保存')).onPress,
+      isNull,
+    );
+    await tester.enterText(find.byType(EditableText), '请补充说明');
+    await tester.pumpAndSettle();
+    await tap(dialog, '确认保存');
+    expect(q.review(j.id)!.detail, '请补充说明');
+    await tap(panel, '更正人工记录');
+    await tap(dialog, '已上架');
+    q.recordReview(
+      j.id,
+      revision: q.review(j.id)!.revision,
+      identifier: j.identifier,
+      version: j.version,
+      builds: j.builds,
+      stage: ReviewStage.reviewing,
+    );
+    await tester.pumpAndSettle();
+    await tap(dialog, '确认保存');
+    expect(find.text('记录已更新，请关闭后重新核对。'), findsOneWidget);
+    expect(q.review(j.id)!.stage, ReviewStage.reviewing);
+    await tap(dialog, '取消');
+    expect(dialog, findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -137,14 +218,30 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
     f.state = 'READY_FOR_DISTRIBUTION';
     await tap('刷新审核状态');
     expect(q.tasks.job(1).review!.stage, ReviewStage.listed);
+    final requests = f.requests.length;
     await tap('人工核实');
-    final fields = find.byType(EditableText);
+    final dialog = find.byType(FDialog);
     final j = q.tasks.job(3);
-    await tester.enterText(fields.at(0), j.identifier);
-    await tester.enterText(fields.at(1), j.version);
-    await tester.enterText(fields.at(2), j.builds);
+    expect(
+      find.descendant(of: dialog, matching: find.textContaining(j.identifier)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.textContaining('${j.version}（构建号 ${j.builds}）'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(EditableText), findsOneWidget);
+    expect(
+      tester.widget<FButton>(find.widgetWithText(FButton, '确认保存')).onPress,
+      isNull,
+    );
     await tap('已上架');
-    await tap('保存核实结果');
+    await tap('确认保存');
+    expect(dialog, findsNothing);
+    expect(f.requests, hasLength(requests));
     expect(q.tasks.job(3).review!.source, Evidence.manual);
     expect(q.tasks.job(3).review!.stage, ReviewStage.listed);
     await tap('带回草稿');

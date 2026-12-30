@@ -30,8 +30,10 @@ class RadioOptions<T> extends StatelessWidget {
     required this.value,
     required this.options,
     required this.onChange,
+    this.optionWidth = 164,
     super.key,
   });
+  final double optionWidth;
   final T? value;
   final Map<T, String> options;
   final ValueChanged<T>? onChange;
@@ -44,7 +46,7 @@ class RadioOptions<T> extends StatelessWidget {
       for (final entry in options.entries)
         SizedBox(
           key: ValueKey(entry.key),
-          width: MediaQuery.textScalerOf(context).scale(164),
+          width: MediaQuery.textScalerOf(context).scale(optionWidth),
           child: FRadio(
             label: Text(entry.value),
             value: value == entry.key,
