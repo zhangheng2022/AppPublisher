@@ -2,15 +2,17 @@ import { defineConfig, type DefaultTheme } from 'vitepress'
 import { copyFile, writeFile } from 'node:fs/promises'
 import { home, repo, metadata, platformHead } from './metadata.ts'
 
-const channels = [
-  { text: 'App Store', link: '/channels/apple' },
-  { text: '华为', link: '/channels/huawei' },
-  { text: '荣耀', link: '/channels/honor' },
-  { text: '小米', link: '/channels/xiaomi' },
-  { text: 'OPPO', link: '/channels/oppo' },
-  { text: 'vivo', link: '/channels/vivo' },
-  { text: '应用宝', link: '/channels/tencent' }
+const stores = [
+  ['apple', 'App Store', 'App Store'],
+  ['huawei', '华为', 'Huawei Android'],
+  ['honor', '荣耀', 'Honor'],
+  ['xiaomi', '小米', 'Xiaomi'],
+  ['oppo', 'OPPO', 'OPPO'],
+  ['vivo', 'vivo', 'vivo'],
+  ['tencent', '应用宝', 'Tencent MyApp']
 ]
+const channels = stores.map(([id, text]) => ({ text, link: '/channels/' + id }))
+const englishChannels = stores.map(([id, , text]) => ({ text, link: '/en/channels/' + id }))
 
 const chinese: DefaultTheme.Config = {
   nav: [
@@ -56,13 +58,26 @@ const chinese: DefaultTheme.Config = {
 
 const english: DefaultTheme.Config = {
   nav: [
-    { text: 'Quick start', link: '/en/guide' },
-    { text: 'Download', link: '/en/download' },
-    { text: 'Docs (中文)', link: '/guide' }
+    { text: 'User guide', link: '/en/guide', activeMatch: '^/en/(guide|install|accounts|apps|publish|review|backup|faq)' },
+    { text: 'Store guides', items: englishChannels, activeMatch: '^/en/channels/' },
+    { text: 'Download', link: '/en/download' }
   ],
-  sidebar: false,
+  sidebar: [
+    { text: 'User guide', items: [
+      { text: 'Quick start', link: '/en/guide' },
+      { text: 'Installation and updates', link: '/en/install' },
+      { text: 'Store accounts and access', link: '/en/accounts' },
+      { text: 'Apps and packages', link: '/en/apps' },
+      { text: 'Preflight and submission', link: '/en/publish' },
+      { text: 'Review and release', link: '/en/review' },
+      { text: 'Backup and recovery', link: '/en/backup' },
+      { text: 'Frequently asked questions', link: '/en/faq' }
+    ] },
+    { text: 'Store guides', items: englishChannels }
+  ],
+  outline: { level: [2, 3] },
   footer: {
-    message: `<a href="${repo}/blob/main/CONTRIBUTING.md">Contribute</a> · <a href="${repo}/issues/new/choose">Issues</a> · <a href="${repo}/blob/main/SECURITY.md">Security</a> · <a href="/AppPublisher/en/guide.html#analytics">Analytics</a> · <a href="${repo}/blob/main/LICENSE">GPL-3.0-only</a>`
+    message: `<a href="${repo}/blob/main/CONTRIBUTING.md">Contribute</a> · <a href="${repo}/issues/new/choose">Issues</a> · <a href="${repo}/blob/main/SECURITY.md">Security</a> · <a href="/AppPublisher/en/faq.html#analytics">Analytics</a> · <a href="${repo}/blob/main/LICENSE">GPL-3.0-only</a>`
   }
 }
 
@@ -93,7 +108,8 @@ export default defineConfig({
     search: { provider: 'local' },
     i18nRouting: (_, route, target) => {
       const page = route.data.relativePath.replace(/^en\//, '')
-      const file = ['guide.md', 'download.md'].includes(page) ? page.replace('.md', '.html') : ''
+      const path = page.replace(/index\.md$/, '').replace(/\.md$/, '.html')
+      const file = path === 'changes.html' || path === '404.html' ? '' : path
       return (target === 'en' ? '/en/' : '/') + file
     }
   }

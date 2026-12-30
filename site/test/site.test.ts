@@ -48,9 +48,9 @@ test('incomplete releases fall back to complete artifacts or abort deployment', 
 const base = 'https://zhangheng2022.github.io/AppPublisher/'
 const read = (file: string) => readFileSync('.vitepress/dist/' + file, 'utf8')
 
-const pages = ['index', 'download', 'changes', 'guide', 'install', 'apps', 'accounts', 'publish', 'review', 'backup', 'faq',
-  'en/index', 'en/guide', 'en/download',
+const paired = ['index', 'download', 'guide', 'install', 'apps', 'accounts', 'publish', 'review', 'backup', 'faq',
   ...['apple', 'huawei', 'honor', 'xiaomi', 'oppo', 'vivo', 'tencent'].map(key => 'channels/' + key)]
+const pages = [...paired, ...paired.map(name => 'en/' + name), 'changes']
 
 test('preserves public URLs, assets and section links under the Pages base', () => {
   for (const name of pages) {
@@ -65,6 +65,17 @@ test('preserves public URLs, assets and section links under the Pages base', () 
       const path = decodeURIComponent(url.pathname.slice('/AppPublisher/'.length))
       const target = read(url.pathname.endsWith('/') ? path + 'index.html' : path)
       if (url.hash) assert.ok(target.includes('id="' + decodeURIComponent(url.hash.slice(1)) + '"'), name + ' ' + link)
+    }
+  }
+})
+
+test('each language links to its own user and store guides', () => {
+  for (const locale of ['', 'en/']) {
+    const guide = read(locale + 'guide.html')
+    for (const page of paired) {
+      if (page === 'index' || page === 'download') continue
+      const link = '/AppPublisher/' + locale + page + '.html'
+      assert.ok(guide.includes('href="' + link + '"'), link)
     }
   }
 })
@@ -114,7 +125,7 @@ test('every public page is discoverable once and only real translations are pair
     assert.equal(data['@type'], local === 'index' ? 'SoftwareApplication' : 'WebPage')
     const alternates = [...head.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)]
     const path = local === 'index' ? '' : local + '.html'
-    const pairs = ['index', 'download', 'guide'].includes(local)
+    const pairs = paired.includes(local)
       ? { 'zh-CN': base + path, en: base + 'en/' + path } : {}
     assert.deepEqual(Object.fromEntries(alternates.map(m => [m[1], m[2]])), pairs)
   }

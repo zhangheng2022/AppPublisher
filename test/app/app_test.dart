@@ -40,7 +40,11 @@ void main() {
     final page = find.byType(GuidePage);
     final router = GoRouter.of(tester.element(page));
     expect(tester.element(page).theme.colors.brightness, Brightness.light);
+    await tester.ensureVisible(find.text('App Store'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('App Store'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.textContaining('Bundle ID'));
     await tester.pumpAndSettle();
     final guide = find.textContaining('Bundle ID').hitTestable();
     expect(guide, findsOneWidget);

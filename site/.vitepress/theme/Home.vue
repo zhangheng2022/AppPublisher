@@ -5,8 +5,8 @@ import dark from '../../assets/publish-dark.png'
 
 const { english = false } = defineProps<{ english?: boolean }>()
 const steps = english ? [
-  ['packages', 'Check your build', 'Verify the app identifier, version and signature of each APK or IPA.'],
-  ['submit', 'Review each store', 'Reuse release notes and check store-specific settings before confirming.'],
+  ['apps', 'Check your build', 'Verify the app identifier, version and signature of each APK or IPA.'],
+  ['publish', 'Review each store', 'Reuse release notes and check store-specific settings before confirming.'],
   ['review', 'Follow the review', 'Check the status of each submission and take rejected changes back to a draft.']
 ] : [
   ['apps', '核对签名包', '按应用管理 APK 和 IPA，检查版本与签名。'],
@@ -42,7 +42,7 @@ const steps = english ? [
       </div>
     </section>
     <nav class="steps" :aria-label="english ? 'Release workflow' : '发布流程'">
-      <a v-for="[key, title, text] in steps" :key="key" :href="english ? './guide.html#' + key : './' + key + '.html'">
+      <a v-for="[key, title, text] in steps" :key="key" :href="'./' + key + '.html'">
         <h2>{{ title }}
           <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 12h16m-6-6 6 6-6 6"/>
@@ -53,9 +53,9 @@ const steps = english ? [
     </nav>
     <section v-if="english" class="scope">
       <h2>Which stores can I update?</h2>
-      <p>Adapters cover the App Store, Huawei Android, Honor, Xiaomi, OPPO, vivo and Tencent MyApp. The app interface and full store guides are in Simplified Chinese.</p>
+      <p>Adapters cover the App Store, Huawei Android, Honor, Xiaomi, OPPO, vivo and Tencent MyApp. The English guides include the Chinese labels used in the app.</p>
       <p>Only some read-only Apple queries have been tested with live accounts. The six Android integrations still await live testing. Try the beta offline with a separate OS account and leave store access disabled.</p>
-      <a href="../accounts.html">Store requirements (中文)</a>
+      <a href="./accounts.html">Store requirements and guides</a>
     </section>
     <section v-else class="scope">
       <h2>支持哪些商店？</h2>

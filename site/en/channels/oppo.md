@@ -1,0 +1,24 @@
+---
+title: OPPO assets, copyright and review status
+description: Check stored images, category-specific requirements, copyright and the package and version associated with a receipt.
+---
+
+# OPPO
+
+For APK updates to existing listings. Live testing is pending. Keep store access off during beta evaluation. [Store account setup](../accounts.html)
+
+## Check the account and assets
+
+Use the Client ID and Client Secret. Match package name and app ID. Under **商店资料与修改**, check existing store image URLs. Separate screenshot URLs with commas in display order. Avoid temporary signed links.
+
+## Check category and copyright
+
+Review category, privacy policy, description and copyright details. Complete any conditional fields flagged by preflight, especially electronic copyright. Check test instructions and keep keys and passwords out of release notes and feedback.
+
+## Before submitting
+
+AppPublisher checks for 5–500 characters in the release notes. Check the business contact, email, phone number, age rating and supported devices. Fill gaps under OPPO without changing other stores. [Check preflight actions](../publish.html#confirm-preflight)
+
+## After acceptance
+
+Match the receipt to the package and version. Follow [review progress](../review.html) after acceptance, including pending availability or removal reviews. Check the portal if a receipt refers to a different package or version.

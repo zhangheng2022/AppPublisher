@@ -16,9 +16,9 @@
 
 ## Get started
 
-The desktop UI and [detailed user guide](https://zhangheng2022.github.io/AppPublisher/guide.html) are in Simplified Chinese. Choose `AppPublisher-Setup.exe` on the [release page](https://github.com/zhangheng2022/AppPublisher/releases). Check its SHA-256 digest and self-signed certificate fingerprint. macOS currently requires a [source build](CONTRIBUTING.md) with Flutter 3.50.4 and Xcode.
+The desktop UI is in Simplified Chinese. The [English FAQ](https://zhangheng2022.github.io/AppPublisher/en/faq.html) includes the matching button labels. Choose `AppPublisher-Setup.exe` on the [release page](https://github.com/zhangheng2022/AppPublisher/releases). Check its SHA-256 digest and self-signed certificate fingerprint. macOS currently requires a [source build](CONTRIBUTING.md) with Flutter 3.50.4 and Xcode.
 
-**For offline beta evaluation, use a separate OS account and do not authorize store access.** Submissions are real. Before upgrading, quit the app from the tray and back up the entire local library, including credentials. See [backup and recovery (中文)](https://zhangheng2022.github.io/AppPublisher/backup.html). Windows stores it under `%LOCALAPPDATA%\AppPublisher\packages`. Beta 16 requires download confirmation. The main branch includes newer automatic update behavior.
+**For offline beta evaluation, use a separate OS account and do not authorize store access.** Submissions are real. Before upgrading, quit the app from the tray and back up the entire local library, including credentials. See [backup and recovery](https://zhangheng2022.github.io/AppPublisher/en/backup.html). Windows stores it under `%LOCALAPPDATA%\AppPublisher\packages`. See [update behavior by version](https://zhangheng2022.github.io/AppPublisher/en/install.html).
 
 ## What it does
 
@@ -26,7 +26,7 @@ The desktop UI and [detailed user guide](https://zhangheng2022.github.io/AppPubl
 - Share release notes across stores, override individual packages and review preflight results before confirming uploads. Uploading to Xiaomi also submits for review.
 - Track batches and reviews. Query uncertain submissions before retrying. Bring rejection details back to the draft.
 
-Read the store guides in Chinese for [App Store](https://zhangheng2022.github.io/AppPublisher/channels/apple.html), [Huawei Android](https://zhangheng2022.github.io/AppPublisher/channels/huawei.html), [Honor](https://zhangheng2022.github.io/AppPublisher/channels/honor.html), [Xiaomi](https://zhangheng2022.github.io/AppPublisher/channels/xiaomi.html), [OPPO](https://zhangheng2022.github.io/AppPublisher/channels/oppo.html), [vivo](https://zhangheng2022.github.io/AppPublisher/channels/vivo.html) and [Tencent MyApp](https://zhangheng2022.github.io/AppPublisher/channels/tencent.html).
+Read the store guides for [App Store](https://zhangheng2022.github.io/AppPublisher/en/channels/apple.html), [Huawei Android](https://zhangheng2022.github.io/AppPublisher/en/channels/huawei.html), [Honor](https://zhangheng2022.github.io/AppPublisher/en/channels/honor.html), [Xiaomi](https://zhangheng2022.github.io/AppPublisher/en/channels/xiaomi.html), [OPPO](https://zhangheng2022.github.io/AppPublisher/en/channels/oppo.html), [vivo](https://zhangheng2022.github.io/AppPublisher/en/channels/vivo.html) and [Tencent MyApp](https://zhangheng2022.github.io/AppPublisher/en/channels/tencent.html).
 
  Only a subset of Apple's read operations has been verified with live accounts. The six Android adapters still need live verification. See [validation status](docs/channel-acceptance.md).
 

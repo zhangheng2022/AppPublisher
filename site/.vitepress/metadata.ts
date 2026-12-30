@@ -21,7 +21,7 @@ export function metadata(page: PageData) {
     ['meta', { property: 'og:image', content: image }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }]
   ]
-  if (['', 'download.html', 'guide.html'].includes(local)) {
+  if (local !== 'changes.html') {
     head.push(
       ['link', { rel: 'alternate', hreflang: 'zh-CN', href: home + local }],
       ['link', { rel: 'alternate', hreflang: 'en', href: home + 'en/' + local }]
