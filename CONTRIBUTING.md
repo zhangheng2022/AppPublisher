@@ -73,7 +73,7 @@ npm run preview
 | 变量 | 来源 |
 | --- | --- |
 | `GOOGLE_SITE_VERIFICATION` | Google Search Console 网址前缀资源的 HTML 验证标签 content |
-| `BING_SITE_VERIFICATION` | Bing Webmaster Tools 的 msvalidate.01 标签 content |
+| `BING_SITE_VERIFICATION` | 必应提供的 32 位十六进制验证值，用于首页 msvalidate.01 标签和备用 BingSiteAuth.xml 文件 |
 | `UMAMI_WEBSITE_ID` | Umami Cloud 站点的公开 UUID |
 
 未配置时构建省略相应标签。发布后核对首页源代码，在站长平台分别验证 `https://zhangheng2022.github.io/AppPublisher/` 并提交 [sitemap.xml](https://zhangheng2022.github.io/AppPublisher/sitemap.xml)。保留验证标签。统计使用 Umami 的单页导航功能，避免重复上报。下载事件 `download` 仅附带 language、version、file。核对安装包、ZIP 和源码各一次点击，禁用跟踪时链接仍须可用。

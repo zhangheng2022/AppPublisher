@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { catalog } from '../releases.ts'
 
@@ -123,6 +123,9 @@ test('every public page is discoverable once and only real translations are pair
 })
 
 test('verification and tracking are opt-in, scoped to the public site', () => {
+  const bing = process.env.BING_SITE_VERIFICATION
+  assert.equal(existsSync('.vitepress/dist/BingSiteAuth.xml'), !!bing)
+  if (bing) assert.ok(read('BingSiteAuth.xml').includes(`<users><user>${bing}</user></users>`))
   for (const name of pages) {
     const head = read(name + '.html').split('</head>')[0]
     assert.equal(head.includes('google-site-verification'), name === 'index' && !!process.env.GOOGLE_SITE_VERIFICATION)

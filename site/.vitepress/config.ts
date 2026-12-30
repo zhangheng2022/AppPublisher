@@ -1,5 +1,5 @@
 import { defineConfig, type DefaultTheme } from 'vitepress'
-import { copyFile } from 'node:fs/promises'
+import { copyFile, writeFile } from 'node:fs/promises'
 import { home, repo, metadata, platformHead } from './metadata.ts'
 
 const channels = [
@@ -80,6 +80,12 @@ export default defineConfig({
   transformHead: platformHead,
   async buildEnd({ outDir }) {
     await copyFile('assets/publish.png', outDir + '/preview.png')
+    // Bing can verify the file even when its crawler sees a cached homepage.
+    const bing = process.env.BING_SITE_VERIFICATION
+    if (bing) {
+      if (!/^[0-9a-f]{32}$/i.test(bing)) throw new Error('Invalid Bing verification ID')
+      await writeFile(outDir + '/BingSiteAuth.xml', `<?xml version="1.0"?>\n<users><user>${bing}</user></users>\n`)
+    }
   },
   themeConfig: {
     logo: '/logo.png',
