@@ -19,6 +19,8 @@ Before taking over an editable draft, check its owner, version, compliance detai
 
 Enter the description in the primary language. Limit localized notes to enabled languages. Check which items will go to review before submitting.
 
+Resolve any outstanding submission in App Store Connect before trying again. If processing takes more than 24 hours after delivery, AppPublisher checks hourly. Check the original build and avoid uploading it again.
+
 ## Before submitting
 
 AppPublisher checks for 1–4000 characters in the release notes. Check the build ID before taking over a draft. When every target reuses a build, the final button reads **确认使用已有构建提审**. [Check preflight actions](../publish.html#confirm-preflight)

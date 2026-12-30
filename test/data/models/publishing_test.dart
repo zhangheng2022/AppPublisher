@@ -3,6 +3,13 @@ import 'package:app_publisher/data/models/publishing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('应用宝识别图形、旗帜、组合键帽和肤色，放行普通数字', () {
+    for (final text in ['😀', '🇨🇳', '1️⃣', '🏽']) {
+      expect(containsEmoji(text), isTrue);
+    }
+    expect(containsEmoji('修复 1.2.3 版本问题 #42'), isFalse);
+  });
+
   test('发布能力独立于网络，上传与提审按渠道分别判断', () {
     for (final market in Market.values) {
       expect(market.liveProblem(PublishAction.upload, ''), isNull);

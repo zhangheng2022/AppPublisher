@@ -29,7 +29,7 @@ Manual findings remain when the API cannot confirm the result. Investigate confl
 
 Read the reason and fix the details or replace the package. **带回草稿** (Return to draft) keeps shared notes and other targets. Compare any existing entry for the same store. Alternatively start a release with the original build number.
 
-Preflight matches the latest rejected build for this app, store and account. Check the original task ID and package before confirming. Android uploads again and stores may refuse the same number. For Apple metadata rejections, you may confirm reuse of a valid build in an editable draft. Check the portal if review results overlap.
+A manual record cannot authorize a release. Preflight matches the latest rejected build for this app, store and account. Check the original task ID and package before confirming. Android uploads again and stores may refuse the same number. For Apple metadata rejections, you may confirm reuse of a valid build in an editable draft. Check the portal if review results overlap.
 
 Only acceptance of the linked submission marks the original as resubmitted. Use **查看新批次** to follow it. Saving, queuing, cancelling or failing leaves the rejection open.
 

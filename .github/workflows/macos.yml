@@ -1,0 +1,30 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: 3.50.4
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: dart run tool/check.dart
+      - run: flutter build macos --debug --no-pub
+      - run: flutter build macos --debug --no-pub -t tool/acceptance/macos_vault.dart
+      - name: Verify Keychain access with an isolated test entry
+        timeout-minutes: 2
+        run: build/macos/Build/Products/Debug/AppPublisher.app/Contents/MacOS/AppPublisher

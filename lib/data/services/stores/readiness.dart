@@ -30,6 +30,7 @@ extension ListingCheck on Listing {
     int revision,
     Fields extra,
   ) {
+    require(!unsafeTestNote(extra['test_desc']), unsafeTestNoteMessage);
     if (origin != null) {
       require(
         origin.market == market &&

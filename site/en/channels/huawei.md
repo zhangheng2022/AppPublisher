@@ -13,7 +13,7 @@ Use the Client ID and Client Secret for the listing. Check package name, store a
 
 ## Check languages and submission
 
-Under **商店资料与修改**, review the primary summary and description. Enter one line per additional enabled locale, e.g. `en-US=Fixed a startup issue`. Upload only changes the pending version. Confirm **继续提审** separately to submit.
+Under **商店资料与修改**, review the primary summary and description. Enter one line per additional enabled locale, e.g. `en-US=Fixed a startup issue`. Upload only stores the file in OBS. Confirm **继续提审** separately to link the file, update the listing and submit for review.
 
 ## Before submitting
 

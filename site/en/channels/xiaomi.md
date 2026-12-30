@@ -11,7 +11,9 @@ There is no staging-only upload. Explicitly choose review or remove Xiaomi from 
 
 ## Account and listing
 
-[Configure](../accounts.html) the developer email, platform public key file and API private key. Check package name, build number, summary, description and release notes. A blank privacy URL is omitted without reusing earlier values. Store acceptance still needs verification. If rejected for this field, check the original request, supply a valid HTTPS URL and repeat preflight.
+[Configure](../accounts.html) the developer email, platform public key file and API private key. Check package name, build number, summary, description and release notes. A blank privacy URL is omitted without reusing earlier values. Xiaomi lists this field as required and may reject the update. If rejected for this field, check the original request, supply a valid HTTPS URL and repeat preflight.
+
+Check the device scope at preflight. If the store omits it, verify the setting in the portal and choose phone, tablet or both.
 
 ## Artwork
 
@@ -19,7 +21,7 @@ Check the 512 × 512 PNG icon preview. The app can extract a static square bitma
 
 ## The live version is older
 
-Check the submitted version and build in the Xiaomi portal. An older live version cannot establish the new review result. Use [人工核实](../review.html#record-a-portal-check) to record the observed state. This cannot trigger release.
+Check the submitted version and build in the Xiaomi portal. A returned version number alone cannot establish that the new build is live. Use [人工核实](../review.html#record-a-portal-check) to record the observed state. This cannot trigger release.
 
 ## Before submitting
 

@@ -16,6 +16,14 @@ const screenshots = {
 bool isListingImage(String key) =>
     key == 'icon' || screenshots.containsKey(key);
 
+const unsafeTestNoteMessage = '测试说明中可能含有凭证，请移除密码、密钥或临时链接后再保存';
+final _sensitiveNote = RegExp(
+  r'(?:密码|口令|密钥|验证码|password|passwd|secret|token|api[_-]?key)\s*[:：=]\s*\S|bearer\s+\S|https?://\S+\?\S|-----BEGIN .*PRIVATE KEY',
+  caseSensitive: false,
+);
+bool unsafeTestNote(String? text) =>
+    text != null && _sensitiveNote.hasMatch(text);
+
 const requiredOppo = {
   'business_username': '商务联系人',
   'business_email': '商务邮箱',
@@ -30,7 +38,9 @@ const optionalOppo = {
 };
 
 final _emoji = RegExp(
-  r'\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3|\p{Emoji_Modifier}',
+  // Flutter 3.50's analyzer rejects emoji properties supported by the VM.
+  // ignore: valid_regexps
+  r'[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3\p{Emoji_Modifier}]',
   unicode: true,
 );
 bool containsEmoji(String text) => _emoji.hasMatch(text);

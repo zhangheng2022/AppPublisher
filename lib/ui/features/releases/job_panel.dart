@@ -73,7 +73,10 @@ class _JobState extends State<JobPanel> {
     final delay = deadline - q.now;
     wake?.cancel();
     if (delay > 0) {
-      wake = Timer(Duration(milliseconds: delay), () => setState(() {}));
+      wake = Timer(
+        Duration(milliseconds: waiting && delay > 1000 ? 1000 : delay),
+        () => setState(() {}),
+      );
     }
     final manual = j.market.liveManual;
     final review =

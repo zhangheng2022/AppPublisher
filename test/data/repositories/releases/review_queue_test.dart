@@ -253,7 +253,14 @@ void main() {
     expect(review().stage, ReviewStage.releasing);
     expect(review().error, isNot(contains(key)));
     due();
+    final intent = review().intent;
+    final history = queue().events(1).map((event) => event.text).toList();
+    queue().tasks.db.execute(
+      'DROP TABLE pending_bindings; PRAGMA user_version=9',
+    );
     await restart();
+    expect(review().intent, intent);
+    expect(queue().events(1).map((event) => event.text), history);
     await queue().tick();
     expect(review().canRelease, isFalse);
     expect(

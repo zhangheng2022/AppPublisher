@@ -182,6 +182,160 @@ void main() {
     expect(f.calls('submit-audit'), isEmpty);
   });
 
+  for (final phase in ['staged', 'sending', 'unknown']) {
+    test('v9 升级保留 $phase 的草稿、绑定、摘要、确认原文与回执', () async {
+      final row = await f.bind(Market.huawei, file);
+      await enqueue([row]);
+      await q.tick();
+      expect(q.tasks.job(1).files.single.receipt, isNotNull);
+      final draft = f.repo.read(1)..notes = '下一个版本';
+      draft.rows.add(row);
+      f.repo.save(draft);
+      final db = q.tasks.db;
+      db.execute('UPDATE release_jobs SET phase=?', [phase]);
+      Map<String, Object> snapshot() => {
+        for (final table in [
+          'apps',
+          'accounts',
+          'bindings',
+          'drafts',
+          'draft_targets',
+          'mock_confirmations',
+          'release_jobs',
+          'release_files',
+          'remote_steps',
+        ])
+          table: q.tasks.db
+              .select('SELECT * FROM $table')
+              .map((row) => Map.of(row))
+              .toList(),
+      };
+      final original = snapshot();
+      db.execute('DROP TABLE pending_bindings; PRAGMA user_version=9');
+      await f.local.close();
+      f.open();
+      q = f.local.queue;
+      expect(q.tasks.db.userVersion, 11);
+      expect(snapshot(), original);
+      expect(f.store.copy(file.hash).existsSync(), isTrue);
+      f.requests.clear();
+      await q.tick();
+      expect(f.requests.where((r) => r.method != 'GET'), isEmpty);
+    });
+  }
+
+  test('不同账号到期时按并发上限调度，重启仍保留限制', () async {
+    await enqueue([
+      await f.bind(Market.huawei, file),
+      await f.bind(Market.honor, file),
+    ]);
+    q.configure((parallel: 1, retries: 3, seconds: 5, increasing: true));
+    await f.local.close();
+    f.open();
+    q = f.local.queue;
+    await q.tick();
+    expect(q.tasks.job(1).phase, TaskPhase.staged);
+    expect(q.tasks.job(2).phase, TaskPhase.queued);
+    expect(f.calls('file-upload'), isEmpty);
+    await q.tick();
+    expect(q.tasks.job(2).phase, TaskPhase.staged);
+    expect(f.calls('file-upload'), hasLength(1));
+  });
+
+  test('未到期不解码，暂停不唤醒，取消后的未知结果仍只读核对', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    final db = q.tasks.db;
+    for (final phase in ['waiting', 'processing']) {
+      db.execute('UPDATE release_jobs SET phase=?, due=500, paused=0', [phase]);
+      expect(q.tasks.hasWork(499), isFalse);
+      expect(q.tasks.hasWork(500), isTrue);
+      q.pause(1, true);
+      expect(q.tasks.hasWork(500), isFalse);
+      q.pause(1, false);
+    }
+    db.execute("UPDATE release_jobs SET phase='unknown', stopped=1, due=500");
+    expect(q.tasks.hasWork(499), isFalse);
+    expect(q.tasks.hasWork(500), isTrue);
+    db.execute("UPDATE release_jobs SET phase='staged', stopped=0");
+    db.execute("UPDATE release_files SET expires=700");
+    expect(q.tasks.hasWork(699), isFalse);
+    expect(q.tasks.hasWork(700), isTrue);
+  });
+
+  test('升级旧任务缺设备选择时只阻断小米，保留确认、副本和其他渠道', () async {
+    final row = await f.bind(Market.xiaomi, file)
+      ..action = PublishAction.automatic;
+    await enqueue([row, await f.bind(Market.huawei, file)]);
+    final db = q.tasks.db;
+    db.execute(
+      r'''UPDATE mock_confirmations SET payload=json_remove(payload,'$.targets[0].extras.suitableType') WHERE id=1''',
+    );
+    final old = db
+        .select('SELECT payload FROM mock_confirmations')
+        .single['payload'];
+    await f.local.close();
+    f.open();
+    q = f.local.queue;
+    await q.tick();
+    expect(q.tasks.job(1).phase, TaskPhase.blocked);
+    expect(q.tasks.job(1).message, contains('设备'));
+    expect(f.calls('push'), isEmpty);
+    expect(q.tasks.job(2).phase, TaskPhase.staged);
+    expect(q.tasks.job(2).files.single.receipt, isNotNull);
+    expect(
+      q.tasks.db
+          .select('SELECT payload FROM mock_confirmations')
+          .single['payload'],
+      old,
+    );
+    expect(f.store.copy(file.hash).existsSync(), isTrue);
+  });
+
+  test('测试说明误填密码不覆盖已保存草稿，暂存后也不能写入确认记录', () async {
+    final row = await f.bind(Market.oppo, file);
+    final draft = f.repo.read(1)..notes = '修复登录问题';
+    draft.rows.add(row);
+    f.repo.save(draft);
+    const secret = '密码：synthetic-only';
+    for (final value in [
+      secret,
+      'https://example.invalid/a?signature=private-url',
+      'Bearer synthetic-only',
+    ]) {
+      row.extras['test_desc'] = value;
+      expect(
+        () => f.repo.save(draft),
+        throwsA(
+          isA<DraftError>().having(
+            (e) => e.message,
+            '提示',
+            unsafeTestNoteMessage,
+          ),
+        ),
+      );
+    }
+    expect(f.repo.read(1).rows.single.extras['test_desc'], '无需测试账号');
+    await f.repo.confirm(
+      await f.repo.check(1),
+      acceptSignature: true,
+      acceptVersion: true,
+    );
+    await q.tick();
+    expect(q.tasks.job(1).phase, TaskPhase.staged);
+    expect(
+      () => q.submit(
+        1,
+        PublishAction.automatic,
+        '修复登录问题',
+        details: {'test_desc': secret},
+      ),
+      throwsA(isA<DraftError>()),
+    );
+    expect(q.tasks.steps(1), isNot(contains('consent')));
+    expect(q.events(1).toString(), isNot(contains(secret)));
+    expect(f.calls('upd'), isEmpty);
+  });
+
   test('暂停和取消后不会上传，重启不恢复已取消任务', () async {
     await enqueue([await f.bind(Market.honor, file)]);
     f.requests.clear();

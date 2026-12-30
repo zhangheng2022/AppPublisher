@@ -15,10 +15,14 @@ Use the Client ID and Client Secret. Match package name and app ID. Under **商�
 
 Review category, privacy policy, description and copyright details. Complete any conditional fields flagged by preflight, especially electronic copyright. Check test instructions and keep keys and passwords out of release notes and feedback.
 
+Test instructions are saved in local drafts. Keep passwords, keys and temporary links out of this field. If saving pauses, remove the flagged text.
+
 ## Before submitting
 
 AppPublisher checks for 5–500 characters in the release notes. Check the business contact, email, phone number, age rating and supported devices. Fill gaps under OPPO without changing other stores. [Check preflight actions](../publish.html#confirm-preflight)
 
 ## After acceptance
+
+For **商店任务失败**, check the failed task in the portal, cancel that target and repeat preflight. If the task cannot be matched to this build, verify its status before trying again.
 
 Match the receipt to the package and version. Follow [review progress](../review.html) after acceptance, including pending availability or removal reviews. Check the portal if a receipt refers to a different package or version.

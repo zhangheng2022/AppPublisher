@@ -15,6 +15,8 @@ Enter `access_key` and `access_secret`. Match the package name. Under **准备�
 
 Verify each file, architecture and build number. Match each receipt to its own file. If the receipts are duplicates, stop before submission and inspect the uploads in the portal.
 
+If vivo identifies the app as a game, use the game portal. AppPublisher blocks submission through the standard app update API.
+
 ## Before submitting
 
 AppPublisher checks for 5–200 characters in the release notes. **兼容设备** (Compatible devices) is required. Use `1` for phones, `2` for phones and tablets or `3` for tablets. [Check preflight actions](../publish.html#confirm-preflight)

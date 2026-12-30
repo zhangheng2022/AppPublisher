@@ -446,12 +446,12 @@ class TaskStore {
       .select(
         """
     SELECT 1 FROM release_jobs j JOIN release_batches b ON j.batch=b.id
-    WHERE (j.phase IN ('unknown','sending') AND j.due<=?) OR
+    WHERE (j.phase='unknown' AND j.due<=?1) OR
     (b.paused=0 AND j.paused=0 AND j.stopped=0 AND
-      (j.phase IN ('queued','checking','uploading','processing','waiting') OR
-       (j.phase='staged' AND EXISTS(SELECT 1 FROM release_files f WHERE f.job=j.id AND f.expires<=?))))
+      (j.phase='queued' OR (j.phase IN ('processing','waiting') AND j.due<=?1) OR
+       (j.phase='staged' AND EXISTS(SELECT 1 FROM release_files f WHERE f.job=j.id AND f.expires<=?1))))
     LIMIT 1""",
-        [now, now],
+        [now],
       )
       .isNotEmpty;
 

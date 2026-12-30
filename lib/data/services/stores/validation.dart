@@ -76,6 +76,7 @@ void _png(String text, bool icon, Set<int> widths) {
 }
 
 void checkExtra(Market market, Fields fields, {Fields store = const {}}) {
+  require(!unsafeTestNote(fields['test_desc']), unsafeTestNoteMessage);
   final widths = <int>{};
   final count = screenshots.keys.where(fields.containsKey).length;
   require(

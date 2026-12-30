@@ -8,6 +8,38 @@ import '../../test/data/fixtures/history_fixture.dart';
 import '../../test/data/fixtures/live_fixture.dart';
 
 void main() {
+  test('未到期的含图批次不触发整批解码', () async {
+    final f = LiveFixture()..open();
+    addTearDown(f.dispose);
+    final file = await f.add('wait.apk', apk());
+    await f.bindOnline(Market.xiaomi, file);
+    await f.repo.confirm(
+      await f.repo.check(1),
+      acceptSignature: true,
+      acceptVersion: true,
+    );
+    final tasks = f.store.tasks;
+    for (final count in [100, 1000]) {
+      fillHistory(f, count);
+      tasks.db.execute(
+        "UPDATE release_jobs SET phase=CASE WHEN id%2=0 THEN 'processing' ELSE 'waiting' END,due=60000",
+      );
+      final samples = <int>[];
+      var decoded = 0;
+      for (var i = 0; i < 6; i++) {
+        final sw = Stopwatch()..start();
+        if (tasks.hasWork(59999)) decoded += tasks.pending.length;
+        if (i > 0) samples.add(sw.elapsedMicroseconds);
+      }
+      samples.sort();
+      stdout.writeln(
+        'idle count=$count decoded=$decoded medianUs=${samples[2]}',
+      );
+      expect(tasks.hasWork(60000), isTrue);
+      expect(decoded, 0);
+    }
+  });
+
   test('历史读取及按应用筛选，100 和 1000 个已提交批次', () async {
     final f = LiveFixture()..open();
     addTearDown(f.dispose);

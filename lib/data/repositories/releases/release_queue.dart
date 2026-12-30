@@ -473,7 +473,6 @@ class ReleaseQueue {
         }
       }
       await Future.wait(work);
-      if (!_closed && jobs.any((j) => j.phase == TaskPhase.waiting)) _notify();
     } finally {
       _busy = false;
       if (!_closed && error == null && (_timer == null || now >= _scanAt)) {

@@ -21,7 +21,7 @@ class OptionButton extends StatelessWidget {
         : .outline,
     prefix: selected ? const Icon(FLucideIcons.check) : null,
     onPress: choose,
-    child: Text(label),
+    child: Flexible(child: Text(label)),
   );
 }
 

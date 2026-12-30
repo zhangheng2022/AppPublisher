@@ -558,6 +558,30 @@ void main() {
     expect(f.calls('upd'), hasLength(1));
   });
 
+  test('旧确认按原始顺序核实，不能用新版规则放宽匹配', () {
+    const data = {'z': '1', 'a': '2'};
+    final raw = jsonEncode([
+      '123',
+      pkg,
+      name,
+      '1',
+      '1',
+      '',
+      <String, String>{},
+      data,
+    ]);
+    final old = sha256.convert(utf8.encode(raw)).toString();
+    Listing listing(Json fields) => Listing(
+      (identifier: pkg, remoteId: '123', name: name),
+      '1',
+      '1',
+      fields,
+    );
+    expect(listing(data).matchesStamp(old), isTrue);
+    expect(listing({'a': '2', 'z': '1'}).matchesStamp(old), isFalse);
+    expect(listing(data).matchesStamp('v2:$old'), isFalse);
+  });
+
   test('资料指纹忽略映射键序，保留列表顺序和实际值', () {
     String stamp(Json data) => Listing(
       (identifier: pkg, remoteId: '123', name: name),

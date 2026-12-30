@@ -150,6 +150,9 @@ class PublishRepository {
   void discardEdits(PublishDraft draft) => _store.drafts.unsaved.remove(draft);
 
   void save(PublishDraft draft) {
+    if (draft.rows.any((row) => unsafeTestNote(row.extras['test_desc']))) {
+      throw const DraftError(unsafeTestNoteMessage);
+    }
     _store.transaction(() => _store.drafts.write(draft));
     draft.revision++;
     discardEdits(draft);

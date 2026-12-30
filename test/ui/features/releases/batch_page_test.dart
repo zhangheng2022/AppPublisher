@@ -189,6 +189,11 @@ void main() {
       tester.widget<FButton>(find.widgetWithText(FButton, '继续提审')).onPress,
       isNotNull,
     );
+    expect(find.textContaining('10 秒后重试'), findsOneWidget);
+    now = now.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('9 秒后重试'), findsOneWidget);
+    expect(tester.widget<FButton>(retry).onPress, isNull);
     now = now.add(const Duration(seconds: 11));
     await tester.pump(const Duration(seconds: 11));
     await tester.pumpAndSettle();

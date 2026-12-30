@@ -653,6 +653,73 @@ void onlineTests() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('荣耀多语言可在 320×380 放大文字下选择并在预检核对', (t) async {
+    await t.runAsync(() async {
+      final file = fixture.repo.library.packages.single;
+      final row = await fixture.bind(Market.honor, file)
+        ..action = PublishAction.automatic;
+      final draft = fixture.repo.read(1);
+      draft.rows
+        ..clear()
+        ..add(row);
+      fixture.repo.save(draft);
+    });
+    fixture.intercept = (r) async {
+      if (!r.url.path.endsWith('/get-app-detail')) return null;
+      final result =
+          jsonDecode(jsonEncode(fixture.respond(r))) as Map<String, dynamic>;
+      result['data']['languageInfo'] = [
+        for (final code in ['ja-JP', 'en-US'])
+          {'languageId': code, 'appName': name, 'intro': '介绍 $code'},
+      ];
+      return reply(result);
+    };
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => fixture.local)],
+    );
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.binding.setSurfaceSize(const Size(320, 380));
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(String text) async {
+      final target = find.text(text).first;
+      await Scrollable.ensureVisible(t.element(target), alignment: 0.5);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pump();
+    }
+
+    await tap('继续草稿');
+    await waitForVerification(t);
+    await tap('下一步：准备发布');
+    await t.pumpAndSettle();
+    final vm = container.read(publishProvider(1));
+    expect(find.text('ja-JP'), findsOneWidget);
+    await tap('en-US');
+    for (var i = 0; i < 100 && vm.busy; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      await t.pump(const Duration(milliseconds: 10));
+    }
+    await t.pumpAndSettle();
+    expect(vm.error, isNull);
+    expect(vm.draft.rows.single.extras['languageId'], 'en-US');
+    await t.runAsync(vm.check);
+    await t.pumpAndSettle();
+    expect(find.text('荣耀更新语言 · en-US'), findsOneWidget);
+    expect(fixture.calls('submit-audit'), isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('小米自动提取预览可在窄窗核对，刷新资料保留手填网址', (t) async {
     await t.runAsync(() async {
       const path = 'res/launcher.png';
