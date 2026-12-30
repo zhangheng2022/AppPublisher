@@ -133,7 +133,7 @@ class _AppFormState extends ConsumerState<AppForm> {
                 ),
                 Text(
                   taken
-                      ? '此平台的包标识已登记，请使用已有应用。如需合并，请进入应用详情。'
+                      ? '此平台的包标识已登记，请使用已有应用。'
                       : '同一款应用的 Android 和 iOS 可以一起管理。关联后保留已有名称和配置。',
                 ),
                 for (final id in matches)
@@ -357,12 +357,6 @@ class AppPage extends ConsumerWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              FButton(
-                mainAxisSize: .min,
-                variant: .outline,
-                onPress: () => context.push('/apps/$id/merge'),
-                child: const Text('合并应用'),
-              ),
               ClearDraft(id),
               FButton(
                 mainAxisSize: .min,

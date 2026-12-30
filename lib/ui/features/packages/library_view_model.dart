@@ -152,18 +152,15 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
 
   bool deletePackage(String hash) => _apply(() => _repo.deletePackage(hash));
 
-  void retireApp(int source, {int? destination, Identity? remove}) {
-    final ids = {source, ?destination};
+  void retireApp(int source, {Identity? remove}) {
     if (ref.read(accountsProvider).value?.busy != false ||
         ref
             .read(openDrafts)
-            .any((vm) => ids.contains(vm.appId) && (vm.busy || vm.unsaved))) {
+            .any((vm) => vm.appId == source && (vm.busy || vm.unsaved))) {
       throw const ImportFailure('请等待账号核验、预检或草稿保存完成后重试');
     }
-    _repo.retireApp(source, destination: destination, remove: remove);
-    for (final id in ids) {
-      ref.invalidate(publishProvider(id));
-    }
+    _repo.retireApp(source, remove: remove);
+    ref.invalidate(publishProvider(source));
     ref.invalidate(accountsProvider);
   }
 

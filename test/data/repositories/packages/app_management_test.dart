@@ -15,7 +15,7 @@ void main() {
   tearDown(() => f.dispose());
   final blocked = throwsA(isA<ImportFailure>());
 
-  test('旧库升级后合并两平台，保留不同草稿说明、渠道、包和快照，旧编辑器不能覆盖', () async {
+  test('旧库升级后两个同名应用各自保留平台、草稿和渠道', () async {
     final android = await f.add('demo.apk', apk());
     final ios = await f.add('demo.ipa', ipa());
     final first = f.repo.read(1)..notes = '安卓说明';
@@ -36,37 +36,30 @@ void main() {
     expect(f.store.tasks.db.userVersion, 11);
     expect(f.repo.library.similarApps(' 松林笔记 ', []), [1, 2]);
     expect(f.repo.library.similarApps('另一名称', [ios.info.identity]), [1, 2]);
-    f.requests.clear();
-    f.packages.retireApp(2, destination: 1);
-    expect(f.repo.library.apps.keys, [1]);
-    expect(f.repo.library.identities(1), hasLength(2));
-    expect(f.repo.library.forApp(1), hasLength(2));
-    expect(f.accounts.state.links.map((l) => l.target.appId), [1, 1]);
-    final draft = f.repo.read(1);
-    expect(draft.rows.map((r) => r.notes ?? draft.notes), ['安卓说明', '苹果说明']);
-    expect(draft.rows.last.action, PublishAction.manual);
-    expect(draft.rows.last.first, ios.hash);
-    expect(() => f.repo.save(first), throwsA(isA<DraftError>()));
-    expect(() => f.repo.save(second), throwsA(isA<DraftError>()));
-    expect(f.requests, isEmpty);
-    expect((await f.repo.check(1)).results, hasLength(2));
-    await f.local.close();
-    f.open();
-    expect(f.repo.read(1).rows, hasLength(2));
-    expect(f.repo.library.apps.keys, [1]);
+    expect(f.repo.library.apps.keys, unorderedEquals([1, 2]));
+    expect(f.repo.library.forApp(1).single.hash, android.hash);
+    expect(f.repo.library.forApp(2).single.hash, ios.hash);
+    expect(
+      f.accounts.state.links.map((l) => l.target.appId),
+      unorderedEquals([1, 2]),
+    );
+    expect(f.repo.read(1).notes, '安卓说明');
+    expect(f.repo.read(2).notes, '苹果说明');
+    expect(f.repo.read(2).rows.single.action, PublishAction.manual);
+    expect(f.repo.read(2).rows.single.first, ios.hash);
     expect(f.store.tasks.db.select('PRAGMA foreign_key_check'), isEmpty);
   });
 
-  test('排队或审核时禁止合并和删除，结束后保留不可改写的历史和原件，支持重复导入', () async {
+  test('排队和审核时禁止删除，旧版已合并的历史仍可读取，删除后保留快照和原件', () async {
     final file = await f.add('demo.apk', apk());
-    await f.add('demo.ipa', ipa());
+    final ios = await f.add('demo.ipa', ipa());
     await f.bindOnline(Market.huawei, file, action: PublishAction.upload);
     await f.repo.confirm(
       await f.repo.check(1),
       acceptSignature: true,
       acceptVersion: true,
     );
-    final tasks = f.store.tasks;
+    var tasks = f.store.tasks;
     String payload() =>
         tasks.db
                 .select('SELECT payload FROM mock_confirmations')
@@ -75,8 +68,6 @@ void main() {
     final original = payload();
     void checkBlocked() {
       expect(() => f.packages.retireApp(1), blocked);
-      expect(() => f.packages.retireApp(1, destination: 2), blocked);
-      expect(() => f.packages.retireApp(2, destination: 1), blocked);
       expect(f.store.copy(file.hash).existsSync(), isTrue);
       expect(f.accounts.state.links, hasLength(1));
     }
@@ -87,7 +78,26 @@ void main() {
     );
     checkBlocked();
     tasks.db.execute("UPDATE reviews SET stage='listed'");
-    f.packages.retireApp(1, destination: 2);
+    final stale = f.repo.read(1);
+    await f.bindOnline(Market.apple, ios);
+    // 模拟旧版合并后的 v11 库，确认快照仍属于原应用。
+    tasks.db.execute('''
+      UPDATE bindings SET app=2 WHERE app=1;
+      UPDATE packages SET app=2 WHERE app=1;
+      UPDATE identities SET app=2 WHERE app=1;
+      UPDATE draft_targets SET app=2 WHERE app=1;
+      DELETE FROM drafts WHERE app=1;
+      INSERT INTO retired_apps(app, successor) VALUES(1, 2);
+    ''');
+    await f.local.close();
+    f.open();
+    tasks = f.store.tasks;
+    expect(f.repo.library.apps.keys, [2]);
+    expect(f.repo.library.identities(2), hasLength(2));
+    expect(f.repo.library.forApp(2), hasLength(2));
+    expect(f.accounts.state.links.map((l) => l.target.appId), [2, 2]);
+    expect(f.repo.read(2).rows.map((r) => r.first), contains(ios.hash));
+    expect(() => f.repo.save(stale), throwsA(isA<DraftError>()));
     expect(tasks.summaries(app: 2).single.app, 2);
     expect(tasks.batches(app: 2).single.jobs.single.app, 2);
     expect(tasks.summaries(app: 1), isEmpty);
@@ -95,7 +105,7 @@ void main() {
     f.packages.retireApp(2);
     expect(f.repo.library.apps, isEmpty);
     expect(f.repo.library.packages, isEmpty);
-    expect(f.accounts.state.accounts, hasLength(1));
+    expect(f.accounts.state.accounts, hasLength(2));
     expect(f.accounts.state.links, isEmpty);
     expect(f.repo.read(2).notes, isEmpty);
     expect(f.store.copy(file.hash).existsSync(), isFalse);
@@ -114,7 +124,7 @@ void main() {
     expect(tasks.db.select('PRAGMA foreign_key_check'), isEmpty);
   });
 
-  test('合并失败完全回滚，未保存草稿受保护，删除仅清理自己的缓存', () async {
+  test('删除失败完全回滚，未保存草稿受保护，删除仅清理自己的缓存', () async {
     final a = await f.add('demo.apk', apk());
     final b = await f.add('demo.ipa', ipa());
     await f.bindOnline(Market.huawei, a);
@@ -125,10 +135,7 @@ void main() {
     f.store.tasks.db.execute(
       "CREATE TRIGGER fail BEFORE INSERT ON retired_apps BEGIN SELECT RAISE(ABORT,'rollback'); END",
     );
-    expect(
-      () => f.packages.retireApp(1, destination: 2),
-      throwsA(isA<SqliteException>()),
-    );
+    expect(() => f.packages.retireApp(1), throwsA(isA<SqliteException>()));
     expect(f.repo.read(1).rows.single.first, a.hash);
     expect(f.repo.read(2).rows, isEmpty);
     expect(f.accounts.state.links.single.target.appId, 1);

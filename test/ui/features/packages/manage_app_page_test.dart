@@ -109,37 +109,37 @@ void main() {
     await tap(t, '创建并选择渠道');
     expect(find.text('仍然单独创建'), findsNothing);
     expect(find.text('查看应用'), findsOneWidget);
+    expect(find.textContaining('合并'), findsNothing);
     expect(f.repo.library.apps.keys, [1]);
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('详情合并同名应用刷新草稿，删除需确认且可取消', (t) async {
+  testWidgets('同名应用没有合并入口，取消或键盘确认删除均不影响另一应用的草稿', (t) async {
     await t.runAsync(() async {
       await f.add('demo.apk', apk());
       final ios = await f.add('demo.ipa', ipa());
       await f.bindOnline(Market.apple, ios);
     });
-    await start(t, const Size(800, 640));
-    expect(container.read(publishProvider(1)).draft.rows, isEmpty);
-    container.read(routerProvider).go('/apps/1');
-    await t.pumpAndSettle();
-    await tap(t, '合并应用');
-    await tap(t, '松林笔记 · #2');
-    expect(f.repo.library.apps, hasLength(2));
-    await tap(t, '确认合并', keyboard: true);
-    expect(f.repo.library.apps.keys, [1]);
+    await start(t, const Size(380, 520));
+    final router = container.read(routerProvider);
     expect(
-      container.read(publishProvider(1)).draft.rows.single.market,
+      router.configuration.findMatch(Uri.parse('/apps/1/merge')).isError,
+      isTrue,
+    );
+    router.go('/apps/1');
+    await t.pumpAndSettle();
+    expect(find.text('合并应用'), findsNothing);
+    await tap(t, '删除应用');
+    await tap(t, '取消');
+    expect(f.repo.library.apps.keys, unorderedEquals([1, 2]));
+    await tap(t, '删除应用');
+    await tap(t, '确认删除', keyboard: true);
+    expect(f.repo.library.apps.keys, [2]);
+    expect(
+      container.read(publishProvider(2)).draft.rows.single.market,
       Market.apple,
     );
     expect(find.text('继续草稿'), findsOneWidget);
-    await tap(t, '删除应用');
-    await tap(t, '取消');
-    expect(f.repo.library.apps.keys, [1]);
-    await tap(t, '删除应用');
-    await tap(t, '确认删除');
-    expect(find.text('创建第一个应用'), findsOneWidget);
-    expect(f.repo.library.apps, isEmpty);
     expect(f.accounts.state.accounts, hasLength(1));
     await t.pumpWidget(const SizedBox());
   });

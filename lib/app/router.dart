@@ -60,12 +60,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/apps/:id/cache',
             builder: (_, state) => CachePage(id(state)),
           ),
-          for (final action in ['merge', 'delete'])
-            GoRoute(
-              path: '/apps/:id/$action',
-              builder: (_, state) =>
-                  ManageAppPage(id(state), merging: action == 'merge'),
-            ),
+          GoRoute(
+            path: '/apps/:id/delete',
+            builder: (_, state) => ManageAppPage(id(state)),
+          ),
           GoRoute(path: '/apps/:id', builder: (_, state) => AppPage(id(state))),
           GoRoute(
             path: '/publish/:id',

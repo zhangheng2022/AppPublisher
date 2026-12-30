@@ -378,7 +378,7 @@ class PackageRepository {
     _refresh();
   }
 
-  void retireApp(int source, {int? destination, Identity? remove}) {
+  void retireApp(int source, {Identity? remove}) {
     if (_busy || _closed) throw const ImportFailure('请等待安装包导入完成');
     if (_library
         .forApp(source)
@@ -390,7 +390,7 @@ class PackageRepository {
       throw const ImportFailure('安装包仍在使用，请先关闭安装包详情');
     }
     if (remove == null) {
-      _store.retireApp(source, destination: destination);
+      _store.retireApp(source);
     } else {
       _store.removeIdentity(source, remove);
     }

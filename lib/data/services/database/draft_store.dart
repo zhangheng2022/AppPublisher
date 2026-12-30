@@ -79,45 +79,12 @@ class DraftStore {
     );
   }
 
-  void merge(int source, int destination) {
-    final from = read(source), into = read(destination);
-    if (from.rows.isEmpty && from.notes.isEmpty) return;
-    if (into.notes != from.notes) {
-      // Preserve both sets of inherited notes even when only one draft has rows.
-      if (into.rows.isEmpty && from.rows.isEmpty) {
-        into.notes = [
-          into.notes,
-          from.notes,
-        ].where((n) => n.isNotEmpty).join('\n');
-      } else if (into.notes.isEmpty ||
-          from.rows.isEmpty && from.notes.isNotEmpty) {
-        for (final row in into.rows) {
-          row.notes ??= into.notes;
-        }
-        into.notes = from.notes;
-      } else {
-        for (final row in from.rows) {
-          row.notes ??= from.notes;
-        }
-      }
-    }
-    final common = into.rows
-        .where((r) => !r.actionOverride)
-        .firstOrNull
-        ?.action;
-    for (final row in from.rows) {
-      if (common != null && row.action != common) row.actionOverride = true;
-      into.rows.add(row);
-    }
-    write(into);
-  }
-
   // Called inside the same transaction as the queue handoff, if any.
   void write(PublishDraft d) {
     if (_db.select('SELECT 1 FROM retired_apps WHERE app=?', [
       d.appId,
     ]).isNotEmpty) {
-      throw const DraftError('应用已合并或删除，请返回应用管理');
+      throw const DraftError('应用已不存在，请返回应用管理');
     }
     _db.execute("INSERT OR IGNORE INTO drafts VALUES(?,0,'',?)", [d.appId, 1]);
     _db.execute(

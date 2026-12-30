@@ -206,7 +206,7 @@ class PackageStore {
       'SELECT 1 FROM apps WHERE id=? AND id NOT IN (SELECT app FROM retired_apps)',
       [id],
     ).isEmpty) {
-      throw const ImportFailure('应用已合并或删除，请返回应用管理');
+      throw const ImportFailure('应用已不存在，请返回应用管理');
     }
   }
 
@@ -228,39 +228,17 @@ class PackageStore {
     }
   }
 
-  void retireApp(int source, {int? destination}) {
+  void retireApp(int source) {
     transaction(() {
-      if (source == destination) throw const ImportFailure('请选择不同的应用');
-      for (final id in [source, ?destination]) {
-        _requireIdle(id);
-      }
-      if (destination != null) {
-        drafts.merge(source, destination);
-        for (final table in ['bindings', 'packages', 'identities']) {
-          _db.execute('UPDATE $table SET app=? WHERE app=?', [
-            destination,
-            source,
-          ]);
-        }
-        _db.execute('UPDATE retired_apps SET successor=? WHERE successor=?', [
-          destination,
-          source,
-        ]);
-      } else {
-        _db.execute('DELETE FROM bindings WHERE app=?', [source]);
-        _db.execute('DELETE FROM identities WHERE app=?', [source]);
-      }
+      _requireIdle(source);
+      _db.execute('DELETE FROM bindings WHERE app=?', [source]);
+      _db.execute('DELETE FROM identities WHERE app=?', [source]);
       _db.execute('DELETE FROM draft_targets WHERE app=?', [source]);
       _db.execute('DELETE FROM drafts WHERE app=?', [source]);
-      if (destination == null) {
-        _markDeleted('app=?', [source]);
-      }
-      _db.execute('INSERT INTO retired_apps VALUES(?,?)', [
-        source,
-        destination,
-      ]);
+      _markDeleted('app=?', [source]);
+      _db.execute('INSERT INTO retired_apps(app) VALUES(?)', [source]);
     });
-    if (destination == null) _cleanDeleted();
+    _cleanDeleted();
   }
 
   void removeIdentity(int app, Identity id) {
