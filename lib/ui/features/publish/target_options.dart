@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import '../../../app/theme.dart';
 import '../../../data/models/accounts.dart';
 import '../../../data/models/packages.dart';
 import '../../../data/models/publishing.dart';
@@ -89,30 +90,16 @@ class _TargetOptionsState extends State<TargetOptions> {
     final muted = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final warning = theme.colors.brightness == .dark
-        ? const Color(0xffffbd75)
-        : const Color(0xff924000);
-    Widget choice(String text, bool selected, VoidCallback choose) => FButton(
-      selected: selected,
-      variant: selected ? .secondary : .outline,
-      size: .sm,
-      mainAxisSize: .min,
-      prefix: Icon(selected ? FLucideIcons.circleCheck : FLucideIcons.circle),
-      onPress: choose,
-      child: Text(text),
-    );
+    final warning = theme.colors.warning;
     final packages = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
         if (market.liveDual)
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              choice('单包', !row.dual, () => mode(false)),
-              choice('32 位 + 64 位双包', row.dual, () => mode(true)),
-            ],
+          RadioOptions<bool>(
+            value: row.dual,
+            options: const {false: '单包', true: '32 位 + 64 位双包'},
+            onChange: vm.busy ? null : mode,
           ),
         if (options.isEmpty) const Text('没有可用的安装包，请重新导入。'),
         for (final (index, hash) in row.hashes.indexed) ...[
@@ -127,17 +114,12 @@ class _TargetOptionsState extends State<TargetOptions> {
           if (row.dual && !options.any((p) => matches(p, index)))
             const Text('没有匹配架构的 APK'),
           for (final p in options.where((p) => matches(p, index)))
-            FItem(
-              selected: hash == p.hash,
-              style: .delta(
-                backgroundColor: FVariants(null, variants: const {}),
-                padding: .value(EdgeInsets.zero),
-              ),
-              prefix: Icon(
-                hash == p.hash ? FLucideIcons.circleCheck : FLucideIcons.circle,
-              ),
-              title: Text(p.filename, maxLines: 8, style: label),
-              subtitle: Column(
+            FRadio(
+              key: ValueKey((index, p.hash)),
+              enabled: !vm.busy,
+              value: hash == p.hash,
+              label: Text(p.filename, style: label),
+              description: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 3,
                 children: [
@@ -170,7 +152,7 @@ class _TargetOptionsState extends State<TargetOptions> {
                   Text('SHA-256 ${p.hash.substring(0, 12)}…', maxLines: 2),
                 ],
               ),
-              onPress: () => vm.edit(() {
+              onChange: (_) => vm.edit(() {
                 row.packageOverride = true;
                 if (index == 0) {
                   row.first = p.hash;
@@ -190,17 +172,19 @@ class _TargetOptionsState extends State<TargetOptions> {
         Focus(
           focusNode: actionFocus,
           canRequestFocus: false,
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              choice('仅上传', upload, () => action(PublishAction.upload)),
-              choice('上传并提审', !upload, () {
-                if (upload) {
-                  action(manual ? PublishAction.manual : PublishAction.review);
-                }
-              }),
-            ],
+          child: RadioOptions<PublishAction>(
+            value: upload ? PublishAction.upload : PublishAction.review,
+            options: const {
+              PublishAction.upload: '仅上传',
+              PublishAction.review: '上传并提审',
+            },
+            onChange: vm.busy
+                ? null
+                : (next) => action(
+                    manual && next == PublishAction.review
+                        ? PublishAction.manual
+                        : next,
+                  ),
           ),
         ),
         if (upload)
@@ -211,27 +195,10 @@ class _TargetOptionsState extends State<TargetOptions> {
             style: muted,
           )
         else ...[
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (manual)
-                choice(
-                  '手动上架',
-                  row.action == PublishAction.manual,
-                  () => action(PublishAction.manual),
-                ),
-              choice(
-                '审核通过后自动上架',
-                row.action == PublishAction.automatic,
-                () => action(PublishAction.automatic),
-              ),
-              choice(
-                '商店预约上架',
-                row.action == PublishAction.scheduled,
-                () => action(PublishAction.scheduled),
-              ),
-            ],
+          ReleaseOptions(
+            manual: manual,
+            value: row.action,
+            onChange: vm.busy ? null : action,
           ),
           if (row.action == PublishAction.scheduled)
             ScheduleField(

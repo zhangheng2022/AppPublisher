@@ -26,7 +26,7 @@ class BatchPage extends ConsumerWidget {
       return const PublisherPage(
         title: '任务详情',
         backTo: '/releases',
-        children: [Text('正在打开队列…')],
+        children: [LocalDataStatus('正在打开队列…')],
       );
     }
     return StreamBuilder<void>(

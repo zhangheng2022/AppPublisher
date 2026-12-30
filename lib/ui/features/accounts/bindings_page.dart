@@ -132,7 +132,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
       publishing ? '选择渠道账号' : '渠道配置',
       (state, vm) {
         final data = state.data;
-        if (library == null) return [const Text('正在读取应用…')];
+        if (library == null) return [const LocalDataStatus('正在读取应用…')];
         final ids = library.identities(appId);
         if (ids.isEmpty) return [const Text('请先在应用详情中登记包标识')];
         if (!initialized) init(data);
@@ -299,43 +299,34 @@ class _BindingsState extends ConsumerState<BindingsPage> {
       final info = results[key];
       channels.addAll([
         for (final a in options)
-          Semantics(
-            checked: picked == a.id,
-            child: FItem(
-              selected: picked == a.id,
-              style: .delta(
-                backgroundColor: FVariants(null, variants: const {}),
-                padding: .value(
-                  const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-                ),
-              ),
-              prefix: Icon(
-                picked == a.id ? FLucideIcons.squareCheck : FLucideIcons.square,
-              ),
-              title: Text(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+            child: FCheckbox(
+              key: ValueKey((key, a.id)),
+              value: picked == a.id,
+              enabled: !state.busy && (a.usable || picked == a.id),
+              label: Text(
                 '${m.label} · ${a.display}',
                 maxLines: 5,
                 style: theme.typography.body.md.copyWith(fontWeight: .w600),
               ),
-              subtitle: !a.usable
+              description: !a.usable
                   ? Text(a.status)
                   : old?.accountId == a.id
                   ? Text('${old!.remote.name} · ${old.status}', maxLines: 5)
                   : picked == a.id && old != null
                   ? Text('将替换原绑定 · ${old.remote.name}', maxLines: 5)
                   : null,
-              onPress: state.busy || !a.usable && picked != a.id
-                  ? null
-                  : () => setState(() {
-                      saved = false;
-                      results.remove(key);
-                      errors.remove(key);
-                      if (picked == a.id) {
-                        choices.remove(key);
-                      } else {
-                        choices[key] = a.id;
-                      }
-                    }),
+              onChange: (checked) => setState(() {
+                saved = false;
+                results.remove(key);
+                errors.remove(key);
+                if (!checked) {
+                  choices.remove(key);
+                } else {
+                  choices[key] = a.id;
+                }
+              }),
             ),
           ),
         if (picked != null && data.find(picked) == null)

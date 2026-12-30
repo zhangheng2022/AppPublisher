@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:app_publisher/app/app.dart';
@@ -39,6 +40,39 @@ void main() {
     );
   });
   tearDown(() => f.dispose());
+
+  testWidgets('本地库读取中不误报缺失，打开失败可从发布记录重试', (tester) async {
+    final pending = Completer<LocalRepositories>();
+    var attempts = 0;
+    final container = ProviderContainer.test(
+      overrides: [
+        localRepositories.overrideWith((_) async {
+          if (++attempts == 1) return pending.future;
+          return f.local;
+        }),
+      ],
+    );
+    final router = container.read(routerProvider)..go('/apps/1/cache');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(FCircularProgress), findsOneWidget);
+    expect(find.text('未找到应用'), findsNothing);
+    pending.completeError(const FileSystemException());
+    await tester.pumpAndSettle();
+    expect(find.byType(FCircularProgress), findsNothing);
+    router.go('/releases');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('无法打开本地数据，点击重试'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.text('发布队列 · 1 批'), findsOneWidget);
+    expect(find.text('无法打开本地数据，点击重试'), findsNothing);
+  });
 
   testWidgets('隐藏窗口时已确认的任务继续执行，恢复后不重复上传', (tester) async {
     final queue = f.local.queue;

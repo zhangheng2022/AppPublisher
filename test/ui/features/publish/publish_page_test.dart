@@ -461,8 +461,19 @@ void onlineTests() {
       of: field,
       matching: find.byType(EditableText),
     );
+    expect(
+      t.widget<FRadio>(find.widgetWithText(FRadio, '商店预约上架')).value,
+      isTrue,
+    );
+    final verify = find.widgetWithText(FCheckbox, '我已核实此应用和时间支持预约');
+    await t.enterText(input, '2099-02-30 10:30');
+    await t.pumpAndSettle();
+    expect(find.textContaining('请输入有效的北京时间'), findsOneWidget);
+    expect(t.widget<FCheckbox>(verify).enabled, isFalse);
     await t.enterText(input, '2099-06-01 10:30');
     await t.pumpAndSettle();
+    expect(find.textContaining('请输入有效的北京时间'), findsNothing);
+    expect(t.widget<FCheckbox>(verify).enabled, isTrue);
     await tap(find.text('我已核实此应用和时间支持预约'));
     final row = container.read(publishProvider(1)).draft.rows.single;
     expect(row.extras[scheduleVerifiedKey], '2099-06-01 10:30');
@@ -675,7 +686,11 @@ void onlineTests() {
     expect(privacy, findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pumpAndSettle();
-    await tap('刷新商店资料');
+    final refresh = find.text('刷新商店资料').first;
+    await t.ensureVisible(refresh);
+    await t.pumpAndSettle();
+    await t.tap(refresh);
+    await t.pump();
     final vm = container.read(publishProvider(1));
     for (var i = 0; i < 100 && vm.busy; i++) {
       await t.runAsync(
@@ -775,8 +790,21 @@ void onlineTests() {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     await tester.binding.setSurfaceSize(const Size(320, 340));
     await tester.pumpAndSettle();
-    await tap('我已了解签名未验证的风险');
-    expect(tester.widget<FButton>(button).onPress, isNotNull);
+    final risk = find.text('我已了解签名未验证的风险');
+    await tester.ensureVisible(risk);
+    Focus.of(tester.element(risk)).requestFocus();
+    await tester.pumpAndSettle();
+    for (final checked in [true, false, true]) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FCheckbox>(find.widgetWithText(FCheckbox, '我已了解签名未验证的风险'))
+            .value,
+        checked,
+      );
+      expect(tester.widget<FButton>(button).onPress != null, checked);
+    }
     expect(fixture.calls('file'), isEmpty);
     expect(fixture.local.queue.tasks.batches(), isEmpty);
     await tap('取消确认');

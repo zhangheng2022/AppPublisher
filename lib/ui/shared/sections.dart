@@ -1,5 +1,41 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
+
+import '../../app/local_repositories.dart';
+
+class LoadingStatus extends StatelessWidget {
+  const LoadingStatus(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Row(
+      spacing: 10,
+      children: [
+        const FCircularProgress.loader(size: .sm),
+        Flexible(child: Text(label)),
+      ],
+    ),
+  );
+}
+
+class LocalDataStatus extends ConsumerWidget {
+  const LocalDataStatus(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(localRepositories).hasError) return LoadingStatus(label);
+    return FItem(
+      prefix: const Icon(FLucideIcons.refreshCw),
+      title: const Text('无法打开本地数据，点击重试'),
+      subtitle: const Text('请关闭其他窗口或检查文件夹权限。', maxLines: 3),
+      onPress: () => ref.invalidate(localRepositories),
+    );
+  }
+}
 
 /// A single task or form, kept distinct from the actions around it.
 class TaskPanel extends StatelessWidget {

@@ -8,6 +8,7 @@ import '../../../data/models/release_tasks.dart';
 import '../../../app/local_repositories.dart';
 import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
+import '../../shared/sections.dart';
 
 Future<void> showQueueSettings(BuildContext context) async {
   final saved = await showPublisherDialog<bool>(
@@ -76,25 +77,14 @@ class _Settings extends ConsumerState<_QueueSettings> {
                 label: Text(label),
                 keyboardType: TextInputType.number,
               ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                OptionButton(
-                  '固定间隔',
-                  !increasing!,
-                  () => setState(() => increasing = false),
-                ),
-                OptionButton(
-                  '递增间隔',
-                  increasing!,
-                  () => setState(() => increasing = true),
-                ),
-              ],
+            RadioOptions(
+              value: increasing,
+              options: const {false: '固定间隔', true: '递增间隔'},
+              onChange: (grow) => setState(() => increasing = grow),
             ),
             Text(increasing! ? '重试间隔每次增至 3 倍。已安排的重试时间不变。' : '已安排的重试时间不变。'),
           ] else
-            const Text('正在打开队列…'),
+            const LocalDataStatus('正在打开队列…'),
         ],
         actions: [
           if (q != null)

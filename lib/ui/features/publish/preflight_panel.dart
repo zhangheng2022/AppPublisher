@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
+import '../../../app/theme.dart';
 import '../../../data/repositories/publishing/publish_repository.dart';
 import '../../../data/models/accounts.dart';
 import '../../../data/models/publishing.dart';
@@ -74,31 +75,37 @@ class PreflightPanel extends StatelessWidget {
           ),
           if (no.isEmpty && report.signatureRisk) ...[
             const Text('部分安装包的签名或签名身份未验证。请核对文件来源和 SHA-256 校验码。'),
-            _Risk(
-              '我已了解签名未验证的风险',
-              vm.signature,
-              () => vm.acknowledge(signatureRisk: !vm.signature),
+            FCheckbox(
+              label: const Text('我已了解签名未验证的风险'),
+              value: vm.signature,
+              enabled: !vm.busy,
+              onChange: (value) => vm.acknowledge(signatureRisk: value),
             ),
           ],
           if (no.isEmpty && report.usesApkIcon)
-            _Risk(
-              '确认用预览中的 APK 图标替换小米商店图标',
-              vm.apkIcon,
-              () => vm.acknowledge(iconRisk: !vm.apkIcon),
+            FCheckbox(
+              label: const Text('确认用预览中的 APK 图标替换小米商店图标'),
+              value: vm.apkIcon,
+              enabled: !vm.busy,
+              onChange: (value) => vm.acknowledge(iconRisk: value),
             ),
           if (no.isEmpty && report.resumesDraft)
-            _Risk(
-              yes.any((r) => r.reuseBuild != null)
-                  ? '确认接管草稿并复用所列 Apple 后台构建'
-                  : '确认接管所列 Apple 草稿并绑定本次构建',
-              vm.resumeDraft,
-              () => vm.acknowledge(draftRisk: !vm.resumeDraft),
+            FCheckbox(
+              label: Text(
+                yes.any((r) => r.reuseBuild != null)
+                    ? '确认接管草稿并复用所列 Apple 后台构建'
+                    : '确认接管所列 Apple 草稿并绑定本次构建',
+              ),
+              value: vm.resumeDraft,
+              enabled: !vm.busy,
+              onChange: (value) => vm.acknowledge(draftRisk: value),
             ),
           if (no.isEmpty && report.versionRisk)
-            _Risk(
-              '确认渠道版本或构建号差异',
-              vm.versions,
-              () => vm.acknowledge(versionRisk: !vm.versions),
+            FCheckbox(
+              label: const Text('确认渠道版本或构建号差异'),
+              value: vm.versions,
+              enabled: !vm.busy,
+              onChange: (value) => vm.acknowledge(versionRisk: value),
             ),
         ],
         FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
@@ -117,6 +124,9 @@ class PreflightPanel extends StatelessWidget {
             if (yes.isNotEmpty && no.isEmpty)
               FButton(
                 mainAxisSize: .min,
+                prefix: vm.busy
+                    ? const FCircularProgress.loader(size: .sm)
+                    : null,
                 onPress: vm.canConfirm ? confirm : null,
                 child: Text(
                   vm.busy
@@ -135,19 +145,6 @@ class PreflightPanel extends StatelessWidget {
   }
 }
 
-class _Risk extends StatelessWidget {
-  const _Risk(this.label, this.accepted, this.toggle);
-  final String label;
-  final bool accepted;
-  final VoidCallback toggle;
-  @override
-  Widget build(BuildContext context) => FItem(
-    prefix: Icon(accepted ? FLucideIcons.squareCheck : FLucideIcons.square),
-    title: Text(label, maxLines: 8),
-    onPress: toggle,
-  );
-}
-
 class _Result extends StatelessWidget {
   const _Result(this.check, {this.accepted = false, this.repair});
   final Widget? repair;
@@ -161,9 +158,7 @@ class _Result extends StatelessWidget {
     final muted = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final warning = theme.colors.brightness == .dark
-        ? const Color(0xffffbd75)
-        : const Color(0xff924000);
+    final warning = theme.colors.warning;
     return TaskPanel(
       spacing: 7,
       children: [

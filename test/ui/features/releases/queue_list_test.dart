@@ -91,7 +91,8 @@ void main() {
     await tap('清除筛选');
     expect(find.text('第 1 / 2 页 · 21 批'), findsOneWidget);
     expect(find.textContaining(RegExp(r'  #1$')), findsNothing);
-    await tap('下一页');
+    expect(find.byType(FPagination), findsOneWidget);
+    await tap('2');
     expect(find.text('第 2 / 2 页 · 21 批'), findsOneWidget);
     expect(find.textContaining(RegExp(r'  #1$')), findsOneWidget);
     await tap('提审已受理 · 21');

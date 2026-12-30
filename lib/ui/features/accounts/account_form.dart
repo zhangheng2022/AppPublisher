@@ -145,29 +145,15 @@ class _FieldsState extends State<_Fields> {
             if (needsFields) ...[
               const SectionHeading('账号凭证'),
               if (apple && !editing)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OptionButton(
-                      '团队密钥',
-                      !personal,
-                      () => setState(() {
-                        if (!personal) return;
-                        personal = false;
-                        clear();
-                      }),
-                    ),
-                    OptionButton(
-                      '个人密钥',
-                      personal,
-                      () => setState(() {
-                        if (personal) return;
-                        personal = true;
-                        clear();
-                      }),
-                    ),
-                  ],
+                RadioOptions<bool>(
+                  value: personal,
+                  options: const {false: '团队密钥', true: '个人密钥'},
+                  onChange: widget.busy
+                      ? null
+                      : (individual) => setState(() {
+                          personal = individual;
+                          clear();
+                        }),
                 ),
               if (market == Market.tencent) const Text('每个应用 ID 需单独添加账号。'),
               for (final field in names)
@@ -204,7 +190,7 @@ class _FieldsState extends State<_Fields> {
             ],
             FButton(
               prefix: widget.busy
-                  ? const Icon(FLucideIcons.hourglass)
+                  ? const FCircularProgress.loader(size: .sm)
                   : const Icon(FLucideIcons.check),
               mainAxisSize: .min,
               onPress: widget.busy

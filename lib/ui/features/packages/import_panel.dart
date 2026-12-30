@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/theme.dart';
 import '../../../data/models/packages.dart';
 import '../../../app/local_repositories.dart';
 import '../../shared/file_size.dart';
@@ -87,11 +88,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
               maxLines: 3,
               style: info.signature.status == Signature.verified
                   ? quiet
-                  : quiet.copyWith(
-                      color: theme.colors.brightness == .dark
-                          ? const Color(0xffffbd75)
-                          : const Color(0xff924000),
-                    ),
+                  : quiet.copyWith(color: theme.colors.warning),
             ),
           ],
         ),
@@ -170,7 +167,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                       FButton(
                         variant: .outline,
                         mainAxisSize: .min,
-                        prefix: const Icon(FLucideIcons.hourglass),
+                        prefix: const Icon(FLucideIcons.x),
                         onPress: vm.cancel,
                         child: const Text('取消导入'),
                       )

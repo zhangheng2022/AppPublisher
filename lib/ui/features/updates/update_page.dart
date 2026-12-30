@@ -42,7 +42,9 @@ class UpdatePage extends ConsumerWidget {
                       : FButton(
                           mainAxisSize: .min,
                           variant: updates.canDownload ? .outline : .primary,
-                          prefix: const Icon(FLucideIcons.refreshCw),
+                          prefix: updates.phase == UpdatePhase.checking
+                              ? const FCircularProgress.loader(size: .sm)
+                              : const Icon(FLucideIcons.refreshCw),
                           onPress: updates.busy ? null : updates.check,
                           child: Text(
                             updates.phase == UpdatePhase.checking

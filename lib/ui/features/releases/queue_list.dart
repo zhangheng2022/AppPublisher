@@ -31,7 +31,8 @@ class _QueueListState extends ConsumerState<QueueList> {
   Widget build(BuildContext context) {
     final q = ref.watch(queueProvider);
     if (q == null) {
-      return widget.headerBuilder?.call(null) ?? const SizedBox.shrink();
+      return widget.headerBuilder?.call(null) ??
+          const LocalDataStatus('正在打开队列…');
     }
     return StreamBuilder<void>(
       stream: q.updates,
@@ -233,29 +234,30 @@ class _QueueListState extends ConsumerState<QueueList> {
                   suffix: const Icon(FLucideIcons.chevronRight),
                   onPress: () => context.go('/'),
                 ),
-              if (pages > 1)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    OptionButton(
-                      '上一页',
-                      false,
-                      current == 0
-                          ? null
-                          : () => setState(() => page = current - 1),
-                    ),
-                    Text('第 ${current + 1} / $pages 页 · $matched 批'),
-                    OptionButton(
-                      '下一页',
-                      false,
-                      current + 1 >= pages
-                          ? null
-                          : () => setState(() => page = current + 1),
-                    ),
-                  ],
+              if (pages > 1) ...[
+                Center(
+                  child: Text(
+                    '第 ${current + 1} / $pages 页 · $matched 批',
+                    style: context.theme.typography.body.sm,
+                  ),
                 ),
+                const SizedBox(height: 6),
+                LayoutBuilder(
+                  builder: (context, bounds) {
+                    final compact = bounds.maxWidth < 360;
+                    return FPagination(
+                      control: .lifted(
+                        page: current,
+                        pages: pages,
+                        siblings: compact ? 0 : 1,
+                        showEdges: !compact,
+                        onChange: (next) => setState(() => page = next),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
               if (visible.isNotEmpty)
                 FCard(
                   child: Column(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/theme.dart';
 import '../../../data/models/accounts.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
@@ -63,7 +64,7 @@ class AccountPage extends ConsumerWidget {
               child: errorAlert(error),
             ),
         ] else
-          const Text('正在读取本地账号…'),
+          const LoadingStatus('正在读取本地账号…'),
       ],
     );
   }
@@ -340,9 +341,7 @@ class AccountDetailsPage extends ConsumerWidget {
                       size: 22,
                       color: !a.online
                           ? theme.colors.mutedForeground
-                          : theme.colors.brightness == .dark
-                          ? const Color(0xFF65D6A0)
-                          : const Color(0xFF047857),
+                          : theme.colors.success,
                     ),
                     title: a.online ? '已授权查询商店' : '等待核验应用',
                     description: a.online

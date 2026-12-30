@@ -38,13 +38,8 @@ class HomePage extends ConsumerWidget {
                   child: const Text('创建应用'),
                 ),
           children: [
-            if (async.hasError)
-              FItem(
-                title: const Text('无法打开本地数据，点击重试'),
-                onPress: () => ref.invalidate(localRepositories),
-              )
-            else if (library == null)
-              const Text('正在打开应用…')
+            if (library == null)
+              const LocalDataStatus('正在打开应用…')
             else ...[
               if (queue?.error case final String error)
                 FItem(

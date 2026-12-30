@@ -148,27 +148,10 @@ class _JobState extends State<JobPanel> {
             minLines: 2,
             maxLines: 5,
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              if (manual)
-                OptionButton(
-                  '手动上架',
-                  review == PublishAction.manual,
-                  () => setState(() => choice = PublishAction.manual),
-                ),
-              OptionButton(
-                '审核通过后自动上架',
-                review == PublishAction.automatic,
-                () => setState(() => choice = PublishAction.automatic),
-              ),
-              OptionButton(
-                '商店预约上架',
-                review == PublishAction.scheduled,
-                () => setState(() => choice = PublishAction.scheduled),
-              ),
-            ],
+          ReleaseOptions(
+            manual: manual,
+            value: review,
+            onChange: (action) => setState(() => choice = action),
           ),
           if (review == PublishAction.scheduled)
             ScheduleField(changes, setState),

@@ -29,14 +29,9 @@ class PublishPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final local = ref.watch(localRepositories);
     if (!local.hasValue) {
-      return PublisherPage(
+      return const PublisherPage(
         title: '准备发布',
-        children: [
-          if (local.hasError)
-            errorAlert('无法打开草稿，请返回应用管理重试')
-          else
-            const Text('正在打开草稿…'),
-        ],
+        children: [LocalDataStatus('正在打开草稿…')],
       );
     }
     return _Editor(
@@ -251,7 +246,7 @@ class _EditorState extends ConsumerState<_Editor> {
         if (choosing && vm.busy) {
           return const PublisherPage(
             title: '准备发布',
-            children: [Text('正在检查草稿…')],
+            children: [LoadingStatus('正在检查草稿…')],
           );
         }
         if (choosing) {
@@ -354,6 +349,9 @@ class _EditorState extends ConsumerState<_Editor> {
                       ),
                       FButton(
                         mainAxisSize: .min,
+                        prefix: vm.busy
+                            ? const FCircularProgress.loader(size: .sm)
+                            : null,
                         variant: missing.isNotEmpty ? .secondary : .primary,
                         onPress: busy || rows.isEmpty || missing.isNotEmpty
                             ? null

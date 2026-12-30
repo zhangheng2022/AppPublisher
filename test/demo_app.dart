@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Keep navigation tests away from the user's persistent library.
 ProviderScope demoApp() => ProviderScope(
   overrides: [
+    localRepositories.overrideWith((_) => throw StateError('未连接本地库')),
     queueProvider.overrideWithValue(null),
     accountsProvider.overrideWithBuild(
       (_, _) => (data: const Accounts([], []), busy: false, error: null),

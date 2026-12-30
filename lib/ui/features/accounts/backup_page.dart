@@ -5,7 +5,6 @@ import 'package:forui/forui.dart';
 import '../../../data/models/accounts.dart';
 import '../../../data/repositories/accounts/account_repository.dart';
 import '../../shared/feedback.dart';
-import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
 import 'accounts_page.dart';
 import 'accounts_view_model.dart';
@@ -175,7 +174,7 @@ class _BackupState extends State<BackupPage> {
         const Text('新账号默认不联网。已有绑定不会被覆盖，恢复后需重新核验。'),
         ...review(plan, busy, vm),
       ],
-      if (busy) const Text('正在处理，请稍候…'),
+      if (busy) const LoadingStatus('正在处理，请稍候…'),
       if (error != null)
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -202,22 +201,20 @@ class _BackupState extends State<BackupPage> {
         if (row.candidates.length > 1) ...[
           const Text('多个账号凭证相同，请选择目标或跳过。'),
           for (final a in row.candidates)
-            FItem(
-              title: Text(a.display, maxLines: 4),
-              subtitle: Text(
-                '${a.status} · ${plan.local.forAccount(a.id).length} 个绑定',
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: FRadio(
+                label: Text(a.display),
+                description: Text(
+                  '${a.status} · ${plan.local.forAccount(a.id).length} 个绑定',
+                ),
+                enabled: !busy,
+                value: !row.skip && row.target == a,
+                onChange: (_) => setState(() {
+                  row.target = a;
+                  row.skip = false;
+                }),
               ),
-              prefix: Icon(
-                !row.skip && row.target == a
-                    ? FLucideIcons.circleCheck
-                    : FLucideIcons.circle,
-              ),
-              onPress: busy
-                  ? null
-                  : () => setState(() {
-                      row.target = a;
-                      row.skip = false;
-                    }),
             ),
         ] else if (row.rename) ...[
           const Text('同名账号的凭证不同或不可用，请改名另存或跳过。'),
@@ -233,12 +230,13 @@ class _BackupState extends State<BackupPage> {
         ] else
           Text(row.target == null ? '新增本机账号' : '复用 ${row.target!.display}'),
         if (row.rename || row.candidates.length > 1)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OptionButton(
-              '跳过此账号',
-              row.skip,
-              busy ? null : () => setState(() => row.skip = !row.skip),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: FCheckbox(
+              label: const Text('跳过此账号'),
+              value: row.skip,
+              enabled: !busy,
+              onChange: (skip) => setState(() => row.skip = skip),
             ),
           ),
         for (final l in links.where((l) => l.row == row))
@@ -249,16 +247,8 @@ class _BackupState extends State<BackupPage> {
             ),
           ),
       ],
-      const SizedBox(height: 20),
-      DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: context.theme.colors.border)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.only(top: 14),
-          child: Text(report),
-        ),
-      ),
+      const FDivider(),
+      Text(report),
       const SizedBox(height: 12),
       Wrap(
         spacing: 8,

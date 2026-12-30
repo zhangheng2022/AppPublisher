@@ -24,3 +24,36 @@ class OptionButton extends StatelessWidget {
     child: Text(label),
   );
 }
+
+class RadioOptions<T> extends StatelessWidget {
+  const RadioOptions({
+    required this.value,
+    required this.options,
+    required this.onChange,
+    super.key,
+  });
+  final T? value;
+  final Map<T, String> options;
+  final ValueChanged<T>? onChange;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 18,
+    runSpacing: 12,
+    children: [
+      for (final entry in options.entries)
+        SizedBox(
+          key: ValueKey(entry.key),
+          width: MediaQuery.textScalerOf(context).scale(164),
+          child: FRadio(
+            label: Text(entry.value),
+            value: value == entry.key,
+            enabled: onChange != null,
+            onChange: (selected) {
+              if (selected) onChange?.call(entry.key);
+            },
+          ),
+        ),
+    ],
+  );
+}

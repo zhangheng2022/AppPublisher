@@ -6,6 +6,7 @@ import '../../../data/models/packages.dart';
 import '../../publisher_shell.dart';
 import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
+import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
 import 'library_view_model.dart';
 
@@ -46,11 +47,16 @@ class _CachePageState extends ConsumerState<CachePage> {
     final state = ref.watch(libraryProvider).value;
     final id = widget.appId;
     if (state == null || !state.library.apps.containsKey(id)) {
-      return const PublisherPage(
+      return PublisherPage(
         title: '缓存管理',
         backTo: '/apps',
         maxWidth: 760,
-        children: [Text('未找到应用')],
+        children: [
+          if (state == null)
+            const LocalDataStatus('正在打开应用…')
+          else
+            const Text('未找到应用'),
+        ],
       );
     }
     final library = state.library;
@@ -132,22 +138,14 @@ class _CachePageState extends ConsumerState<CachePage> {
           children: [
             const SectionHeading('所有应用的清理规则'),
             Text('当前规则 · ${_policyLabel(library.policy)}'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final option in CleanupMode.values)
-                  FButton(
-                    mainAxisSize: .min,
-                    variant: option == mode ? .secondary : .outline,
-                    selected: option == mode,
-                    prefix: option == mode
-                        ? const Icon(FLucideIcons.check)
-                        : null,
-                    onPress: () => setState(() => mode = option),
-                    child: Text(option.label),
-                  ),
-              ],
+            RadioOptions<CleanupMode>(
+              value: mode,
+              options: {
+                for (final option in CleanupMode.values) option: option.label,
+              },
+              onChange: state.busy
+                  ? null
+                  : (option) => setState(() => mode = option),
             ),
             if (mode != CleanupMode.manual) ...[
               const SizedBox(height: 12),
@@ -191,23 +189,25 @@ class _CachePageState extends ConsumerState<CachePage> {
         Text('手动清理 · ${library.apps[id]}', style: theme.typography.display.lg),
         if (items.isEmpty) const Text('此应用暂无缓存。'),
         for (final item in items)
-          FItem(
-            selected: selected.contains(item.hash),
-            prefix: Icon(
-              selected.contains(item.hash)
-                  ? FLucideIcons.squareCheck
-                  : FLucideIcons.square,
+          Padding(
+            key: ValueKey(item.hash),
+            padding: const EdgeInsets.only(top: 12),
+            child: FCheckbox(
+              enabled: !state.busy && !protected.contains(item.hash),
+              value: selected.contains(item.hash),
+              label: Text(item.filename),
+              description: Text(
+                '${item.info.identity.identifier} · ${item.info.version} · ${fileSize(item.size)}${protected.contains(item.hash) ? " · 使用中，无法清理" : ""}',
+                maxLines: 6,
+              ),
+              onChange: (checked) => setState(() {
+                if (checked) {
+                  selected.add(item.hash);
+                } else {
+                  selected.remove(item.hash);
+                }
+              }),
             ),
-            title: Text(item.filename, maxLines: 8),
-            subtitle: Text(
-              '${item.info.identity.identifier} · ${item.info.version} · ${fileSize(item.size)}${protected.contains(item.hash) ? " · 使用中，无法清理" : ""}',
-              maxLines: 6,
-            ),
-            onPress: protected.contains(item.hash)
-                ? null
-                : () => setState(() {
-                    if (!selected.add(item.hash)) selected.remove(item.hash);
-                  }),
           ),
         const SizedBox(height: 12),
         if (items.isNotEmpty)

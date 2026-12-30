@@ -247,21 +247,19 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
               label: const Text('构建号（双包用 / 分隔）'),
               control: .managed(controller: builds),
             ),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
+            RadioOptions<ReviewStage>(
+              value: decision,
+              options: {
                 for (final state in [
                   ReviewStage.reviewing,
                   ReviewStage.listed,
                   ReviewStage.rejected,
                 ])
-                  OptionButton(
-                    state.label,
-                    decision == state,
-                    () => setState(() => decision = state),
-                  ),
-              ],
+                  state: state.label,
+              },
+              onChange: waiting
+                  ? null
+                  : (state) => setState(() => decision = state),
             ),
             FTextField(
               label: const Text('备注或驳回原因（选填）'),

@@ -102,7 +102,7 @@ class _AppFormState extends ConsumerState<AppForm> {
       maxWidth: 720,
       children: [
         if (library == null)
-          const Text('正在打开应用…')
+          const LocalDataStatus('正在打开应用…')
         else
           TaskPanel(
             children: [
@@ -333,10 +333,12 @@ class AppPage extends ConsumerWidget {
               ],
             ),
       children: [
-        if (name == null)
+        if (library == null)
+          const LocalDataStatus('正在打开应用…')
+        else if (name == null)
           const Text('未找到本地应用')
         else ...[
-          for (final identity in library!.identities(id))
+          for (final identity in library.identities(id))
             Wrap(
               key: ValueKey(identity),
               spacing: 10,
@@ -449,10 +451,15 @@ class _PackagePageState extends ConsumerState<PackagePage> {
     final state = ref.watch(libraryProvider).value;
     final item = state?.library.find(widget.hash);
     if (state == null || item == null) {
-      return const PublisherPage(
+      return PublisherPage(
         title: '安装包详情',
         backTo: '/apps',
-        children: [Text('未找到安装包')],
+        children: [
+          if (state == null)
+            const LocalDataStatus('正在读取安装包…')
+          else
+            const Text('未找到安装包'),
+        ],
       );
     }
     final info = item.info;
