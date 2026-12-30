@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -52,7 +53,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/apps/package/:hash',
-            builder: (_, state) => PackagePage(state.pathParameters['hash']!),
+            builder: (_, state) {
+              final hash = state.pathParameters['hash']!;
+              return PackagePage(hash, key: ValueKey(hash));
+            },
           ),
           GoRoute(
             path: '/apps/:id/cache',

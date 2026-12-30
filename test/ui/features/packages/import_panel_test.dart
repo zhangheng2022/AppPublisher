@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:app_publisher/app/app.dart';
+import 'package:app_publisher/app/router.dart';
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/data/models/packages.dart';
 import 'package:app_publisher/data/services/packages/package_reader.dart';
@@ -15,8 +16,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 
 import '../../../data/fixtures/package_fixtures.dart';
+import '../../../data/fixtures/publish_fixture.dart';
 
 void main() {
+  testWidgets('直接打开安装包详情时等待读库，切换安装包重新初始化归属', (tester) async {
+    final f = PublishFixture()..open();
+    addTearDown(f.dispose);
+    final files = [
+      for (final id in ['one', 'two'])
+        zip('${f.root.path}/$id.apk', apk(id: 'org.example.$id')).path,
+    ];
+    await tester.runAsync(() => f.packages.importFiles(files));
+    final [first, second] = f.packages.state.library.packages;
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    final router = container.read(routerProvider)
+      ..go('/apps/package/${first.hash}');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(f.packages.protected, contains(first.hash));
+    expect(find.text('松林笔记'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), '仅第一份');
+    router.go('/apps/package/${second.hash}');
+    await tester.pumpAndSettle();
+    expect(f.packages.protected, isNot(contains(first.hash)));
+    expect(f.packages.protected, contains(second.hash));
+    expect(find.text('松林笔记'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    expect(f.packages.protected, isEmpty);
+  });
+
   testWidgets('旧库未归属安装包可找回、恢复绑定、窄窗清理和重启恢复', (tester) async {
     final temp = Directory.systemTemp.createTempSync();
     final filename = '松林笔记-${'渠道测试' * 9}.apk';
@@ -63,6 +98,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    repo.saveApp('已有应用', [(platform: 'iOS', identifier: 'com.example.notes')]);
     await tester.runAsync(() => repo.importFiles([source.path]));
     await tester.pumpAndSettle();
     expect(find.text('待确认归属 · 1'), findsOneWidget);
@@ -70,6 +106,12 @@ void main() {
     expect(repo.state.batch.single.status, '待确认');
     expect(find.text('用此包准备发布'), findsNothing);
     expect(find.text('检测到签名，尚未验证'), findsOneWidget);
+    await tap('已有应用');
+    expect(find.text('应用名称'), findsNothing);
+    expect(find.textContaining('com.example.notes'), findsOneWidget);
+    expect(repo.state.library.packages.single.appId, isNull);
+    await tap('新建应用');
+    expect(find.text('应用名称'), findsOneWidget);
     await tap('确认归属');
     expect(find.byType(FDialog), findsOneWidget);
     await tap('稍后处理');

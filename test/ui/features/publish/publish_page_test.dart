@@ -777,7 +777,7 @@ void onlineTests() {
     expect(find.textContaining('模拟'), findsNothing);
     await tap('继续草稿');
     await waitForVerification(tester);
-    expect(find.text('真实发布'), findsOneWidget);
+    expect(find.text('真实发布'), findsNothing);
     expect(fixture.calls('file'), isEmpty);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
@@ -812,7 +812,7 @@ void onlineTests() {
     await tap('返回');
     await tap('继续草稿');
     await waitForVerification(tester);
-    expect(find.text('真实发布'), findsOneWidget);
+    expect(find.text('下一步：准备发布'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

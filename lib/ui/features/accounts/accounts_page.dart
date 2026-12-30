@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/theme.dart';
 import '../../../data/models/accounts.dart';
 import '../../../app/local_repositories.dart';
 import '../../publisher_shell.dart';
@@ -340,7 +339,7 @@ class AccountDetailsPage extends ConsumerWidget {
                       size: 22,
                       color: !a.online
                           ? theme.colors.mutedForeground
-                          : theme.colors.success,
+                          : theme.colors.foreground,
                     ),
                     title: a.online ? '已授权查询商店' : '等待核验应用',
                     description: a.online

@@ -16,6 +16,7 @@ import '../releases/queue_list.dart';
 import 'delete_app_dialog.dart';
 import 'import_panel.dart';
 import 'library_view_model.dart';
+import 'signature_status.dart';
 
 class AppForm extends ConsumerStatefulWidget {
   const AppForm({this.appId, super.key});
@@ -162,6 +163,7 @@ class _AppFormState extends ConsumerState<AppForm> {
                                 ),
                           );
                       return FItem(
+                        style: cardItemStyle(context),
                         title: Text('${library.apps[id]} · #$id', maxLines: 4),
                         subtitle: Text(
                           ids
@@ -393,7 +395,9 @@ class AppPage extends ConsumerWidget {
                         active.attention
                             ? FLucideIcons.circleAlert
                             : FLucideIcons.clock,
-                        color: active.attention ? theme.colors.error : null,
+                        color: active.attention
+                            ? theme.colors.foreground
+                            : theme.colors.mutedForeground,
                       ),
                       title: Text(
                         '#${active.id}  ${active.group.label} · ${active.summary}',
@@ -429,14 +433,15 @@ class _PackagePageState extends ConsumerState<PackagePage> {
   @override
   void initState() {
     super.initState();
-    final state = ref.read(libraryProvider).value;
-    final item = state?.library.find(widget.hash);
-    if (item != null) {
+    ref.listenManual(libraryProvider, (_, next) {
+      if (release != null) return;
+      final item = next.value?.library.find(widget.hash);
+      if (item == null) return;
       final vm = ref.read(libraryProvider.notifier);
       release = vm.retain(item.hash);
       name.text = item.info.label ?? '';
-      selected = vm.owner(item.info.identity) ?? vm.suggested(item.hash);
-    }
+      selected = vm.suggested(item.hash);
+    }, fireImmediately: true);
   }
 
   @override
@@ -486,9 +491,7 @@ class _PackagePageState extends ConsumerState<PackagePage> {
           children: [
             DetailRow(
               icon: Icon(
-                status == Signature.verified
-                    ? FLucideIcons.shieldCheck
-                    : FLucideIcons.triangleAlert,
+                signatureIcon(status),
                 color: status.blocked ? theme.colors.error : null,
               ),
               title: status.label,
@@ -522,41 +525,43 @@ class _PackagePageState extends ConsumerState<PackagePage> {
                   ],
                 ),
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FButton(
-                size: .sm,
-                variant: .outline,
-                mainAxisSize: .min,
-                onPress: () => showDetails(context, 'SHA-256 与签名身份', [
-                  item.hash,
-                  if (info.signature.signer case final String signer) signer,
-                ]),
-                child: const Text('SHA-256 与签名身份'),
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ConfirmRemoval(
-                '删除安装包',
-                '删除「${item.filename}」的本地记录和缓存副本？保留原始文件、应用、渠道和发布历史。',
-                state.busy
-                    ? null
-                    : () {
-                        release?.call();
-                        release = null;
-                        if (vm.deletePackage(item.hash)) {
-                          showNotice(context, '已删除安装包记录，原始文件已保留');
-                          if (context.canPop()) {
-                            context.pop();
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FButton(
+                  size: .sm,
+                  variant: .outline,
+                  mainAxisSize: .min,
+                  onPress: () => showDetails(context, 'SHA-256 与签名身份', [
+                    item.hash,
+                    if (info.signature.signer case final String signer) signer,
+                  ]),
+                  child: const Text('SHA-256 与签名身份'),
+                ),
+                ConfirmRemoval(
+                  '删除安装包',
+                  '删除「${item.filename}」的本地记录和缓存副本？保留原始文件、应用、渠道和发布历史。',
+                  state.busy
+                      ? null
+                      : () {
+                          release?.call();
+                          if (vm.deletePackage(item.hash)) {
+                            release = null;
+                            showNotice(context, '已删除安装包记录，原始文件已保留');
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go(appId == null ? '/' : '/apps/$appId');
+                            }
                           } else {
-                            context.go(appId == null ? '/' : '/apps/$appId');
+                            release = vm.retain(item.hash);
                           }
-                        } else {
-                          release = vm.retain(item.hash);
-                        }
-                      },
-              ),
+                        },
+                ),
+              ],
             ),
           ],
         ),
@@ -564,46 +569,50 @@ class _PackagePageState extends ConsumerState<PackagePage> {
           FAlert(title: Text(message)),
         const SizedBox(height: 16),
         if (appId != null) ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FButton(
-                mainAxisSize: .min,
-                variant: .outline,
-                onPress: () => context.go('/apps/$appId'),
-                child: const Text('查看应用'),
-              ),
-            ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FButton(
+              mainAxisSize: .min,
+              variant: .outline,
+              onPress: () => context.go('/apps/$appId'),
+              child: const Text('查看应用'),
+            ),
           ),
         ] else if (!status.blocked && item.cached) ...[
-          Text('确认应用归属', style: theme.typography.display.lg),
+          const SectionHeading('确认应用归属'),
+          const SizedBox(height: 8),
           Text(item.conflict ?? '确认后，同平台、同包标识且签名一致的待确认包也会归入这个应用。'),
-          if (state.library.apps.isNotEmpty) ...[
+          if (owner != null) ...[
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final entry in state.library.apps.entries)
-                  if (owner == null || entry.key == owner)
-                    FButton(
-                      mainAxisSize: .min,
-                      variant: (selected ?? owner) == entry.key
-                          ? .primary
-                          : .outline,
-                      onPress: () => setState(() => selected = entry.key),
-                      child: Text(entry.value),
-                    ),
-                if (owner == null)
-                  FButton(
-                    mainAxisSize: .min,
-                    variant: selected == null ? .primary : .outline,
-                    onPress: () => setState(() => selected = null),
-                    child: const Text('新建应用'),
-                  ),
-              ],
+            Text('已绑定应用 · ${state.library.apps[owner]} · #$owner'),
+          ] else if (state.library.apps.isNotEmpty) ...[
+            for (final entry in state.library.apps.entries) ...[
+              const SizedBox(height: 12),
+              FRadio(
+                key: ValueKey(entry.key),
+                value: selected == entry.key,
+                enabled: !state.busy,
+                label: Text(entry.value),
+                description: Text(
+                  [
+                    '#${entry.key}',
+                    for (final id in state.library.identities(entry.key))
+                      '${id.platform} · ${id.identifier}',
+                  ].join(' · '),
+                ),
+                onChange: (value) {
+                  if (value) setState(() => selected = entry.key);
+                },
+              ),
+            ],
+            const SizedBox(height: 12),
+            FRadio(
+              value: selected == null,
+              enabled: !state.busy,
+              label: const Text('新建应用'),
+              onChange: (value) {
+                if (value) setState(() => selected = null);
+              },
             ),
           ],
           if (selected == null && owner == null) ...[

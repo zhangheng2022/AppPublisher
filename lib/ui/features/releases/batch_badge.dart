@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../../app/theme.dart';
 import '../../../data/models/release_tasks.dart';
 
 class BatchBadge extends StatelessWidget {
@@ -10,7 +9,7 @@ class BatchBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FBadge(
-    variant: .secondary,
+    variant: group == BatchGroup.attention ? .primary : .secondary,
     child: Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 5,
@@ -23,8 +22,8 @@ class BatchBadge extends StatelessWidget {
           },
           size: 14,
           color: group == BatchGroup.attention
-              ? context.theme.colors.warning
-              : context.theme.colors.foreground,
+              ? context.theme.colors.primaryForeground
+              : context.theme.colors.secondaryForeground,
         ),
         Text(group.label),
       ],

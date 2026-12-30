@@ -3,12 +3,12 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../../app/theme.dart';
 import '../../../data/repositories/publishing/publish_repository.dart';
 import '../../../data/models/accounts.dart';
 import '../../../data/models/publishing.dart';
 import '../../shared/feedback.dart';
 import '../../shared/sections.dart';
+import '../packages/signature_status.dart';
 import 'publish_view_model.dart';
 
 class PreflightPanel extends StatelessWidget {
@@ -158,7 +158,6 @@ class _Result extends StatelessWidget {
     final muted = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final warning = theme.colors.warning;
     return TaskPanel(
       spacing: 7,
       children: [
@@ -241,11 +240,10 @@ class _Result extends StatelessWidget {
             '${file.filename} · ${file.info.apkKind?.label ?? "IPA"} · ${file.info.version} (${file.info.build})',
             style: theme.typography.body.md.copyWith(fontWeight: .w600),
           ),
-          Text(
-            '${file.info.signature.status.label}${r.unverified && accepted ? " · 风险已确认" : ""}',
-            style: muted.copyWith(
-              color: r.unverified && !accepted ? warning : null,
-            ),
+          SignatureStatus(
+            file.info.signature,
+            dual: row.dual,
+            accepted: r.unverified && accepted,
           ),
           Text('SHA-256 ${file.hash}', style: muted),
         ],

@@ -12,7 +12,7 @@ AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包�
 | [app/app.dart](../lib/app/app.dart) | 组装 `MaterialApp.router`、简体中文本地化、`FTheme` 与 `FToaster` | 观察系统亮度和 `routerProvider` |
 | [app/router.dart](../lib/app/router.dart) | 用 `ShellRoute` 组织应用管理和详情路由 | 每个根作用域持有自己的 `GoRouter`，由 `ref.onDispose` 释放 |
 | [app/theme.dart](../lib/app/theme.dart) | 统一明暗配色、桌面排版与中文字体回退 | 使用 Microsoft YaHei 和 PingFang SC |
-| [ui/publisher_shell.dart](../lib/ui/publisher_shell.dart) | 五个导航入口、页面标题和真实发布提示 | 根据窗口可用空间切换侧栏和顶部导航 |
+| [ui/publisher_shell.dart](../lib/ui/publisher_shell.dart) | 五个导航入口、页面标题和批次状态提示 | 根据窗口可用空间切换侧栏和顶部导航 |
 | [提示与弹窗](../lib/ui/shared/feedback.dart) | 共享确认、只读详情和表单布局，保存结果以短提示展示 | 弹窗进入根导航栈，编辑期间推迟更新。批次按待办或结束状态去重，上传进度只刷新页面 |
 | [应用管理](../lib/ui/features/home/home_page.dart) | `/` 创建应用、继续草稿、查看发布进度 | 无数据时可打开准备指南 |
 | [准备发布](../lib/ui/features/publish/publish_page.dart) | `/publish/:id` 编辑单应用草稿，预检并确认选定范围 | 路由用应用 ID 定位，先核验渠道，再按平台导入安装包 |

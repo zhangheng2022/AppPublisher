@@ -4,12 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app/theme.dart';
 import '../../../data/models/packages.dart';
 import '../../../app/local_repositories.dart';
 import '../../shared/file_size.dart';
 import '../../shared/sections.dart';
 import 'library_view_model.dart';
+import 'signature_status.dart';
 
 void _details(BuildContext context, LocalPackage package) =>
     context.push('/apps/package/${package.hash}');
@@ -70,6 +70,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
     Widget file(LocalPackage p, {required bool selected}) {
       final info = p.info;
       return FItem(
+        style: cardItemStyle(context, padding: const EdgeInsets.all(8)),
         prefix: const Icon(FLucideIcons.package),
         title: Text(
           p.filename,
@@ -84,13 +85,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
               '${info.version} (${info.build}) · ${info.apkKind?.label ?? "IPA"} · ${fileSize(p.size)}',
               maxLines: 4,
             ),
-            Text(
-              info.signature.status.label,
-              maxLines: 3,
-              style: info.signature.status == Signature.verified
-                  ? quiet
-                  : quiet.copyWith(color: theme.colors.warning),
-            ),
+            SignatureStatus(info.signature),
           ],
         ),
         suffix: selected
@@ -129,10 +124,8 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
               border: Border.all(
                 color: hovering ? theme.colors.primary : theme.colors.border,
               ),
-              borderRadius: theme.style.borderRadius.lg,
-              color: hovering
-                  ? theme.colors.secondary
-                  : theme.colors.background,
+              borderRadius: theme.style.borderRadius.md,
+              color: hovering ? theme.colors.secondary : theme.colors.card,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -269,6 +262,7 @@ class _ImportPanelState extends ConsumerState<ImportPanel> {
                       ? '已导入'
                       : item.status;
                   final detail = FItem(
+                    style: cardItemStyle(context),
                     title: Text(item.name, maxLines: 12),
                     subtitle: Text(
                       [
@@ -325,17 +319,9 @@ class PackageRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final info = item.info;
-    final signature = info.signature.status;
     final theme = context.theme;
     final assigned = item.appId != null;
-    final status = Text(
-      signature.label,
-      style: theme.typography.body.sm.copyWith(
-        color: signature.blocked
-            ? theme.colors.error
-            : theme.colors.mutedForeground,
-      ),
-    );
+    final status = SignatureStatus(info.signature);
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide =

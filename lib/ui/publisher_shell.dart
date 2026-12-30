@@ -85,7 +85,7 @@ class PublisherShell extends ConsumerWidget {
         };
         void open() => context.go('/updates');
         if (!wide) {
-          return FButton(
+          final button = FButton(
             size: .sm,
             variant: path == '/updates' ? .secondary : .ghost,
             selected: path == '/updates',
@@ -99,6 +99,9 @@ class PublisherShell extends ConsumerWidget {
                   )
                 : Text(label),
           );
+          return label == '应用更新'
+              ? FTooltip(tipBuilder: (_, _) => Text(label), child: button)
+              : button;
         }
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
@@ -223,7 +226,6 @@ class PublisherPage extends StatelessWidget {
   const PublisherPage({
     required this.title,
     required this.children,
-    this.publishing = false,
     this.backTo,
     this.backLabel = '返回',
     this.onBack,
@@ -236,7 +238,6 @@ class PublisherPage extends StatelessWidget {
 
   final String title;
   final List<Widget> children;
-  final bool publishing;
   final String? backTo;
   final String backLabel;
   final VoidCallback? onBack;
@@ -248,7 +249,8 @@ class PublisherPage extends StatelessWidget {
     final theme = context.theme;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 560;
+        final narrow =
+            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(560);
         final pinHeader =
             header != null &&
             !narrow &&
@@ -307,8 +309,6 @@ class PublisherPage extends StatelessWidget {
                         ),
                       ),
                       if (!narrow) ?actions,
-                      if (publishing)
-                        FBadge(variant: .secondary, child: const Text('真实发布')),
                     ],
                   ),
                 ),

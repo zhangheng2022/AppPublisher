@@ -56,12 +56,14 @@ class TaskPanel extends StatelessWidget {
   final double spacing;
   @override
   Widget build(BuildContext context) => FCard(
-    child: Padding(
-      padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 560 ? 14 : 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: spacing,
-        children: children,
+    child: LayoutBuilder(
+      builder: (context, size) => Padding(
+        padding: EdgeInsets.all(size.maxWidth < 520 ? 14 : 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: spacing,
+          children: children,
+        ),
       ),
     ),
   );
@@ -132,7 +134,8 @@ class DetailRow extends StatelessWidget {
     final theme = context.theme;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 440;
+        final narrow =
+            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(440);
         final row = Row(
           spacing: 14,
           children: [

@@ -1,14 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-extension PublisherColors on FColors {
-  Color get warning =>
-      brightness == .dark ? const Color(0xFFFFBD75) : const Color(0xFF924000);
-
-  Color get success =>
-      brightness == .dark ? const Color(0xFF65D6A0) : const Color(0xFF047857);
-}
-
 FThemeData desktopTheme(Brightness brightness) {
   final colors = brightness == Brightness.dark
       ? FColors.neutralDark

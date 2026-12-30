@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
-import '../../../app/theme.dart';
 import '../../../data/models/accounts.dart';
 import '../../../data/models/packages.dart';
 import '../../../data/models/publishing.dart';
@@ -9,6 +8,7 @@ import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
 import '../../shared/option_button.dart';
 import '../../shared/schedule_field.dart';
+import '../packages/signature_status.dart';
 import 'publish_view_model.dart';
 
 class TargetOptions extends StatefulWidget {
@@ -90,7 +90,6 @@ class _TargetOptionsState extends State<TargetOptions> {
     final muted = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final warning = theme.colors.warning;
     final packages = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -127,28 +126,7 @@ class _TargetOptionsState extends State<TargetOptions> {
                     '${p.info.version} (${p.info.build}) · ${p.info.apkKind?.label ?? "IPA"} · ${fileSize(p.size)}',
                     maxLines: 3,
                   ),
-                  Wrap(
-                    spacing: 5,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Icon(
-                        p.info.signature.status == Signature.verified
-                            ? FLucideIcons.shieldCheck
-                            : FLucideIcons.triangleAlert,
-                        size: 14,
-                        color: p.info.signature.status == Signature.verified
-                            ? null
-                            : warning,
-                      ),
-                      Text(
-                        p.info.signature.status.label,
-                        maxLines: 3,
-                        style: p.info.signature.status == Signature.verified
-                            ? muted
-                            : muted.copyWith(color: warning),
-                      ),
-                    ],
-                  ),
+                  SignatureStatus(p.info.signature, dual: row.dual),
                   Text('SHA-256 ${p.hash.substring(0, 12)}…', maxLines: 2),
                 ],
               ),

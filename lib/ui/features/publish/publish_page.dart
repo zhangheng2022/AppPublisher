@@ -290,7 +290,6 @@ class _EditorState extends ConsumerState<_Editor> {
         return PublisherPage(
           key: ValueKey(step),
           title: name,
-          publishing: true,
           backLabel: step == 0 ? '返回' : '上一步',
           onBack: () {
             if (busy) return;

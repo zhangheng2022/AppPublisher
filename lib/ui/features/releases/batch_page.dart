@@ -54,7 +54,6 @@ class BatchPage extends ConsumerWidget {
           color: context.theme.colors.mutedForeground,
         );
         return PublisherPage(
-          publishing: true,
           title: '任务详情 · #$id',
           backTo: '/releases',
           children: [
