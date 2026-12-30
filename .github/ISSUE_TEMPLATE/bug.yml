@@ -1,0 +1,27 @@
+name: 问题反馈
+description: 报告可以复现的故障或界面问题
+title: "[问题] "
+body:
+  - type: markdown
+    attributes:
+      value: 请勿上传安装包、凭证、备份或原始日志。安全问题请按 SECURITY.md 私下报告。
+  - type: input
+    id: environment
+    attributes:
+      label: 系统、版本与安装方式
+      placeholder: Windows 11 / Beta 16 / 安装版
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请用示例名称替换真实应用和账号，不要为复现重复提交商店请求。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 预期结果与实际结果
+    validations:
+      required: true

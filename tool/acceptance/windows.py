@@ -247,6 +247,15 @@ def main():
         with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
             for name in sorted(files):
                 archive.write(RELEASE / name, name)
+            for name in ("LICENSE", "LICENSES.md"):
+                archive.write(name, name)
+                files.add(name)
+            archive.writestr("SOURCE.txt", (
+                "AppPublisher | GPL-3.0-only\n"
+                f"https://github.com/zhangheng2022/AppPublisher/tree/v{VERSION.split('+')[0]}\n"
+                f"Build version: {VERSION}\nSee CONTRIBUTING.md at this tag.\n"
+            ))
+            files.add("SOURCE.txt")
         with zipfile.ZipFile(bundle) as archive:
             assert archive.testzip() is None
             assert set(archive.namelist()) == files

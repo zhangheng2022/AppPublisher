@@ -6,6 +6,8 @@ build/
 **/flutter/ephemeral/
 
 # Local tooling
+/releases.json
+/site/__pycache__/
 .idea/
 *.iml
 .DS_Store

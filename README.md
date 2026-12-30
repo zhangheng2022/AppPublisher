@@ -1,141 +1,44 @@
-# AppPublisher
+<div align="center">
+  <img src="site/assets/logo.png" width="76" alt="">
+  <h1>AppPublisher</h1>
+  <p><strong>一个工作台，管理多商店发布</strong></p>
+  <p>导入已签名的 APK 或 IPA，按渠道准备更新、确认提交、跟踪审核。</p>
 
-AppPublisher 是面向 Windows 和 macOS 的 Flutter 桌面项目，帮助开发者为同一应用准备多商店版本更新。
+[![Windows CI](https://github.com/zhangheng2022/AppPublisher/actions/workflows/ci.yml/badge.svg)](https://github.com/zhangheng2022/AppPublisher/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-262626)](LICENSE)
 
-[下载 Windows x64 Beta](https://github.com/zhangheng2022/AppPublisher/releases) · [首版验收记录](docs/m9-results.md)
+[产品官网](https://zhangheng2022.github.io/AppPublisher/) · [下载 Windows x64](https://zhangheng2022.github.io/AppPublisher/download.html) · [快速开始](https://zhangheng2022.github.io/AppPublisher/guide.html) · [English](README.en.md)
+</div>
 
-## 收起和退出
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/publish-dark.png">
+  <img src="site/assets/publish.png" alt="在松林笔记的发布草稿中设置通用更新说明与华为渠道的发布方式">
+</picture>
 
-最小化后，从 Windows 任务栏或 macOS 程序坞恢复窗口。点击关闭按钮会隐藏窗口，当前页面和输入保留，已启动的发布任务继续运行。
+## 第一次使用
 
-- **Windows** 按 Alt+F4 也会隐藏窗口。单击系统托盘图标恢复，右键选择「退出」可完全退出。安装版再次启动会唤回原窗口。
-- **macOS** 在菜单栏图标中选择「显示主窗口」或点击程序坞图标恢复。选择「退出」或按 ⌘Q 可完全退出。
+1. 在[下载中心](https://zhangheng2022.github.io/AppPublisher/download.html)选择 Windows x64 安装包，核对[发布页](https://github.com/zhangheng2022/AppPublisher/releases)上的版本、文件摘要和自签名证书指纹。macOS 需[从源码构建](CONTRIBUTING.md#本地开发)。
+2. **Beta 请用独立系统用户离线体验，不要授权商店账号。** 当前只有真实发布流程。升级前请从托盘彻底退出并[备份完整本地库](https://zhangheng2022.github.io/AppPublisher/install.html)。
+3. 阅读[渠道与授权](https://zhangheng2022.github.io/AppPublisher/accounts.html)、[预检与发布](https://zhangheng2022.github.io/AppPublisher/publish.html)和[审核与上架](https://zhangheng2022.github.io/AppPublisher/review.html)。预检会查询商店，只有确认后才会上传。小米上传即提审。
 
-备份或手动升级前请完全退出。若草稿未能保存或仍在处理，应用会取消退出并显示窗口。
+## 能做什么
 
-## Windows 安装与更新
-
-在发布页选择 **AppPublisher-Setup.exe**。若该版本只提供 ZIP，请完整解压后运行 `app_publisher.exe`。旧 ZIP 没有更新器，从 ZIP 转为安装版时请先退出并备份本地库，再手动运行一次安装包。请勿让两个版本交替打开已迁移的数据库。
-
-安装向导只为当前 Windows 用户安装，默认位置为 `%LOCALAPPDATA%\Programs\AppPublisher`，可创建桌面快捷方式。从 Windows「已安装的应用」卸载会保留本地库。不同 Windows 用户分别安装、升级和卸载。项目采用自签名证书，Windows 可能提示未知发布者。请从可信渠道核对[证书指纹](docs/m9-results.md)、签名和发布页上的安装包摘要，无需导入系统信任库。
-
-Windows 安装版默认每 4 小时向 GitHub 检查一次，发现新版本后自动下载。升级后沿用上次检查时间和开关设置，原来关闭自动检查的用户仍保持关闭。可在「应用更新」关闭自动更新或随时手动检查。检查不授权商店访问，不发送账号和发布数据。Beta 可升级到较新的 Beta 或正式版，正式版只接收正式版。
-
-自动下载并校验通过后，应用连续 30 秒无输入就会尝试安装。也可点击「立即安装并重启」跳过空闲等待。手动检查仍需确认下载，校验通过后立即尝试安装。两种方式都要等待编辑结束、草稿保存和在途任务完成。即使更新前应用收在托盘里，重启后也会显示主窗口。断网或校验失败时可继续使用当前版本。ZIP 和开发构建不自动检查。
-
-Beta 试用请使用独立测试用户，不要授权账号查询商店。ZIP 版或启动前设置 `APP_PUBLISHER_OFFLINE=1` 只会停用应用更新检查。已授权的商店请求和发布队列仍可运行。离线验收请使用隔离的临时库、合成账号和模拟 HTTP。更新机制、验收和异常恢复参见 [Windows 更新说明](docs/windows-updates.md)。
-
-当前代码仅提供真实发布流程。Apple 已用真实账号验证应用、版本、审核项目和草稿的只读查询，尚未实测上传、提审和放行。华为 Android、荣耀、小米、OPPO、vivo 和应用宝尚未使用真实账号联调。仅支持已上架应用的版本更新。选择账号并确认核验后会查询商店，确认上传并提审后可能自动上架。
-
-**升级前先退出应用，备份完整的 `packages` 目录**，包括 SQLite 文件、安装包副本和凭证目录。首次打开自动升级为 v11，保留合并或删除前的发布记录。仅从 v9 之前的版本升级时才永久删除旧模拟账号、绑定、草稿、批次及其审核记录，并清除仅被这些流程引用的安装包副本。若原件已丢失，该副本可能是最后一份。保留导入记录、真实业务数据和共用副本。已有草稿的安装包和发布方式按独立设置保留，可在发布时逐项恢复跟随共用包和统一方式。升级前已受理的真实版本需先手动刷新。要回退，请退出新版，另存当前完整目录，再用升级前的整份备份和旧版程序恢复。勿混用新旧数据库与副本。Windows 需保留原用户，macOS 需保留原钥匙串。备份无法撤回商店操作，回退后请先到各商店核实最近的请求。
-
-## 创建应用和管理安装包
-
-1. 在「应用管理」点击「创建应用」，填写应用名称和 Android 包名或 iOS Bundle ID。两个平台可同时登记，也可稍后从应用详情补充。
-2. 选择渠道账号，点击「确认并核验」。所有选中渠道的商店应用都匹配后，才可在对应平台拖入或选择已签名的 APK、IPA。仅在本机复制并计算 SHA-256，失败项可单独重试。
-3. 在应用详情查看各平台安装包的版本、签名和副本。签名身份变化时须复核。内容相同的文件共用一个副本。再次导入同一文件会重新检查签名并恢复已清理的副本。升级前未归属的包仍可在首页确认归属。
-4. 打开“管理缓存”勾选副本并预览，确认后仅清理缓存，保留原件和历史。默认手动清理。可选的自动规则作用于所有应用，按最后使用时间或每个平台和完整标识的保留版本数计算。待确认和使用中的副本受保护。
-
-Windows 副本位于 `%LOCALAPPDATA%\AppPublisher\packages`，macOS 位于沙箱的 Application Support 下。安装包和 SQLite 索引以本地文件保存，请按敏感数据管理。基础解析无需安装开发工具。自动检测 Android SDK 中的 apksigner 与 Java，macOS 下尝试使用 codesign。检测到签名但未完成验签时可本地归档，单独确认风险后可继续发布，不能据此认定符合商店要求。
-
-## 关联和删除应用
-
-- 创建时发现同名应用或跨平台相同标识，可点「关联已有应用」补充平台。选择「仍然单独创建」可保留两个独立应用。同一平台已登记的标识不能重复创建。
-- 已分别创建的 Android 和 iOS 应用独立管理。旧版已合并的应用保持原状，仍可查看历史发布记录。
-- 「应用详情 → 删除应用」需再次确认。删除本地标识、渠道绑定、草稿和安装包缓存，保留账号、安装包原件和历史发布记录，不会在商店下架。被占用的缓存副本下次启动时重试清理。
-- 如需只移除一个平台，在应用详情的对应包标识旁点击「移除平台」。本机至少保留一个标识，其他平台的草稿、绑定和安装包不受影响。
-- 在安装包详情可「删除安装包」，也适用于待确认归属的文件。与「管理缓存」不同，删除后该记录不再显示。原件仍保留，草稿、未完成的发布或审核使用中的安装包不可删除。
-- 应用详情和渠道选择页都可以「删除草稿」，无需通过商店核验。仅需移除自选图标时，在准备发布页展开对应渠道，点击「移除图标」。
-- 在账号详情或渠道配置中可以逐条「移除待恢复绑定」，保留本机账号及现有绑定。
-- 删除不可撤销。请先备份本地库，并处理未结束的发布、审核和上架任务。
-
-## 备份和迁移渠道账号
-
-1. 在「渠道账号」选择「导出备份」，设置一个独立的长密码并再次输入确认，选择新的 `.apbackup` 文件。文件包含所有未删除账号的完整凭证（包括私钥）和应用绑定，请将密码与文件分开保管。密码遗失无法找回。凭证读取失败时请先修复账号。
-2. 在目标电脑「渠道账号」选择「导入备份」，仅打开来源可信的文件。输入密码后检查预览，凭证完全一致时复用本机账号，有多个匹配项时手动选择。若同名但凭证不同，请改名另存或跳过。点击「确认导入」后才写入。
-3. 原有绑定保持不变。导入不会授予商店访问权限。登记对应包标识后，在应用详情的「渠道配置」中核对待恢复绑定，恢复后仍需核验。
-
-备份上限为 16 MiB。账号备份不包含安装包、草稿、发布批次、审核和商店连接授权。升级回退仍需完整目录备份。
-
-## 选择渠道账号
-
-1. 在「渠道账号」或选择渠道时添加账号，填写别名和凭证。保存凭证和勾选账号都不会查询商店。
-2. 按平台和包标识选择账号，点击「确认并核验」授权查询。失败时可重试、更换账号或取消选择。至少选一个渠道，全部通过后保存配置。
-3. 「发布新版本」会用已授权账号重新核验。「继续草稿」只核验草稿中的渠道。临时移出渠道不解绑，更换账号核验成功会更新长期配置。
-4. 账号详情支持编辑、停用、撤销授权和迁移。更换凭证或撤销授权后需要重新确认并核验。
-
-应用宝按应用 ID 分别配置。Windows 用当前用户的 [DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) 保护各份凭证，文件位于 `%LOCALAPPDATA%\AppPublisher\packages\credentials`。macOS 使用钥匙串。SQLite 明文保存别名、商店、环境、应用标识、绑定关系和凭证引用，别名中请勿填写密钥。
-
-## 发布新版本
-
-1. **导入安装包**。同一包名的安卓渠道默认共用 APK，展开渠道可单独换包。iOS 使用匹配 Bundle ID 的 IPA。
-2. **准备发布**。每个应用自动保存一份草稿。填写通用更新说明、统一设置发布方式。核验后自动读取商店资料，缺失的字段尝试沿用同一绑定和账号版本最近确认的资料。展开“商店资料与修改”可手动覆盖。小米更新时隐私政策网址选填，留空会省略该字段，不会回填历史网址。图标可从 APK 提取并在预检时确认。清空草稿会保留已确认的历史。默认仅上传。小米上传即提审，必须主动选择提审或移出本次发布。Apple 可选审核通过后手动放行，实际放行另行确认。
-3. **预检确认**。逐一核对账号、安装包、版本和动作。任一渠道未通过，须修复或主动移出后重新预检。全部通过并确认相关风险后，点击「确认真实上传」或「确认真实上传并提审」。复核通过才创建批次并进入任务详情。仅上传后可在任务详情另行确认「继续提审」。
-4. 在“发布记录”按批次查看任务。结果不明时点击“查询提交结果”，无法定位请求时在商店后台核对并填写包标识、构建号和结果。重启后可能需要确认暂存文件有效。商店受理不代表审核通过。已受理目标可继续跟踪审核。
-
-上线前请阅读[七渠道支持范围和限制](docs/store-research.md#m6-接口验收)。请勿在更新说明、测试说明或网址中填写密码、令牌、临时签名地址等敏感信息。
-
-## 跟踪审核与上架
-
-1. 从应用管理、应用详情或“发布记录”进入批次。点击状态计数查看相关批次，在发布记录还可按应用、渠道筛选。
-2. 提审受理后，应用运行期间按目标自动查询，退出停止，重启补查到期记录。切换页面或筛选批次不暂停查询。点击“刷新审核状态”可立即核对。限流时请等到提示时间。失败时保留上次结果。
-3. 仅支持 Apple 单目标手动放行。选择“立即上架”，核对账号、应用、版本及构建，再点击“确认真实上架”。请求受理后仍须等待分发。若放行回执丢失，仅查询进度，请勿在后台重复发送。
-4. 小米或查询证据不足时，打开商店后台核对。选择“人工核实”，核对弹窗中的包标识、版本和构建号（双包需核对两个构建号），选择商店后台显示的状态后点击“确认保存”。人工在架单独计数，更正会保留原记录。备注会写入本机历史，请勿粘贴敏感信息。
-5. 遇到驳回，查看原因并点击“带回草稿”。已有相同目标时核对差异后再决定是否替换。通用说明和其他目标会保留。换用新构建，重新预检并确认后才会创建新批次。
-
-宽窗口使用左侧导航，窄窗口使用顶部导航。支持 Tab 和回车操作，明暗主题跟随系统。
-
-## Windows 严格验收
-
-目前仅开放公开 Beta。参见 [M9 复验及回退步骤](docs/m9-acceptance.md)、[首版验收结果](docs/m9-results.md)和[第二台实体电脑验收单](docs/m9-windows-checklist.md)。正式交付前，同一 ZIP 必须通过开发机及第二台实体机验收，未测项目不算通过。
-
-## 本地开发
-
-使用 Flutter 3.50.4（Dart 3.14.4）、Forui、Riverpod 和 go_router。依赖版本见 [pubspec.lock](pubspec.lock)。Windows 需要 Visual Studio 的“使用 C++ 的桌面开发”工作负载，macOS 需要 Xcode。
-
-首次开发或依赖变更后，在仓库根目录解析依赖并运行本地检查。
-
-```sh
-flutter pub get
-dart run tool/check.dart
-```
-
-[检查脚本](tool/check.dart)依次检查格式、执行严格静态分析和全部测试。失败时立即停止，保留源文件。格式问题可用 `dart format lib test tool` 修复。
-
-| 平台 | 本机运行 | 调试构建 |
-| --- | --- | --- |
-| Windows | `flutter run -d windows` | `flutter build windows --debug --no-pub` |
-| macOS | `flutter run -d macos` | `flutter build macos --debug --no-pub` |
-
-开发前请阅读[贡献指南](AGENTS.md)和[架构规范](docs/architecture.md)。常用入口如下。
-
-| 需要修改的内容 | 源码与测试 |
+| 阶段 | 工作台提供的操作 |
 | --- | --- |
-| 桌面会话、路由、主题 | [应用组装](lib/app/) · [会话测试](test/app/local_repositories_test.dart) |
-| 页面与编辑状态 | [功能目录](lib/ui/features/) · [组件测试](test/ui/features/) |
-| 数据结构、发布规则 | [共享模型](lib/data/models/) · [模型测试](test/data/models/) |
-| 账号、安装包、预检、队列 | [业务仓库](lib/data/repositories/) · [仓库测试](test/data/repositories/) |
-| 数据库、验签、凭证、更新、商店协议 | [服务目录](lib/data/services/) · [服务测试](test/data/services/) |
-| 合成数据与独立验收 | [测试夹具](test/data/fixtures/) · [验收脚本](tool/acceptance/) |
+| 准备版本 | 管理已有应用、签名包和渠道账号。核对包标识、版本及签名 |
+| 提交更新 | 共用更新说明，按渠道覆盖资料和安装包。先预检，再确认真实操作 |
+| 跟踪结果 | 按批次查看目标状态，结果不明时先查询，驳回后带回草稿 |
 
-## GitHub Actions
+适配 App Store、华为 Android、荣耀、小米、OPPO、vivo 和应用宝。Apple 仅完成部分真实只读核验，六个安卓渠道尚未实号联调。[查看验收边界](docs/channel-acceptance.md)。
 
-推送到 `main` 或向其提交、更新 PR 时，[Windows CI](.github/workflows/ci.yml) 使用锁定依赖运行上述检查并构建 Windows Release。提交和标签都不会自动发布。
+仅更新已上架应用，接收已签名的 APK 和 IPA。暂不支持 AAB、鸿蒙 APP、首次上架或定时发起上传。商店预约上架取决于渠道权限。工具不编译或重新签名你的应用。
 
-### 手动发布 Windows 版本
+**源码和安装包可能处于不同版本。** Beta 16 仍需确认下载。主分支的自动更新行为见 [Windows 更新说明](docs/windows-updates.md)。
 
-1. 确认 `main` 的 Windows CI 已通过。打开 [Publish Windows](https://github.com/zhangheng2022/AppPublisher/actions/workflows/release.yml)，点击 **Run workflow**，选择 `main`。
-2. 填写新版本和更新说明，例如 `0.1.0-beta.2+2`。完成正式验收后可填写正式版，如 `0.1.0+3`。工作流只在构建目录中更新版本，标签取 `+` 前的部分并加 `v`。仅增加构建号无法复用已有标签。
-3. 默认勾选 `dry_run`，只演练到签名打包，不创建标签或 Release。确认发布时再取消勾选。运行附件保留一天，仅使用 `signed-windows-x64` 中的签名包。
+## 参与项目
 
-工作流自动检查、构建、启动测试、签名，生成安装包、签名更新清单、ZIP 和 SHA-256。发布任务核验全部附件后才公开草稿，仅 Beta 标记为预发布。若留下草稿，先检查任务记录并处理草稿，再重新触发。工作流不会覆盖已有版本。
+- [使用文档](https://zhangheng2022.github.io/AppPublisher/guide.html) · [常见问题](https://zhangheng2022.github.io/AppPublisher/faq.html) · [更新日志](https://zhangheng2022.github.io/AppPublisher/changes.html)
+- [贡献指南](CONTRIBUTING.md) · [架构说明](docs/architecture.md) · [渠道调研](docs/store-research.md) · [反馈问题](https://github.com/zhangheng2022/AppPublisher/issues/new/choose)
+- [安全报告](SECURITY.md)应私下提交。请勿公开凭证、安装包、备份或敏感日志。
 
-签名密钥仅在 `windows-signing` 环境的签名步骤使用。该环境只允许 `main`，使用 `WINDOWS_PFX_BASE64` 与 `WINDOWS_PFX_PASSWORD` 两项加密密钥。换证时同步更新[签名脚本](tool/release/sign_windows.ps1)中的证书 SHA-256 指纹，并先演练。保护好 `main` 的写入权限，合并前检查所有工作流和签名脚本改动。
-
-## 支持范围
-
-当前仅接收已签名的 IPA 和 APK。AppPublisher 不编译源码、不自动打包、不重新签名。AAB、原生鸿蒙 APP、首次上架和定时发布尚未开放。
-
-见[多商店发布接口调研与验证计划](docs/store-research.md)，了解各渠道的账号要求、上传与提审边界、失败恢复和首版建议。
-
-请勿在仓库或 Issue 中提交真实安装包、开发者密钥、访问令牌或包含凭证的日志。
+自有代码采用 [GPL-3.0-only](LICENSE)。第三方软件与素材保留各自的许可，详见[许可说明](LICENSES.md)。

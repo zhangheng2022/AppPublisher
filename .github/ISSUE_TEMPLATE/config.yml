@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题
+    url: https://github.com/zhangheng2022/AppPublisher/blob/main/SECURITY.md
+    about: 查看私密报告方式，请勿公开漏洞细节
+  - name: 使用文档
+    url: https://zhangheng2022.github.io/AppPublisher/guide.html
+    about: 查看安装、账号核验、发布和恢复步骤
