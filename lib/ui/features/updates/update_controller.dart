@@ -44,6 +44,7 @@ class UpdateController extends ChangeNotifier {
   Timer? _checkTimer, _installTimer;
   bool _disposed = false;
   bool _automatic = false;
+  bool _cancelled = false;
   bool get canInstallNow => _automatic && phase == UpdatePhase.waiting;
 
   void activity() {
@@ -107,45 +108,67 @@ class UpdateController extends ChangeNotifier {
     try {
       api.save(!api.enabled, api.checked);
       _scheduleCheck();
+      if (!api.enabled && _automatic && busy) {
+        _cancelled = true;
+        _installTimer?.cancel();
+        if (phase == UpdatePhase.waiting) {
+          _finishCancellation();
+        } else {
+          _show(phase, '正在停止自动更新…');
+        }
+        return;
+      }
       notifyListeners();
     } catch (_) {
       _show(phase, '无法保存设置，请检查存储权限。');
     }
   }
 
+  void _finishCancellation() {
+    offer = null;
+    _show(UpdatePhase.idle, '本次自动更新已停止。可手动检查新版本。');
+  }
+
   void _scheduleCheck() {
     _checkTimer?.cancel();
     final delay = service!.nextCheckIn(DateTime.now());
     if (delay == null) return;
-    _checkTimer = Timer(delay, () => check(automatic: true));
+    _checkTimer = Timer(delay, _autoCheck);
+  }
+
+  void _autoCheck() {
+    // 不替换正在手动确认的版本，也不因一次忙碌或下载中断而丢失后续检查。
+    if (busy || (!_automatic && canDownload)) {
+      _checkTimer = Timer(UpdateService.checkInterval, _autoCheck);
+      return;
+    }
+    unawaited(check(automatic: true));
   }
 
   Future<void> check({bool automatic = false}) async {
-    // 定时检查不能替换用户正在确认或准备重试的版本。
-    if (_disposed || service == null || busy || (automatic && canDownload)) {
-      return;
-    }
+    final api = service;
+    if (_disposed || api == null || busy || (automatic && !api.enabled)) return;
     _checkTimer?.cancel();
     _automatic = automatic;
-    final api = service!;
+    _cancelled = false;
     offer = null;
     _show(UpdatePhase.checking, '正在检查更新…');
     try {
       api.save(api.enabled, DateTime.now());
       _scheduleCheck();
-      offer = await api.check();
-      if (offer == null) {
+      final target = await api.check();
+      if (_disposed) return;
+      if (_cancelled) return _finishCancellation();
+      offer = target;
+      if (target == null) {
         _show(
           UpdatePhase.idle,
           api.checkedFeed ? '已检查 GitHub 近期发布，未发现适用的新版本。' : '已是当前渠道的最新版本。',
         );
+      } else if (automatic) {
+        await _download(target);
       } else {
-        _show(
-          UpdatePhase.available,
-          automatic
-              ? '下载并校验后，空闲 30 秒将自动安装并重启。也可选择立即安装。'
-              : '下载并校验后将立即安装并重启。有任务运行或草稿未保存时会推迟安装。',
-        );
+        _show(UpdatePhase.available, '下载并校验后将立即安装并重启。有任务运行或草稿未保存时会推迟安装。');
       }
     } on FileSystemException {
       _show(UpdatePhase.failed, '无法写入更新文件，请检查更新目录的权限和可用空间。');
@@ -163,12 +186,17 @@ class UpdateController extends ChangeNotifier {
 
   Future<void> download() async {
     if (!canDownload) return;
-    final target = offer!;
+    _automatic = false;
+    await _download(offer!);
+  }
+
+  Future<void> _download(UpdateOffer target) async {
     progress = 0;
     _show(UpdatePhase.downloading, '正在下载安装包…');
     try {
       await service!.download(target, (value) {
-        if (_disposed) return;
+        // 中断数据流，让下载服务清理未完成的安装包。
+        if (_disposed || _cancelled) throw const HttpException('已取消下载');
         progress = value;
         if (value == 1) message = '正在校验安装包…';
         notifyListeners();
@@ -180,12 +208,14 @@ class UpdateController extends ChangeNotifier {
       _show(UpdatePhase.failed, '无法保存安装包，请检查更新目录的权限和可用空间。');
       return;
     } catch (_) {
+      if (_cancelled) return _finishCancellation();
       _show(UpdatePhase.failed, '下载中断，请检查网络后重新下载。', networkFailure: true);
       return;
     }
     if (_disposed) return;
+    if (_cancelled) return _finishCancellation();
     if (_automatic) {
-      _show(UpdatePhase.waiting, '停止操作 30 秒后自动安装并重启。');
+      _show(UpdatePhase.waiting, '校验通过。应用空闲 30 秒后将自动安装并重启。');
       activity();
     } else {
       _show(UpdatePhase.waiting, '正在检查安装条件…');
@@ -248,6 +278,7 @@ class UpdateController extends ChangeNotifier {
         target.version,
         () =>
             !_disposed &&
+            !_cancelled &&
             _installTimer?.isActive != true &&
             _obstacle() == null &&
             ref.read(queueProvider) == queue,
@@ -256,6 +287,7 @@ class UpdateController extends ChangeNotifier {
         await ref.read(localRepositories).requireValue.close();
         exit(0);
       }
+      if (_cancelled) return _finishCancellation();
       _defer('操作完成后将继续更新。');
     } catch (_) {
       _installTimer?.cancel();

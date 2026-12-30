@@ -121,22 +121,16 @@ class UpdatePage extends ConsumerWidget {
               const SizedBox(height: 24),
               FSwitch(
                 leadingLabel: true,
-                label: Text('自动检查更新', style: heading),
+                label: Text('自动更新', style: heading),
                 value: api.enabled,
                 onChange: (_) => updates.toggle(),
               ),
               const SizedBox(height: 4),
               Text(
-                '每 ${UpdateService.checkInterval.inHours} 小时向 GitHub 检查一次，重启后延续上次检查时间。确认后才下载，不连接商店账号。关闭后仍可手动检查。',
+                '每 ${UpdateService.checkInterval.inHours} 小时检查一次，发现新版本后自动下载。校验通过且应用空闲 30 秒后，自动安装并重启，显示主窗口。关闭后仍可手动更新。',
                 style: theme.typography.body.sm.copyWith(
                   color: theme.colors.mutedForeground,
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                api.current.contains('-beta.')
-                    ? 'Beta 可更新至新版 Beta 或正式版。升级到正式版后只接收正式版。'
-                    : '当前只接收正式版更新。',
               ),
             ],
           ],

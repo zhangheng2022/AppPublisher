@@ -48,16 +48,20 @@ try {
   if (!$probe.WaitForExit(30000) -or $probe.ExitCode -ne 42) { throw 'Startup probe failed' }
   $source = Get-Content lib/data/services/updates/windows_update.dart -Raw
   if (!$source.Contains($production)) { throw 'App and signing certificate pins differ' }
-  # The stand-in for the old version exits for the real installer. Substitute
-  # only the test certificate and final interactive launch in this isolated copy.
-  $source.Replace($production, $pin).Replace('[void][Diagnostics.Process]::Start($exe)',
-    '[IO.File]::WriteAllText((Join-Path $updates "restart"),$exe)') | Set-Content (Join-Path $root windows_update.dart)
+  # Keep the production relaunch path. Only the isolated test certificate differs.
+  $source.Replace($production, $pin) | Set-Content (Join-Path $root windows_update.dart)
   @'
 import 'dart:io';
 import 'dart:convert';
 import 'windows_update.dart';
 Future<void> main() async {
   final root = Platform.environment['AP_TEST']!;
+  final updates = Directory('$root/install/updates');
+  if (File('${updates.path}/failed').existsSync()) {
+    // The restored old version must not start another upgrade.
+    File('${updates.path}/restart').writeAsStringSync(Platform.resolvedExecutable);
+    return;
+  }
   final file = File('$root/windows-x64.p7m');
   final payload = jsonDecode(await verifyManifest(file));
   final setup = File('$root/AppPublisher-Setup.exe');
@@ -88,18 +92,32 @@ Future<void> main() async {
   foreach ($case in '1','0') {
     $env:TEST_ROLLBACK = $case
     & $exe
-    for ($i=0; $i -lt 300 -and !(Test-Path $restart); $i++) { Start-Sleep -Milliseconds 200 }
     if ($case -eq '1') {
+      for ($i=0; $i -lt 300 -and !(Test-Path $restart); $i++) { Start-Sleep -Milliseconds 200 }
       $failed = Join-Path $updates failed
-      if (!(Test-Path $failed) -or !(Test-Path $restart) -or
+      if (!(Test-Path $failed) -or !(Test-Path $restart) -or (Get-Content $restart) -ne $exe -or
           (Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'Rollback failed' }
       Remove-Item -LiteralPath $failed,$restart
     }
   }
-  if (!(Test-Path $restart) -or (Get-Content $restart) -ne $exe -or
-      !(Test-Path (Join-Path $updates verified-old)) -or (Test-Path (Join-Path $updates failed)) -or
-      (Get-Item $exe).VersionInfo.ProductVersion -cne $version) { throw 'Upgrade failed' }
-  Write-Output "Passed installer, startup, signing, tamper, rollback and upgrade checks for $version"
+  $library = Join-Path $env:LOCALAPPDATA 'AppPublisher\packages\library.sqlite'
+  $app = $null
+  try {
+    for ($i=0; $i -lt 300; $i++) {
+      Start-Sleep -Milliseconds 200
+      $app = Get-Process -Name app_publisher -ErrorAction SilentlyContinue |
+        Where-Object Path -eq $exe | Select-Object -First 1
+      if ($app -and $app.MainWindowHandle -ne [IntPtr]::Zero -and $app.MainWindowTitle -eq 'AppPublisher' -and
+          (Test-Path -LiteralPath $library)) { break }
+    }
+    if ($i -eq 300 -or !(Test-Path (Join-Path $updates verified-old)) -or (Test-Path (Join-Path $updates failed)) -or
+        (Get-Item $exe).VersionInfo.ProductVersion -cne $version) { throw 'Upgrade or visible relaunch failed' }
+    Write-Output "Passed installer, startup, signing, tamper, rollback, upgrade and visible relaunch checks for $version"
+  } finally {
+    if ($app -and !$app.HasExited) {
+      if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000)) { $app.Kill(); $app.WaitForExit() }
+    }
+  }
 } finally {
   $rsa.Dispose()
   if ($cert) { $cert.Dispose() }

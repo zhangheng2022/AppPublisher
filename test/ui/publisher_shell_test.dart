@@ -295,7 +295,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pumpAndSettle();
           expect(FocusManager.instance.primaryFocus, isNotNull);
-          final label = find.text('自动检查更新');
+          final label = find.text('自动更新');
           await tester.ensureVisible(label);
           await tester.pumpAndSettle();
           expect(label.hitTestable(), findsOneWidget);

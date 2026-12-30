@@ -299,6 +299,26 @@ void main() {
     expect(validated, isFalse);
   });
 
+  test('自动下载中关闭开关会清理临时文件，重新开启也不恢复本次安装', () async {
+    final controller = ProviderContainer.test().read(updatesProvider);
+    var cancelled = false;
+    controller.addListener(() {
+      if (controller.phase == UpdatePhase.downloading && !cancelled) {
+        cancelled = true;
+        controller.toggle();
+        controller.toggle();
+      }
+    });
+    controller.start(api);
+    await controller.check(automatic: true);
+    expect(api.enabled, isTrue);
+    expect(controller.phase, UpdatePhase.idle);
+    expect(requests, 3);
+    expect(api.setup.existsSync(), isFalse);
+    expect(File('${api.setup.path}.part').existsSync(), isFalse);
+    expect(validated, isFalse);
+  });
+
   test('安装包被替换或截断时不进入安装', () async {
     final offer = (await api.check())!;
     for (final data in [

@@ -21,10 +21,12 @@ class _Updates extends UpdateService {
 
   int checks = 0, downloads = 0;
   bool available = true;
+  void Function()? duringCheck, duringDownload;
 
   @override
   Future<UpdateOffer?> check() async {
     checks++;
+    duringCheck?.call();
     if (!available) return null;
     return UpdateOffer.parse(
       jsonEncode({
@@ -46,6 +48,7 @@ class _Updates extends UpdateService {
     void Function(double) progress,
   ) async {
     downloads++;
+    duringDownload?.call();
     progress(1);
   }
 }
@@ -87,12 +90,13 @@ void main() {
   });
   tearDown(() => fixture.dispose());
 
-  testWidgets('手动检查覆盖自动检查，校验后立即交接并再次检查页面状态', (t) async {
+  testWidgets('手动检查需确认下载，校验后立即交接并再次检查页面状态', (t) async {
     updates.start(api);
-    await t.pump(Duration.zero);
-    expect(api.downloads, 0);
     await updates.check();
-    expect(api.checks, 2);
+    await t.pump(const Duration(hours: 4));
+    expect(api.checks, 1);
+    expect(api.downloads, 0);
+    expect(updates.canDownload, isTrue);
     duringInstall = () => ready = false;
     await updates.download();
     expect(exits, [false]);
@@ -106,10 +110,11 @@ void main() {
     container.dispose();
   });
 
-  testWidgets('自动安装需连续空闲 30 秒，交接时有输入重新计时', (t) async {
+  testWidgets('默认自动下载，连续空闲 30 秒后安装，交接时有输入重新计时', (t) async {
     updates.start(api);
     await t.pump(Duration.zero);
-    await updates.download();
+    expect(api.downloads, 1);
+    expect(updates.canDownload, isFalse);
     expect(updates.canInstallNow, isTrue);
     await t.pump(const Duration(seconds: 29));
     updates.activity();
@@ -126,10 +131,66 @@ void main() {
     container.dispose();
   });
 
+  for (final enabled in [false, true]) {
+    testWidgets('沿用旧版自动检查设置 enabled=$enabled', (t) async {
+      api.settings.writeAsStringSync(
+        jsonEncode({'enabled': enabled, 'checked': ''}),
+      );
+      updates.start(api);
+      await t.pump(Duration.zero);
+      expect(api.downloads, enabled ? 1 : 0);
+      if (!enabled) {
+        await t.pump(const Duration(hours: 5));
+        expect(api.checks, 0);
+        await updates.check();
+        expect(updates.canDownload, isTrue);
+        await updates.download();
+        expect(exits, [true]);
+      }
+      container.dispose();
+    });
+  }
+
+  for (final stage in ['检查', '下载', '等待', '交接']) {
+    testWidgets('自动更新在$stage时关闭，取消本次安装且恢复队列', (t) async {
+      if (stage == '检查') api.duringCheck = updates.toggle;
+      if (stage == '下载') api.duringDownload = updates.toggle;
+      if (stage == '交接') duringInstall = updates.toggle;
+      updates.start(api);
+      await t.pump(Duration.zero);
+      if (stage == '等待') updates.toggle();
+      await t.pump(const Duration(seconds: 30));
+      expect(api.enabled, isFalse);
+      expect(api.downloads, stage == '检查' ? 0 : 1);
+      expect(updates.phase, UpdatePhase.idle);
+      expect(updates.offer, isNull);
+      expect(fixture.local.queue.idleForUpdate, isTrue);
+      await t.pump(const Duration(hours: 5));
+      expect(api.checks, 1);
+      expect(exits, stage == '交接' ? [false] : isEmpty);
+      container.dispose();
+    });
+  }
+
+  testWidgets('自动下载中断后按期重新检查，校验失败不会安装', (t) async {
+    api.duringDownload = () => throw const SocketException('离线');
+    updates.start(api);
+    await t.pump(Duration.zero);
+    expect(updates.networkFailure, isTrue);
+    expect(updates.canDownload, isTrue);
+    api.duringDownload = () => throw const FormatException();
+    await t.pump(const Duration(hours: 4));
+    expect(api.downloads, 2);
+    expect(updates.canDownload, isFalse);
+    expect(updates.message, contains('校验失败'));
+    await t.pump(const Duration(minutes: 1));
+    expect(exits, isEmpty);
+    container.dispose();
+  });
+
   testWidgets('立即安装只跳过空闲等待，队列忙时保留安装包稍后重试', (t) async {
     updates.start(api);
     await t.pump(Duration.zero);
-    await updates.download();
     expect(fixture.local.queue.pauseForUpdate(), isTrue);
     await updates.installNow();
     expect(updates.canInstallNow, isFalse);
@@ -183,12 +244,9 @@ void main() {
     await t.pump(Duration.zero);
     await t.pumpAndSettle();
     expect(find.textContaining('每 4 小时'), findsOneWidget);
-    expect(api.downloads, 0);
-    final button = find.textContaining('确认下载 ·');
-    await t.ensureVisible(button);
-    await t.pumpAndSettle();
-    await t.tap(button);
-    await t.pumpAndSettle();
+    expect(api.downloads, 1);
+    expect(find.text('自动更新'), findsOneWidget);
+    expect(find.textContaining('确认下载 ·'), findsNothing);
     expect(exits, isEmpty);
     t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
