@@ -122,7 +122,7 @@ jobs:
 
           $env:RELEASE_NOTES
 
-          首次安装请使用 AppPublisher-Setup.exe。默认每天启动时检查一次，可在应用更新中关闭。自签名证书默认不受 Windows 信任。Beta 离线试用时请勿授权查询商店。
+          首次安装请使用 AppPublisher-Setup.exe。默认每 4 小时检查一次更新，可在「应用更新」中关闭。自签名证书默认不受 Windows 信任。Beta 离线试用时请勿授权查询商店。
           升级前退出应用，备份整个 %LOCALAPPDATA%\AppPublisher\packages 目录。本版升级至 v11，仅从 v9 之前的版本升级时清除旧模拟记录及其独用缓存。
 
           Setup SHA-256 ``$env:INSTALLER``

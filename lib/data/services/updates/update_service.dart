@@ -146,10 +146,15 @@ class UpdateService {
     checked = date;
   }
 
-  bool due(DateTime now) =>
-      enabled &&
-      (checked == null ||
-          DateTime(now.year, now.month, now.day).isAfter(checked!));
+  static const checkInterval = Duration(hours: 4);
+
+  Duration? nextCheckIn(DateTime now) {
+    if (!enabled) return null;
+    final last = checked;
+    if (last == null || last.isAfter(now)) return Duration.zero;
+    final remaining = checkInterval - now.difference(last);
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
 
   Uri _asset(String tag, String file) =>
       Uri.https('github.com', '/$_repo/releases/download/v$tag/$file');

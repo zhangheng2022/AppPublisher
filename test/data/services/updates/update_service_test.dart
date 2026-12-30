@@ -95,15 +95,25 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  test('每天最多一次，选择关闭后仍可手动检查，确认前不下载', () async {
+  test('跨午夜仍按四小时间隔检查，关闭后可手动检查，确认前不下载', () async {
     final now = DateTime(2026, 12, 28, 23);
-    expect(api.due(now), isTrue);
+    expect(api.nextCheckIn(now), Duration.zero);
     api.save(true, now);
-    expect(api.due(now.add(const Duration(minutes: 1))), isFalse);
-    expect(api.due(now.add(const Duration(hours: 1))), isTrue);
-    api.save(false, now);
     final restored = UpdateService(dir, api.current, api.client)..load();
-    expect(restored.due(now.add(const Duration(days: 1))), isFalse);
+    expect(
+      restored.nextCheckIn(now.add(const Duration(hours: 1))),
+      const Duration(hours: 3),
+    );
+    expect(
+      restored.nextCheckIn(now.add(const Duration(hours: 4))),
+      Duration.zero,
+    );
+    expect(
+      restored.nextCheckIn(now.subtract(const Duration(hours: 1))),
+      Duration.zero,
+    );
+    api.save(false, now);
+    expect(api.nextCheckIn(now.add(const Duration(days: 1))), isNull);
     final controller = ProviderContainer.test().read(updatesProvider)
       ..start(api);
     expect(requests, 0);
@@ -113,6 +123,8 @@ void main() {
     expect(api.setup.existsSync(), isFalse);
     await controller.download();
     expect(controller.phase, UpdatePhase.waiting);
+    expect(controller.message, contains('请先完成当前操作'));
+    expect(controller.canInstallNow, isFalse);
     expect(validated, isTrue);
     expect(requests, 3);
     expect(controller.progress, 1);
@@ -314,7 +326,7 @@ void main() {
       manifest[entry.key] = old;
     }
   });
-  test('断网只影响更新检查，失败当日不会反复自动联网', () async {
+  test('断网只影响更新检查，失败后仍遵守检查间隔', () async {
     final offline = UpdateService(
       dir,
       api.current,
@@ -328,7 +340,10 @@ void main() {
     controller.start(offline);
     await done.future.timeout(const Duration(seconds: 5));
     expect(controller.phase, UpdatePhase.failed);
-    expect(offline.due(DateTime.now()), isFalse);
+    expect(
+      offline.nextCheckIn(DateTime.now()),
+      greaterThan(const Duration(hours: 3)),
+    );
     expect(offline.setup.existsSync(), isFalse);
   });
 }

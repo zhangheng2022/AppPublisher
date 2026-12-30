@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
+import '../../../data/services/updates/update_service.dart';
 import '../../publisher_shell.dart';
 import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
@@ -72,7 +73,8 @@ class UpdatePage extends ConsumerWidget {
                   errorAlert(updates.message)
                 else
                   Semantics(liveRegion: true, child: Text(updates.message)),
-                if (offer != null && updates.canDownload ||
+                if (updates.canInstallNow ||
+                    updates.canDownload ||
                     updates.networkFailure)
                   Padding(
                     padding: const EdgeInsets.only(top: 14),
@@ -80,6 +82,12 @@ class UpdatePage extends ConsumerWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
+                        if (updates.canInstallNow)
+                          FButton(
+                            mainAxisSize: .min,
+                            onPress: updates.installNow,
+                            child: const Text('立即安装并重启'),
+                          ),
                         if (offer != null && updates.canDownload)
                           FButton(
                             mainAxisSize: .min,
@@ -119,7 +127,7 @@ class UpdatePage extends ConsumerWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '启动时每天最多向 GitHub 检查一次。只检查本软件的版本，不连接商店账号。关闭后仍可手动检查。',
+                '每 ${UpdateService.checkInterval.inHours} 小时向 GitHub 检查一次，重启后延续上次检查时间。确认后才下载，不连接商店账号。关闭后仍可手动检查。',
                 style: theme.typography.body.sm.copyWith(
                   color: theme.colors.mutedForeground,
                 ),
