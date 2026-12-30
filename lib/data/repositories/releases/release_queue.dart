@@ -25,7 +25,7 @@ class ReleaseQueue {
   final StoreAccess? _live;
   final _active = <int, StoreClient>{};
   final _verified = <(int, String)>{};
-  final _working = <int>{};
+  final _working = <int, int>{};
   final _reviews = <int, Future<void>>{};
   final _reviewAccounts = <int>{};
   int _scanAt = 0;
@@ -281,6 +281,10 @@ class ReleaseQueue {
     }
     final issue = j.market.liveProblem(action, notes);
     if (issue != null) throw DraftError(issue);
+    if (j.market == Market.honor &&
+        (j.extras['languageId'] == null || details.containsKey('languageId'))) {
+      throw const DraftError('请保留原任务，重新预检并确认荣耀更新语言');
+    }
     final fields = {...j.extras, ...details};
     try {
       checkSchedule(action, fields, now);
@@ -328,7 +332,7 @@ class ReleaseQueue {
   void reconcile(int id) {
     final j = tasks.job(id);
     if (!j.phase.uncertain) return;
-    if (!_working.contains(id)) {
+    if (!_working.containsKey(id)) {
       j.due = 0;
       _save(j);
     }
@@ -433,13 +437,12 @@ class ReleaseQueue {
         if (changed) jobs = tasks.pending;
       }
       if (jobs.isEmpty) return;
-      final running = jobs.where((j) => _working.contains(j.id));
-      final occupied = {..._reviewAccounts, ...running.map((j) => j.account)};
+      final occupied = {..._reviewAccounts, ..._working.values};
       final limit = tasks.settings.parallel;
-      var count = running.length;
+      var count = _working.length;
       final work = <Future<void>>[];
       for (final j in jobs) {
-        if (_working.contains(j.id)) continue;
+        if (_working.containsKey(j.id)) continue;
         if (j.phase == TaskPhase.staged &&
             !j.held &&
             !j.stopped &&
@@ -461,7 +464,7 @@ class ReleaseQueue {
         }
         if (!occupied.add(j.account)) continue;
         count++;
-        _working.add(j.id);
+        _working[j.id] = j.account;
         final future = _workLive(j, poll);
         if (_timer == null) {
           work.add(future);

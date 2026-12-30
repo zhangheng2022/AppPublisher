@@ -192,6 +192,8 @@ void checkExtra(Market market, Fields fields, {Fields store = const {}}) {
       (key) =>
           key == releaseTimeKey ||
           key == scheduleVerifiedKey ||
+          market == Market.honor && key == 'languageId' ||
+          market == Market.xiaomi && key == 'suitableType' ||
           market.fieldsForUpdate.containsKey(key),
     ),
     '包含未授权的资料字段',

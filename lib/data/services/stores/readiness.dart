@@ -69,6 +69,20 @@ extension ListingCheck on Listing {
     if (market == Market.oppo && action != PublishAction.upload) {
       require(data['type'] != '8', 'OPPO 合作游戏需要游戏资质、版号和封面等专属资料，请在商店后台提交');
     }
+    if (market == Market.xiaomi) {
+      final type = extra['suitableType'];
+      require(xiaomiDevices.containsKey(type), '请先核实小米后台的设备范围，选择手机、平板或手机和平板');
+      require(
+        data['suitableType'] == null || type == data['suitableType'],
+        '小米设备范围已变化，请刷新商店资料后重新确认',
+      );
+    }
+    if (market == Market.honor) {
+      require(
+        data['language'] != null && extra['languageId'] == data['language'],
+        '请刷新荣耀资料并选择本次更新的语言',
+      );
+    }
     if (market == Market.honor && action != PublishAction.upload) {
       final lang = object(data['locale']);
       require(

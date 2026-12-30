@@ -284,6 +284,55 @@ class _TargetOptionsState extends State<TargetOptions> {
               maxLines: 5,
               hint: '填写此目标的更新说明',
             ),
+          if (market == Market.xiaomi) ...[
+            if (fallback('suitableType') case final String type) ...[
+              Text('小米设备范围 · ${xiaomiDevices[type]}（沿用商店）'),
+              if (row.extras.containsKey('suitableType'))
+                OptionButton(
+                  '清除手选范围，沿用商店',
+                  false,
+                  vm.busy
+                      ? null
+                      : () => vm.edit(() => row.extras.remove('suitableType')),
+                ),
+            ] else ...[
+              const Text('请核对小米后台的设备范围'),
+              RadioOptions<String>(
+                value: row.extras['suitableType'],
+                options: xiaomiDevices,
+                onChange: vm.busy
+                    ? null
+                    : (type) =>
+                          vm.edit(() => row.extras['suitableType'] = type),
+              ),
+            ],
+          ],
+          if (market == Market.honor) ...[
+            if (materials == null || materials.translations.isEmpty)
+              OptionButton(
+                '读取荣耀语言',
+                false,
+                vm.busy ? null : () => vm.loadMaterials(row),
+              )
+            else ...[
+              const Text('荣耀更新语言'),
+              RadioOptions<String>(
+                value: row.extras['languageId'] ?? fallback('languageId'),
+                options: {
+                  for (final code in materials.translations.keys) code: code,
+                },
+                onChange: vm.busy
+                    ? null
+                    : (code) async {
+                        vm.edit(() {
+                          row.extras['languageId'] = code;
+                          vm.materials.remove(row);
+                        });
+                        await vm.loadMaterials(row);
+                      },
+              ),
+            ],
+          ],
           if (market.fieldsForUpdate.isNotEmpty) ...[
             if (market == Market.xiaomi)
               Text(

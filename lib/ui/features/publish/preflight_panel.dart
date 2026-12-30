@@ -200,8 +200,14 @@ class _Result extends StatelessWidget {
             ),
           if (info.data.containsKey('online') && info.onlineBuild != info.build)
             Text('最新包 · ${info.version} (${info.build})', style: muted),
+          if (row.market == Market.honor)
+            Text('荣耀更新语言 · ${r.extras["languageId"] ?? "待选择"}'),
+          if (row.market == Market.xiaomi)
+            Text(
+              '小米设备范围 · ${xiaomiDevices[r.extras["suitableType"]] ?? "待核实"}',
+            ),
           if (row.action != PublishAction.upload) ...[
-            if (info.translations.isNotEmpty)
+            if (row.market != Market.honor && info.translations.isNotEmpty)
               Text(
                 '主语言 · ${info.data["language"]} · 已开通 ${info.translations.keys.join("、")}',
               ),

@@ -735,6 +735,7 @@ void onlineTests() {
     await t.pumpAndSettle();
     expect(vm.report?.results.single.errors, isEmpty, reason: vm.error);
     expect(vm.report?.usesApkIcon, isTrue);
+    expect(find.text('小米设备范围 · 手机'), findsOneWidget);
     expect(find.text('隐私政策网址 · 本次不提交'), findsOneWidget);
     expect(
       find.byWidgetPredicate((w) => w is Image && w.semanticLabel == '小米图标预览'),

@@ -185,10 +185,19 @@ class StoreAccess {
     }
   }
 
-  Future<Listing> lookup(Account a, String identifier, {String? remote}) async {
+  Future<Listing> lookup(
+    Account a,
+    String identifier, {
+    String? remote,
+    String? honorLanguage,
+  }) async {
     final c = await open(a);
     try {
-      return await c.inspect(identifier, remote: remote);
+      return await c.inspect(
+        identifier,
+        remote: remote,
+        honorLanguage: honorLanguage,
+      );
     } on StoreFailure {
       rethrow;
     } catch (_) {
@@ -468,10 +477,14 @@ class StoreClient {
     );
   }
 
-  Future<Listing> inspect(String identifier, {String? remote}) async {
+  Future<Listing> inspect(
+    String identifier, {
+    String? remote,
+    String? honorLanguage,
+  }) async {
     final info = market == Market.apple
         ? await appleListing(identifier, remote: remote)
-        : await androidListing(identifier);
+        : await androidListing(identifier, honorLanguage: honorLanguage);
     guard();
     require(
       info.app.identifier == identifier &&

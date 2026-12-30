@@ -174,7 +174,7 @@ extension LiveQueue on ReleaseQueue {
   }) {
     final j = tasks.job(id);
     if (j.phase != TaskPhase.unknown ||
-        _working.contains(id) ||
+        _working.containsKey(id) ||
         identifier != j.identifier ||
         version != j.builds) {
       throw const DraftError('请核对完整包标识及构建号，并等待查询结束');
@@ -201,7 +201,11 @@ extension LiveQueue on ReleaseQueue {
     try {
       checkSchedule(j.action, j.extras, now);
       final api = client = await _session(j);
-      final info = await api.inspect(j.identifier, remote: j.remote);
+      final info = await api.inspect(
+        j.identifier,
+        remote: j.remote,
+        honorLanguage: j.extras['languageId'],
+      );
       if (_closed) return;
       final initial = tasks.job(j.id);
       if (initial.revision != j.revision || initial.held || initial.stopped) {

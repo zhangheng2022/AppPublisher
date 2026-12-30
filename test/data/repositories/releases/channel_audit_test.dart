@@ -248,6 +248,105 @@ void main() {
     expect(f.calls('file'), isEmpty);
   });
 
+  test('小米未返回设备范围时须先确认，已变更时不能推送', () async {
+    await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
+    int? scope;
+    f.intercept = (r) async {
+      if (!r.url.path.endsWith('/query')) return null;
+      final result =
+          jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+      (result['packageInfo'] as Map<String, dynamic>)['suitableType'] = scope;
+      return reply(result);
+    };
+    expect(
+      (await f.repo.check(1)).results.single.errors.join(),
+      contains('设备'),
+    );
+    final draft = f.repo.read(1);
+    scope = 9;
+    expect((await f.repo.check(1)).included, isEmpty);
+    scope = null;
+    draft.rows.single.extras['suitableType'] = '1';
+    f.repo.save(draft);
+    await confirm();
+    scope = 0;
+    await tick(1);
+    expect(job().phase, TaskPhase.blocked);
+    expect(f.calls('push'), isEmpty);
+  });
+
+  test('荣耀多语言先选择，调整顺序仍只更新选中的语言', () async {
+    await f.bindOnline(Market.honor, await f.add('app.apk', apk()));
+    var languages = ['ja-JP', 'en-US'];
+    f.intercept = (r) async {
+      if (!r.url.path.endsWith('/get-app-detail')) return null;
+      final result =
+          jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+      result['data']['languageInfo'] = [
+        for (final code in languages)
+          {'languageId': code, 'appName': name, 'intro': '介绍 $code'},
+      ];
+      return reply(result);
+    };
+    expect(
+      (await f.repo.check(1)).results.single.errors.join(),
+      contains('语言'),
+    );
+    final draft = f.repo.read(1);
+    draft.rows.single.extras['languageId'] = 'en-US';
+    f.repo.save(draft);
+    await confirm();
+    languages = languages.reversed.toList();
+    await tick(2);
+    final request = body(f.calls('update-language-info').single);
+    expect(request, contains('介绍 en-US'));
+    expect(request, isNot(contains('ja-JP')));
+  });
+
+  for (final scope in ['0', '1', '2']) {
+    test('小米按手选设备范围 $scope 推送，重启不丢失选择', () async {
+      await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
+      f.intercept = (r) async {
+        if (!r.url.path.endsWith('/query')) return null;
+        final result =
+            jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+        (result['packageInfo'] as Map<String, dynamic>).remove('suitableType');
+        return reply(result);
+      };
+      final draft = f.repo.read(1);
+      draft.rows.single.extras['suitableType'] = scope;
+      f.repo.save(draft);
+      await confirm();
+      await f.local.close();
+      f.open();
+      await tick(1);
+      expect(body(f.calls('push').single), contains('"suitableType":$scope'));
+    });
+  }
+
+  test('荣耀暂存后所选语言消失，禁止绑定和提审', () async {
+    await f.bindOnline(
+      Market.honor,
+      await f.add('app.apk', apk()),
+      action: PublishAction.upload,
+    );
+    await confirm();
+    await tick(1);
+    expect(job().extras['languageId'], 'zh-CN');
+    f.local.queue.submit(1, PublishAction.automatic, '修复已知问题');
+    f.intercept = (r) async {
+      if (!r.url.path.endsWith('/get-app-detail')) return null;
+      final result =
+          jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+      result['data']['languageInfo'][0]['languageId'] = 'en-US';
+      return reply(result);
+    };
+    await tick(1);
+    expect(job().phase, TaskPhase.blocked);
+    expect(f.calls('update-file-info'), isEmpty);
+    expect(f.calls('submit-audit'), isEmpty);
+  });
+
   test('小米更新保留商店返回的设备发布类型', () async {
     await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
     f.intercept = (r) async {
@@ -356,6 +455,7 @@ void main() {
             'result': 0,
             'updateVersion': true,
             'packageInfo': {
+              'suitableType': 0,
               'packageName': pkg,
               'appName': name,
               'versionCode': 24,

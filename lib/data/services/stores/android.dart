@@ -155,7 +155,10 @@ extension AndroidStore on StoreClient {
     return r;
   }
 
-  Future<Listing> androidListing(String package) async {
+  Future<Listing> androidListing(
+    String package, {
+    String? honorLanguage,
+  }) async {
     Listing result(
       Object? pkg,
       Object? id,
@@ -223,28 +226,44 @@ extension AndroidStore on StoreClient {
             released = object(data['releaseInfo']);
         require(value(info['appId']) == id);
         final locales = rows(data['languageInfo']);
-        final locale = locales.firstWhere(
-          (r) => r['languageId'] == 'zh-CN',
-          orElse: () => locales.first,
+        final byLanguage = {
+          for (final l in locales) requiredValue(l['languageId']): l,
+        };
+        require(
+          byLanguage.isNotEmpty && byLanguage.length == locales.length,
+          '荣耀语言资料缺失或重复，请在后台核实',
         );
+        final language =
+            honorLanguage ??
+            (locales.length == 1 ? byLanguage.keys.single : null);
+        final locale = byLanguage[language];
+        final languages = byLanguage.keys.toList()..sort();
         final current = object(
           (await _hon('get-app-current-release', {'appId': id}))['data'],
         );
         return result(
           info['packageName'],
           id,
-          locale['appName'],
+          (locale ?? byLanguage[languages.first]!)['appName'],
           released['versionCode'],
           released['versionName'],
           {
             'locale': locale,
+            'language': language,
+            'translations': {
+              for (final code in languages)
+                code: value(byLanguage[code]!['newFeature']),
+            },
             'release': current['releaseId'],
             if (value(current['auditResult']) == '2')
               'rejected': current['versionCode'],
             'files': data['fileInfo'],
           },
           defaults: {
-            for (final k in ['intro', 'briefIntro']) k: value(locale[k]),
+            if (locale != null) ...{
+              'languageId': language!,
+              for (final k in ['intro', 'briefIntro']) k: value(locale[k]),
+            },
           },
           block:
               value(current['auditResult']) == '1' &&
@@ -343,7 +362,9 @@ extension AndroidStore on StoreClient {
               value(state['audit_status']) == '3' &&
                   (pending == null || value(pending) == value(build))
               ? ''
-              : '应用宝上次更新状态或版本归属需核对',
+              : value(state['audit_status']) == '2' && pending == null
+              ? '应用宝上次更新被驳回，未返回构建号。请在后台处理原申请，恢复可更新后重新预检'
+              : '请在应用宝后台核对上次更新状态及版本归属，再重新预检',
         );
       case Market.xiaomi:
         return xiaomiListing(package);

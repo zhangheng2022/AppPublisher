@@ -195,6 +195,7 @@ class PublishRepository {
         account,
         row.identifier,
         remote: row.remoteId,
+        honorLanguage: row.extras['languageId'],
       );
       return resolveMaterials(
         appId,
@@ -385,6 +386,7 @@ class PublishRepository {
           r.account!,
           t.identifier,
           remote: t.remoteId,
+          honorLanguage: t.extras['languageId'],
         );
         r.listing = listing;
         final materials = resolveMaterials(
@@ -498,7 +500,11 @@ class PublishRepository {
   ) {
     final errors = <String>[];
     if (_store.tasks.reviewing(row.market.name, row.identifier, row.remoteId)) {
-      errors.add('此目标有未结束的审核或上架记录，请先核实');
+      errors.add(
+        row.market == Market.tencent
+            ? '应用宝仍有未结束的审核或上架记录。请在后台核对版本，再到发布记录刷新或记录核实结果'
+            : '此目标有未结束的审核或上架记录，请先核实',
+      );
     }
     if (row.origin case final int origin) {
       final prior = _store.tasks.job(origin);

@@ -1,6 +1,8 @@
 import 'accounts.dart';
 import 'packages.dart';
 
+const xiaomiDevices = {'0': '手机', '1': '平板', '2': '手机和平板'};
+
 const localizedNotes = 'localizedNotes';
 const _otherLanguages = {localizedNotes: '其他语言更新说明（每行一种，例如 en-US=Bug fixes）'};
 const screenshots = {

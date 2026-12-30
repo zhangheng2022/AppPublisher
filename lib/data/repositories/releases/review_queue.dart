@@ -4,14 +4,7 @@ extension ReviewQueue on ReleaseQueue {
   bool reviewing(int id) => _reviews.containsKey(id);
 
   bool _occupied(int account) =>
-      _reviewAccounts.contains(account) ||
-      tasks.pending.any(
-        (j) =>
-            j.account == account &&
-            (_working.contains(j.id) ||
-                j.phase.running ||
-                j.phase == TaskPhase.sending),
-      );
+      _reviewAccounts.contains(account) || _working.containsValue(account);
 
   Future<void> _pollDue() async {
     for (final id in tasks.dueReviews(now)) {

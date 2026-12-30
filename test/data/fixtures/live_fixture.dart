@@ -369,6 +369,7 @@ class LiveFixture extends PublishFixture {
           'result': 0,
           'updateVersion': true,
           'packageInfo': {
+            'suitableType': 0,
             'packageName': pkg,
             'versionCode': 1,
             'versionName': '1.0',

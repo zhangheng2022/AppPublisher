@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../fixtures/history_fixture.dart';
 import '../../fixtures/package_fixtures.dart';
 import '../../fixtures/live_fixture.dart';
 import '../../fixtures/review_fixture.dart';
@@ -54,6 +55,44 @@ void main() {
     stage: stage,
     note: note,
   );
+  test('应用宝无版本驳回必须后台核实，恢复后才能预检更高版本', () async {
+    await f.submit(Market.tencent);
+    final next = await f.add('next.apk', apk(version: '2.6', code: 26));
+    f.intercept = (r) async => r.url.path.endsWith('query_app_update_status')
+        ? reply({'ret': 0, 'audit_status': 2})
+        : null;
+    await queue().refreshReview(1);
+    expect(review().stage, ReviewStage.unknown);
+    newDraft();
+    final draft = f.repo.read(1);
+    draft.rows.single.first = next.hash;
+    f.repo.save(draft);
+    expect((await f.repo.check(1)).included, isEmpty);
+    record(ReviewStage.rejected);
+    expect(
+      (await f.repo.check(1)).results.single.errors.join(),
+      contains('后台'),
+    );
+    f.intercept = null;
+    expect((await f.repo.check(1)).included.single.origin, isNull);
+    expect(f.calls('update_app'), isEmpty);
+  });
+
+  test('暂停的构建不阻塞同账号查审，重启后仍可核实', () async {
+    await f.submit(Market.huawei);
+    fillHistory(f, 2);
+    final db = queue().tasks.db;
+    db.execute('DELETE FROM reviews WHERE job=2');
+    db.execute(
+      "UPDATE release_jobs SET phase='processing',paused=1 WHERE id=2",
+    );
+    await restart();
+    f.intercept = f.status;
+    await queue().refreshReview(1);
+    expect(review().stage, ReviewStage.listed);
+    expect(queue().tasks.job(2).held, isTrue);
+  });
+
   int releases() => f.calls('appStoreVersionReleaseRequests').length;
   Future<void> ready() async {
     await f.submit(Market.apple, manual: true);
@@ -476,6 +515,7 @@ void main() {
               'result': 0,
               'updateVersion': true,
               'packageInfo': {
+                'suitableType': 0,
                 'packageName': pkg,
                 'appName': name,
                 'versionCode': 25,
@@ -549,6 +589,7 @@ void main() {
           'result': 0,
           'updateVersion': true,
           'packageInfo': {
+            'suitableType': 0,
             'packageName': pkg,
             'appName': name,
             'versionCode': 25,

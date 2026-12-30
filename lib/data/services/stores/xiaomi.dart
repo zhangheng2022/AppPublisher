@@ -140,7 +140,7 @@ extension XiaomiStore on StoreClient {
     final info = object(r['packageInfo']);
     require(
       info['suitableType'] == null ||
-          {'0', '1', '2'}.contains(value(info['suitableType'])),
+          xiaomiDevices.containsKey(value(info['suitableType'])),
       '小米设备发布类型无法识别，请先在后台核对',
     );
     return Listing(
@@ -159,7 +159,7 @@ extension XiaomiStore on StoreClient {
           if (info[key] != null) key: value(info[key]),
       },
       defaults: {
-        ..._available(info, ['brief', 'desc']),
+        ..._available(info, ['suitableType', 'brief', 'desc']),
         if (value(info['privacyUrl']).startsWith('https://') &&
             !value(info['privacyUrl']).contains(RegExp('[?@#]')))
           'privacyUrl': value(info['privacyUrl']),
@@ -202,8 +202,7 @@ extension XiaomiStore on StoreClient {
         'appInfo': {
           'packageName': j.identifier,
           'appName': info.app.name,
-          if (info.data['suitableType'] case final String type)
-            'suitableType': int.parse(type),
+          'suitableType': int.parse(extra['suitableType']!),
           if (value(extra['privacyUrl']).isNotEmpty)
             'privacyUrl': value(extra['privacyUrl']),
           ...info.changes(extra, ['brief', 'desc']),

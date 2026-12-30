@@ -574,6 +574,7 @@ void main() {
             'result': 0,
             'updateVersion': true,
             'packageInfo': {
+              'suitableType': 0,
               'appName': name,
               'packageName': pkg,
               'versionCode': 24,

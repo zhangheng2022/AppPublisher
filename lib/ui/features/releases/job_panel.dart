@@ -151,6 +151,8 @@ class _JobState extends State<JobPanel> {
         if (j.batchPaused && !done) const Text('本批次已暂停，恢复批次后才能继续。'),
         if (!j.held && j.phase == TaskPhase.staged && reviewing) ...[
           const Text('确认后将用暂存文件更新商店资料并提交真实审核。请勿填写密钥或密码。'),
+          if (j.extras['languageId'] case final String language)
+            Text('荣耀更新语言 · $language'),
           for (final field in j.market.fieldsForUpdate.entries)
             FTextField(
               key: ValueKey(field.key),
