@@ -20,6 +20,11 @@ import '../credentials/credential_vault.dart';
 part 'apple.dart';
 part 'readiness.dart';
 part 'android.dart';
+part 'huawei.dart';
+part 'honor.dart';
+part 'oppo.dart';
+part 'vivo.dart';
+part 'tencent.dart';
 part 'xiaomi.dart';
 part 'review_status.dart';
 

@@ -96,6 +96,8 @@ v12 新增 `release_batches.hidden`，升级时已有批次全部可见，包括
 
 ## M6 真实渠道与恢复
 
+[StoreClient](../lib/data/services/stores/store_client.dart) 统一网络访问、授权和写入前校验。[Android 入口](../lib/data/services/stores/android.dart) 分派查询、上传、提审和受理核实，[审核入口](../lib/data/services/stores/review_status.dart) 单独核实审核与上架状态。华为、荣耀、OPPO、vivo、应用宝和小米的协议与回执解释分别放在同一目录下的渠道文件。队列保留华为绑定等待、小米合并提审以及结果不明时只查询的调度规则。
+
 - [PackageStore](../lib/data/services/database/package_store.dart) 独占打开本地库。仅从 v9 以前的库升级时在任务调度前清除旧模拟账号、绑定、草稿、确认及关联任务和审核记录。沿用既有表名 `mock_confirmations`，真实确认和关联批次必须保留。加载任务时复核环境与应用 ID。
 - 按摘要汇总草稿、历史快照及全部任务引用，只清理有模拟引用且无真实引用的缓存副本。待清理摘要与数据库迁移同事务提交，校验失败回滚。提交后才删文件，遇到占用则下次启动复核后重试，重新导入会撤销清理。升级当次跳过普通自动清理。回退须恢复整库，见 [README](../README.md)。
 - [StoreAccess](../lib/data/services/stores/store_client.dart) 只为已授权的账号从凭证库读取配置。同一账号和修订号共用内存令牌。只读查询返回的匹配证据限当前会话使用，手填信息不能直接转成真实授权。禁用或改绑会阻止后续写入。

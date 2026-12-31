@@ -133,7 +133,7 @@ extension XiaomiStore on StoreClient {
     return r;
   }
 
-  Future<Listing> xiaomiListing(String package) async {
+  Future<Listing> _xiaomiListing(String package) async {
     final r = await _mi({'packageName': package});
     require(r['packageInfo'] != null, '小米未查到该包名的应用，请核对安装包和开发者账号');
     final info = object(r['packageInfo']);
@@ -171,7 +171,7 @@ extension XiaomiStore on StoreClient {
     );
   }
 
-  Future<void> pushXiaomi(
+  Future<String?> _submitXiaomi(
     ReleaseTask j,
     Listing info,
     List<PackageBody> bodies,
@@ -219,6 +219,19 @@ extension XiaomiStore on StoreClient {
       },
       files: files,
       hashes: hashes,
+    );
+    return null;
+  }
+
+  Future<Observation> _xiaomiReview(ReleaseTask job) async {
+    final pkg = job.identifier;
+    final package = object((await _mi({'packageName': pkg}))['packageInfo']);
+    if (package['packageName'] != pkg || job.remote != pkg) return _unclear;
+    final online = value(package['onlineVersionCode']);
+    if ((int.tryParse(online) ?? 0) <= 0) return _unclear;
+    return Observation(
+      ReviewStage.unknown,
+      '小米查询返回构建 $online，无法证明本次版本已在架，请在后台核对',
     );
   }
 }
