@@ -72,6 +72,7 @@ class PublishViewModel extends ChangeNotifier {
       replace: replace,
     );
     _visit++;
+    materials.clear();
     draft = restored;
     lastBatch = null;
     signature = false;
@@ -183,11 +184,15 @@ class PublishViewModel extends ChangeNotifier {
     _markEdited(typing: true, notesOnly: true);
   }
 
-  void _markEdited({bool typing = false, bool notesOnly = false}) {
+  void _markEdited({
+    bool typing = false,
+    bool notesOnly = false,
+    String? feedback,
+  }) {
     // Never skip an earlier target edit that is pending or failed to save.
     _notesOnly = notesOnly && (!unsaved || _notesOnly);
     signature = versions = resumeDraft = apkIcon = false;
-    message = null;
+    message = feedback;
     report = null;
     repo.markEdited(draft);
     _pending?.cancel();
@@ -289,134 +294,106 @@ class PublishViewModel extends ChangeNotifier {
     }
   }
 
-  void select(AppLink link, Account account) {
-    if (selectedTarget(account.market, link.target.identity) != null) return;
-    edit(() => draft.rows.add(DraftTarget.select(link, account, library)));
-  }
+  void setAction(PublishAction action) => edit(() {
+    for (final row in draft.rows) {
+      if (!row.actionOverride) row.action = action;
+    }
+  });
 
-  List<String> applyGroup({
-    required Identity identity,
-    required Set<int> selected,
-    required List<String> hashes,
-    required PublishAction? action,
-    Set<int> followPackage = const {},
-    Set<int> followAction = const {},
-  }) {
-    if (busy || selected.isEmpty) return [];
+  void assign(List<String> hashes) {
+    if (busy || hashes.isEmpty) return;
     refresh();
     final messages = <String>[];
-    final files = hashes.map(library.find).nonNulls.toList();
-    final pair = hashes.length == 2;
-    if (files.length != hashes.length ||
-        hashes.length > 2 ||
-        files.any(
-          (p) =>
-              p.appId != appId ||
-              !p.cached ||
-              p.info.identity != identity ||
-              p.info.signature.status.blocked,
-        )) {
-      return ['副本不可用或归属已变化，请重新导入或选包'];
-    }
-    if (pair) {
-      final a = files.first.info, b = files.last.info;
-      if (a.apkKind != ApkKind.arm32 ||
-          b.apkKind != ApkKind.arm64 ||
-          a.version != b.version ||
-          a.signature.signer != null &&
-              b.signature.signer != null &&
-              a.signature.signer != b.signature.signer) {
-        return ['双包架构、版本或签名不匹配，请重新选择'];
+    final matches = <Identity, List<LocalPackage>>{};
+    for (final hash in hashes.toSet()) {
+      final p = library.find(hash);
+      if (p == null || !p.cached || p.info.signature.status.blocked) {
+        messages.add('副本不可用或归属已变化，请重新导入或选包');
+        continue;
       }
+      if (p.appId != appId ||
+          !draft.rows.any((r) => r.identity == p.info.identity)) {
+        messages.add('${p.filename} 与所选渠道或已确认签名不匹配，请检查归属');
+        continue;
+      }
+      (matches[p.info.identity] ??= []).add(p);
     }
     var changed = false;
-    for (final id in selected) {
-      final link = accounts.links.where((l) => l.id == id).firstOrNull;
-      final account = link == null ? null : accounts.find(link.accountId);
-      if (link == null ||
-          link.target.appId != appId ||
-          link.target.identity != identity ||
-          account == null ||
-          !account.usable ||
-          !link.matched ||
-          !account.online) {
-        messages.add('目标 #$id 已跳过，请重新核对账号与绑定');
-        continue;
+    for (final entry in matches.entries) {
+      final files = entry.value;
+      final pair = files.length == 2;
+      if (files.length > 1) {
+        if (!pair ||
+            !files.map((p) => p.info.apkKind).toSet().containsAll([
+              ApkKind.arm32,
+              ApkKind.arm64,
+            ])) {
+          messages.add('${entry.key.identifier} 有多个安装包，请从历史包中选择或展开渠道单独选包');
+          continue;
+        }
+        if (files.first.info.apkKind == ApkKind.arm64) {
+          files.add(files.removeAt(0));
+        }
+        final a = files.first.info, b = files.last.info;
+        if (a.version != b.version ||
+            a.signature.signer != null &&
+                b.signature.signer != null &&
+                a.signature.signer != b.signature.signer) {
+          messages.add('双包架构、版本或签名不匹配，请重新选择');
+          continue;
+        }
       }
-      final market = account.market;
-      final old = selectedTarget(market, identity);
-      if (old != null &&
-          (old.linkId != id ||
-              old.accountId != account.id ||
-              old.accountRevision != account.revision ||
-              old.remoteId != link.remote.remoteId)) {
-        messages.add('${market.label} · 绑定已变化，请重新选择目标');
-        continue;
+      final targets = draft.rows
+          .where((row) => row.identity == entry.key)
+          .toList();
+      for (final row in targets) {
+        final link = accounts.links
+            .where((l) => l.id == row.linkId)
+            .firstOrNull;
+        final account = accounts.find(row.accountId);
+        if (link == null ||
+            link.target.appId != appId ||
+            link.target.identity != entry.key ||
+            !link.matched ||
+            link.accountId != row.accountId ||
+            link.remote.remoteId != row.remoteId ||
+            account == null ||
+            !account.usable ||
+            !account.online ||
+            account.market != row.market ||
+            account.revision != row.accountRevision) {
+          messages.add('${row.market.label} · 绑定已变化，请重新选择目标');
+        } else if (targets.length > 1 && row.packageOverride) {
+          messages.add('${row.market.label} · 保留独立安装包');
+        } else if (row.dual &&
+            !pair &&
+            [ApkKind.arm32, ApkKind.arm64].contains(files.first.info.apkKind)) {
+          messages.add('${row.market.label} · 已保留双包，请补选另一架构或选择通用包');
+        } else if (pair && !row.market.liveDual) {
+          messages.add('${row.market.label} · 不支持双包，已跳过此目标');
+        } else {
+          row
+            ..dual = pair
+            ..first = files.first.hash
+            ..second = pair ? files.last.hash : null
+            ..packageOverride = false;
+          changed = true;
+        }
       }
-      final row = old ?? DraftTarget.select(link, account, library);
-      final info = <String>[];
-      final setPackage =
-          hashes.isNotEmpty &&
-          (!row.packageOverride || followPackage.contains(id));
-      final setAction =
-          action != null && (!row.actionOverride || followAction.contains(id));
-      if (setPackage &&
-          row.dual &&
-          !pair &&
-          (files.single.info.apkKind == ApkKind.arm32 ||
-              files.single.info.apkKind == ApkKind.arm64)) {
-        messages.add('${market.label} · 已保留双包，请补选另一架构或选择通用包');
-        continue;
-      }
-      if (setPackage && pair && !market.liveDual) {
-        messages.add('${market.label} · 不支持双包，已跳过此目标');
-        continue;
-      }
-      if (setAction &&
-          (action == PublishAction.review ||
-              action == PublishAction.manual && !market.liveManual)) {
-        messages.add('${market.label} · 不支持该上架方式，已跳过此目标');
-        continue;
-      }
-      if (old == null) {
-        draft.rows.add(row);
-        info.add('已加入');
-        changed = true;
-      }
-      if (setPackage) {
-        row
-          ..dual = pair
-          ..first = hashes.first
-          ..second = pair ? hashes.last : null
-          ..packageOverride = false;
-        info.add('已换包');
-        changed = true;
-      } else if (hashes.isNotEmpty) {
-        info.add('保留独立安装包');
-      }
-      if (setAction) {
-        row
-          ..action = action
-          ..actionOverride = false;
-        info.add('已更新发布方式');
-        changed = true;
-      } else if (action != null) {
-        info.add('保留单独设置的发布方式');
-      }
-      info.add(
-        row.action == PublishAction.upload && market == Market.xiaomi
-            ? '小米不支持仅上传，请改选提审或移出本次发布'
-            : row.action.label,
-      );
-      messages.add('${market.label} · ${info.join(" · ")}');
     }
-    if (changed) _markEdited();
-    return messages;
+    final feedback = messages.isEmpty ? null : messages.join('\n');
+    if (changed) return _markEdited(feedback: feedback);
+    message = feedback;
+    notifyListeners();
   }
 
-  void remove(DraftTarget row) => edit(() => draft.rows.remove(row));
+  void remove(DraftTarget row) => edit(() {
+    draft.rows.remove(row);
+    materials.remove(row);
+  });
   void clear() => edit(() {
     draft.rows.clear();
+    materials.clear();
     draft.notes = '';
   });
 
@@ -483,6 +460,7 @@ class PublishViewModel extends ChangeNotifier {
         acceptApkIcon: apkIcon,
       );
       report = null;
+      materials.clear();
       draft = repo.read(appId);
       lastBatch = id;
       refresh();

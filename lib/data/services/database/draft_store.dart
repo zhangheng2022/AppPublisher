@@ -34,6 +34,14 @@ class DraftStore {
       ...r.values.whereType<String>(),
   };
 
+  Set<int> get appIds => {
+    for (final d in unsaved) d.appId,
+    for (final row in _db.select(
+      'SELECT DISTINCT app FROM draft_targets WHERE live=1',
+    ))
+      row['app'] as int,
+  };
+
   bool has(int id) =>
       unsaved.any((d) => d.appId == id) ||
       _db.select("SELECT 1 FROM draft_targets WHERE app=? AND live=? LIMIT 1", [

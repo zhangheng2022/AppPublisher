@@ -131,52 +131,6 @@ class _EditorState extends ConsumerState<_Editor> {
     });
   }
 
-  void assign(List<String> hashes) {
-    vm.refresh();
-    final messages = <String>[];
-    final rows = vm.draft.rows;
-    final matches = <Identity, Set<String>>{};
-    for (final hash in hashes) {
-      final p = vm.library.find(hash);
-      if (p == null) continue;
-      if (p.appId != vm.appId ||
-          !rows.any((row) => row.identity == p.info.identity)) {
-        messages.add('${p.filename} 与所选渠道或已确认签名不匹配，请检查归属');
-        continue;
-      }
-      (matches[p.info.identity] ??= {}).add(hash);
-    }
-    for (final entry in matches.entries) {
-      final files = entry.value.toList();
-      if (files.length > 1) {
-        final kinds = files
-            .map((h) => vm.library.find(h)!.info.apkKind)
-            .toSet();
-        if (files.length != 2 ||
-            !kinds.containsAll([ApkKind.arm32, ApkKind.arm64])) {
-          messages.add('${entry.key.identifier} 有多个安装包，请从历史包中选择或展开渠道单独选包');
-          continue;
-        }
-        if (vm.library.find(files.first)!.info.apkKind == ApkKind.arm64) {
-          files.insert(0, files.removeLast());
-        }
-      }
-      final targets = {
-        for (final row in rows)
-          if (row.identity == entry.key) row.linkId,
-      };
-      final notes = vm.applyGroup(
-        identity: entry.key,
-        selected: targets,
-        followPackage: targets.length == 1 ? targets : const {},
-        hashes: files,
-        action: null,
-      );
-      messages.addAll(notes.where((m) => !m.contains('已换包')));
-    }
-    setState(() => vm.message = messages.isEmpty ? null : messages.join('\n'));
-  }
-
   void next() {
     vm.save();
     if (vm.unsaved) return;
@@ -216,7 +170,7 @@ class _EditorState extends ConsumerState<_Editor> {
             .nonNulls
             .toList();
         Future.microtask(() {
-          if (mounted && !choosing && packages) assign(hashes);
+          if (mounted && !choosing && packages) vm.assign(hashes);
         });
       }
     });
@@ -466,11 +420,7 @@ class _EditorState extends ConsumerState<_Editor> {
                                   unified.every((r) => r.action == action),
                               busy || unified.isEmpty
                                   ? null
-                                  : () => vm.edit(() {
-                                      for (final row in unified) {
-                                        row.action = action;
-                                      }
-                                    }),
+                                  : () => vm.setAction(action),
                             ),
                         ],
                       ),
@@ -583,7 +533,7 @@ class _EditorState extends ConsumerState<_Editor> {
           candidates: rows.first.candidates(vm.library, vm.appId),
           selected: mixed ? const {} : hashes,
           multiple: multiple,
-          onSelect: shared.isEmpty ? null : (p) => assign([p.hash]),
+          onSelect: shared.isEmpty ? null : (p) => vm.assign([p.hash]),
         ),
         FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
         if (multiple)

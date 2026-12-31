@@ -130,6 +130,8 @@ class LibraryViewModel extends AsyncNotifier<LibraryState> {
   int? owner(Identity id) => _repo.owner(id);
   void Function() retain(String hash) => _repo.retain(hash);
   Set<String> get protected => _repo.protected;
+  Set<int> get draftIds =>
+      ref.read(localRepositories).requireValue.publishing.draftIds;
   bool hasDraft(int id) =>
       ref.read(localRepositories).requireValue.publishing.has(id);
   List<LocalPackage> preview(Policy policy) => _repo.preview(policy);

@@ -41,9 +41,16 @@ class TargetCheck {
   final String notes;
   final List<String> errors;
   final bool skip, unverified;
+  final _imageDigests = <String, ({String data, String digest})>{};
+
   String imageDigest(String key) {
+    final data = extras[key]!;
+    final cached = _imageDigests[key];
+    if (cached != null && cached.data == data) return cached.digest;
     try {
-      return sha256.convert(base64Decode(extras[key]!)).toString();
+      final digest = sha256.convert(base64Decode(data)).toString();
+      _imageDigests[key] = (data: data, digest: digest);
+      return digest;
     } on FormatException {
       return '图片损坏，请重新选择';
     }
@@ -145,6 +152,7 @@ class PublishRepository {
   final Future<PackageInfo> Function(String, String) _reader;
   Accounts get accounts => _store.accounts.snapshot({});
   Library get library => _store.snapshot();
+  Set<int> get draftIds => _store.drafts.appIds;
   bool has(int id) => _store.drafts.has(id);
   PublishDraft read(int id) => _store.drafts.read(id);
 

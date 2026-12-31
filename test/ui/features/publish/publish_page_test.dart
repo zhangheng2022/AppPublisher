@@ -98,12 +98,8 @@ void draftTests() {
     final links = f.accounts.state.links;
     vm.useVerified([links.first]);
     final file = f.repo.library.packages.single;
-    vm.applyGroup(
-      identity: file.info.identity,
-      selected: {links.first.id},
-      hashes: [file.hash],
-      action: PublishAction.automatic,
-    );
+    vm.assign([file.hash]);
+    vm.setAction(PublishAction.automatic);
     vm.useVerified(links);
     final rows = f.repo.read(1).rows;
     expect(rows.map((r) => r.first), [file.hash, file.hash]);
@@ -144,7 +140,8 @@ void draftTests() {
     one.save();
     expect(f.repo.read(1).notes, '待恢复的输入');
     final link = one.accounts.links.first;
-    one.select(link, one.accounts.find(link.accountId)!);
+    one.useVerified([link]);
+    one.assign([one.library.forApp(1).first.hash]);
     final checking = one.check();
     one.leave();
     await checking;
@@ -155,6 +152,28 @@ void draftTests() {
     expect(f.repo.read(2).notes, '第二款应用');
   });
 
+  test('移除、清空和更换范围释放旧渠道资料，未保存草稿仍在首页集合中', () async {
+    final vm = PublishViewModel(f.repo, 1, () {});
+    addTearDown(vm.dispose);
+    final links = f.accounts.state.links;
+    vm.useVerified(links);
+    final row = vm.draft.rows.first;
+    await vm.loadMaterials(row);
+    expect(vm.materials, contains(row));
+    vm.remove(row);
+    expect(vm.materials, isNot(contains(row)));
+    await vm.loadMaterials(vm.draft.rows.single);
+    vm.useVerified([links.first]);
+    expect(vm.materials, isEmpty);
+    await vm.loadMaterials(vm.draft.rows.single);
+    vm.clear();
+    expect(vm.materials, isEmpty);
+    expect(f.repo.draftIds, isEmpty);
+    vm.editNotes('待保存');
+    expect(f.repo.draftIds, {1});
+    vm.save();
+    expect(f.repo.draftIds, isEmpty);
+  });
   test('只改通用说明不写目标，混合输入与失败重试保留全部资料', () async {
     final vm = PublishViewModel(f.repo, 1, () {});
     addTearDown(vm.dispose);
@@ -199,7 +218,8 @@ void draftTests() {
     addTearDown(vm.dispose);
     await vm.prepare();
     final link = vm.accounts.links.first;
-    vm.select(link, vm.accounts.find(link.accountId)!);
+    vm.useVerified([link]);
+    vm.assign([vm.library.forApp(1).first.hash]);
     final row = vm.draft.rows.single;
     vm.edit(() => row.first = newer.hash);
     f.store.tasks.db.execute(
@@ -227,7 +247,7 @@ void draftTests() {
     await vm.prepare();
     final old = vm.accounts.links.first;
     final account = vm.accounts.find(old.accountId)!;
-    vm.select(old, account);
+    vm.useVerified([old]);
     vm.edit(() => vm.draft.rows.single.notes = '独立说明');
     f.store.accounts.bind(
       account,
@@ -239,12 +259,13 @@ void draftTests() {
     vm.refresh();
     final next = vm.accounts.forAccount(account.id).single;
     expect(next.id, isNot(old.id));
-    vm.select(next, account);
+    vm.assign([vm.library.packages.first.hash]);
+    expect(vm.message, contains('绑定已变化'));
     expect(vm.draft.rows.single.linkId, old.id);
     expect(vm.unsaved, isFalse);
     expect(f.repo.read(1).rows.single.notes, '独立说明');
     vm.remove(vm.draft.rows.single);
-    vm.select(next, account);
+    vm.useVerified([next]);
     expect(f.repo.read(1).rows.single.linkId, next.id);
   });
 
@@ -268,17 +289,13 @@ void draftTests() {
     );
     final next = await f.add('v26.apk', apk(version: '2.6', code: 26));
     var vm = PublishViewModel(f.repo, 1, () {});
-    final ids = {a.linkId, b.linkId};
-    final result = vm.applyGroup(
-      identity: a.identity,
-      selected: ids,
-      hashes: [next.hash],
-      action: PublishAction.automatic,
-      followPackage: {a.linkId},
-      followAction: {b.linkId},
-    );
-    expect(result.first, contains('保留单独设置的发布方式'));
-    expect(result.last, contains('保留独立安装包'));
+    vm.edit(() {
+      vm.draft.rows.first.packageOverride = false;
+      vm.draft.rows.last.actionOverride = false;
+    });
+    vm.assign([next.hash]);
+    expect(vm.message, contains('保留独立安装包'));
+    vm.setAction(PublishAction.automatic);
     vm.dispose();
     await f.local.close();
     f.open();
@@ -300,39 +317,20 @@ void draftTests() {
       ...apk(),
       'lib/arm64-v8a/a.so': [2],
     });
-    vm.applyGroup(
-      identity: a.identity,
-      selected: ids,
-      hashes: [left.hash, right.hash],
-      action: PublishAction.manual,
-    );
+    vm.assign([right.hash, left.hash]);
     expect(rows.first.hashes, [left.hash, right.hash]);
     expect(rows.first.action, PublishAction.upload);
     expect(rows.last.action, PublishAction.automatic);
     expect(rows.last.hashes, [old.hash]);
-    final incomplete = vm.applyGroup(
-      identity: a.identity,
-      selected: {a.linkId},
-      hashes: [left.hash],
-      action: null,
-    );
-    expect(incomplete.single, contains('已保留双包'));
+    vm.assign([left.hash]);
+    expect(vm.message, contains('已保留双包'));
     expect(f.repo.read(1).rows.first.hashes, [left.hash, right.hash]);
     final invalid = await f.add('bad64.apk', {
       ...apk(version: '2.6', code: 26),
       'lib/arm64-v8a/a.so': [1],
     });
-    expect(
-      vm
-          .applyGroup(
-            identity: a.identity,
-            selected: ids,
-            hashes: [left.hash, invalid.hash],
-            action: null,
-          )
-          .single,
-      contains('不匹配'),
-    );
+    vm.assign([left.hash, invalid.hash]);
+    expect(vm.message, contains('不匹配'));
     expect(f.repo.read(1).rows.first.hashes, [left.hash, right.hash]);
     expect(f.packages.protected, containsAll([left.hash, right.hash]));
   });
@@ -406,41 +404,22 @@ void draftTests() {
           l.target.identity == primary.info.identity &&
           f.repo.accounts.find(l.accountId)!.market == Market.huawei,
     );
-    final both = {link.id, target.linkId};
-    vm.applyGroup(
-      identity: primary.info.identity,
-      selected: both,
-      hashes: [primary.hash],
-      action: PublishAction.upload,
+    vm.useVerified([link]);
+    final before = vm.draft.revision;
+    vm.assign([other.hash]);
+    expect(vm.draft.revision, before);
+    final next = f.repo.accounts.links.singleWhere(
+      (l) => l.id == target.linkId,
     );
-    expect(vm.draft.rows.single.linkId, link.id);
-    vm.applyGroup(
-      identity: target.identity,
-      selected: both,
-      hashes: [other.hash],
-      action: PublishAction.automatic,
-    );
-    expect(vm.draft.rows.last.linkId, target.linkId);
-    expect(vm.draft.rows.first.action, PublishAction.upload);
+    vm.useVerified([link, next]);
+    final rev = vm.draft.revision;
+    vm.assign([other.hash, primary.hash]);
+    expect(vm.draft.revision, rev + 1);
+    expect(vm.draft.rows.map((r) => r.first), [primary.hash, other.hash]);
     final stale = await f.add('stale.apk', apk(version: '2.7', code: 27));
     f.packages.clean({stale.hash});
-    final revision = vm.draft.revision;
-    for (final hash in [stale.hash, other.hash]) {
-      vm.applyGroup(
-        identity: primary.info.identity,
-        selected: both,
-        hashes: [hash],
-        action: PublishAction.manual,
-      );
-      expect(vm.draft.revision, revision);
-    }
-    vm.applyGroup(
-      identity: target.identity,
-      selected: {-1},
-      hashes: [],
-      action: PublishAction.upload,
-    );
-    expect(f.repo.read(1).revision, revision);
+    vm.assign([stale.hash]);
+    expect(f.repo.read(1).revision, rev + 1);
   });
 
   testWidgets('键盘批量选包和渠道，更新说明未填写时从预检定位并获得输入焦点', (tester) async {
@@ -495,7 +474,17 @@ void draftTests() {
     addTearDown(vm.dispose);
     await vm.prepare();
     final link = vm.accounts.links.first;
-    vm.select(link, vm.accounts.find(link.accountId)!);
+    vm.useVerified([link]);
+    vm.assign([vm.library.forApp(1).first.hash]);
+    await vm.check();
+    final checked = vm.report!.included.single;
+    checked.extras['icon'] = samplePng(64, 64);
+    final digest = checked.imageDigest('icon');
+    expect(checked.imageDigest('icon'), same(digest));
+    checked.extras['icon'] = samplePng(32, 32);
+    expect(checked.imageDigest('icon'), isNot(digest));
+    checked.extras['icon'] = '!!';
+    expect(checked.imageDigest('icon'), contains('损坏'));
     await vm.check();
     vm.acknowledge(signatureRisk: true);
     await Future.wait([vm.confirm(), vm.confirm()]);

@@ -29,6 +29,9 @@ class HomePage extends ConsumerWidget {
       stream: queue?.updates,
       builder: (context, _) {
         final active = queue?.activeByApp();
+        final drafts = library == null || library.apps.isEmpty
+            ? const <int>{}
+            : vm.draftIds;
         return PublisherPage(
           title: '应用管理',
           actions: library == null
@@ -83,7 +86,7 @@ class HomePage extends ConsumerWidget {
                             .toList() ??
                         [];
                     final batch = active?[id];
-                    final draft = vm.hasDraft(id);
+                    final draft = drafts.contains(id);
                     final icon = library
                         .forApp(id)
                         .map((p) => p.info.icon)
