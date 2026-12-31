@@ -31,7 +31,7 @@ class PackageStore {
   late final accounts = AccountStore(_db, transaction);
   late final drafts = DraftStore(_db);
   late final bool upgraded;
-  late final tasks = TaskStore(_db);
+  late final tasks = TaskStore(_db, p.join(root.path, 'library.sqlite'));
 
   T transaction<T>(T Function() action) {
     _db.execute('BEGIN IMMEDIATE');
@@ -69,6 +69,7 @@ class PackageStore {
   }
 
   void close() {
+    tasks.clearVersions();
     _db.close();
     _lock.closeSync();
   }

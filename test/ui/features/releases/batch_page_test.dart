@@ -47,6 +47,17 @@ void main() {
     expect(find.text('应用管理'), findsWidgets);
     await t.tap(find.text('发布记录').first);
     await t.pumpAndSettle();
+    for (
+      var i = 0;
+      i < 100 && find.textContaining('正在读取版本').evaluate().isNotEmpty;
+      i++
+    ) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
     final damaged = find.textContaining('版本记录异常');
     await t.ensureVisible(damaged);
     await t.pumpAndSettle();

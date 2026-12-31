@@ -41,6 +41,13 @@ class DraftStore {
         1,
       ]).isNotEmpty;
 
+  int revision(int id) =>
+      _db.select('SELECT revision FROM drafts WHERE app=? AND live=1', [
+            id,
+          ]).firstOrNull?['revision']
+          as int? ??
+      0;
+
   PublishDraft read(int id) {
     final d = _db.select('SELECT * FROM drafts WHERE app=? AND live=?', [
       id,
@@ -80,7 +87,7 @@ class DraftStore {
   }
 
   // Called inside the same transaction as the queue handoff, if any.
-  void write(PublishDraft d) {
+  void write(PublishDraft d, {bool notesOnly = false}) {
     if (_db.select('SELECT 1 FROM retired_apps WHERE app=?', [
       d.appId,
     ]).isNotEmpty) {
@@ -92,6 +99,7 @@ class DraftStore {
       [d.notes, d.appId, d.revision, 1],
     );
     if (_db.updatedRows != 1) throw const DraftError('草稿已变化，请重新打开');
+    if (notesOnly) return;
     _db.execute('DELETE FROM draft_targets WHERE app=? AND live=?', [
       d.appId,
       1,

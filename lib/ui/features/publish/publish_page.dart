@@ -499,9 +499,7 @@ class _EditorState extends ConsumerState<_Editor> {
                       control: .managed(
                         initial: TextEditingValue(text: draft.notes),
                         onChange: (v) {
-                          if (v.text != draft.notes) {
-                            vm.edit(() => draft.notes = v.text, typing: true);
-                          }
+                          vm.editNotes(v.text);
                         },
                       ),
                     ),

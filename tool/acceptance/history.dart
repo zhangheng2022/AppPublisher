@@ -60,6 +60,8 @@ void main() {
       for (final app in [null, 1]) {
         final samples = <int>[];
         final summaries = <int>[];
+        final loads = <int>[];
+        final cached = <int>[];
         for (int i = 0; i < 6; i++) {
           final sw = Stopwatch()..start();
           final rows = tasks.batches(app: app);
@@ -80,18 +82,29 @@ void main() {
             status: '提审已受理',
           );
           if (i > 0) summaries.add(sw.elapsedMicroseconds);
+          final ids = [for (final b in page.visible) b.id];
+          tasks.clearVersions();
+          sw.reset();
+          final versions = await tasks.versions(ids);
+          if (i > 0) loads.add(sw.elapsedMicroseconds);
+          sw.reset();
+          final again = await tasks.versions(ids);
+          if (i > 0) cached.add(sw.elapsedMicroseconds);
+          expect(again, same(versions));
           expect(page.matched, count);
           expect(page.visible.map((b) => b.id), rows.take(20).map((b) => b.id));
           for (final b in page.visible) {
             final original = rows[count - b.id];
             expect(b.summary, original.summary);
-            expect(page.versions[b.id], original.jobs.first.version);
+            expect(versions[b.id], original.jobs.first.version);
           }
         }
         samples.sort();
         summaries.sort();
+        loads.sort();
+        cached.sort();
         stdout.writeln(
-          'history count=$count app=$app medianUs=${samples[2]} maxUs=${samples.last} summaryMedianUs=${summaries[2]}',
+          'history count=$count app=$app medianUs=${samples[2]} maxUs=${samples.last} summaryMedianUs=${summaries[2]} versionMedianUs=${loads[2]} cachedMedianUs=${cached[2]}',
         );
       }
     }

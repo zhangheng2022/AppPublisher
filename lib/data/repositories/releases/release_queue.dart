@@ -33,7 +33,17 @@ class ReleaseQueue {
   TaskStore get tasks => _store.tasks;
   int get now => clock().millisecondsSinceEpoch;
   final _updates = StreamController<int?>.broadcast();
-  // Only persisted status changes identify a batch. Progress ticks just refresh the UI.
+  final _progress =
+      StreamController<
+        ({int id, int attempt, String hash, int bytes})
+      >.broadcast();
+  Stream<int> progress(ReleaseTask job, TransferFile file) => _progress.stream
+      .where(
+        (e) =>
+            e.id == job.id && e.attempt == job.attempt && e.hash == file.hash,
+      )
+      .map((e) => e.bytes);
+
   Stream<int?> get updates => _updates.stream;
   Timer? _timer;
   bool _closed = false, _busy = false, _recovered = false;
@@ -66,6 +76,7 @@ class ReleaseQueue {
       client.close();
     }
     tasks.onQueued = null;
+    _progress.close();
     _updates.close();
   }
 
@@ -95,6 +106,8 @@ class ReleaseQueue {
   ReleaseBatch? batch(int id) => tasks.batches(id: id).firstOrNull;
   BatchSummary? summary(int id) => tasks.summaries(batch: id).firstOrNull;
   List<BatchSummary> appHistory(int? appId) => tasks.summaries(app: appId);
+  Future<Map<int, String>> versions(List<BatchSummary> visible) =>
+      tasks.versions([for (final b in visible) b.id]);
   void deleteBatches(Set<int> ids) {
     if (_closed || _updating) throw const DraftError('队列暂不可用，请稍后重试');
     _store.transaction(() {
@@ -136,7 +149,6 @@ class ReleaseQueue {
     Map<int, String> apps,
     Set<Market> channels,
     List<BatchSummary> visible,
-    Map<int, String> versions,
   })
   historyPage({
     int? appId,
@@ -190,7 +202,6 @@ class ReleaseQueue {
       apps: apps,
       channels: channels,
       visible: rows,
-      versions: tasks.versions(rows.map((b) => b.id).toList()),
     );
   }
 

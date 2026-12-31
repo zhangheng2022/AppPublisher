@@ -152,15 +152,15 @@ class PublishRepository {
   void markEdited(PublishDraft draft) => _store.drafts.unsaved.add(draft);
   void discardEdits(PublishDraft draft) => _store.drafts.unsaved.remove(draft);
 
-  void _writeDraft(PublishDraft draft) {
+  void _writeDraft(PublishDraft draft, {bool notesOnly = false}) {
     if (draft.rows.any((row) => unsafeTestNote(row.extras['test_desc']))) {
       throw const DraftError(unsafeTestNoteMessage);
     }
-    _store.drafts.write(draft);
+    _store.drafts.write(draft, notesOnly: notesOnly);
   }
 
-  void save(PublishDraft draft) {
-    _store.transaction(() => _writeDraft(draft));
+  void save(PublishDraft draft, {bool notesOnly = false}) {
+    _store.transaction(() => _writeDraft(draft, notesOnly: notesOnly));
     draft.revision++;
     discardEdits(draft);
   }
@@ -379,7 +379,7 @@ class PublishRepository {
       final p = before.find(hash);
       if (p != null && p.appId == appId) checks[hash] = await _inspect(p);
     }
-    if (read(appId).revision != draft.revision) {
+    if (_store.drafts.revision(appId) != draft.revision) {
       throw const DraftError('预检期间草稿已变化，请重新检查');
     }
     final metadata = accounts;
@@ -494,7 +494,7 @@ class PublishRepository {
         r.errors.add('无法核对线上版本或资料');
       }
     }
-    if (read(appId).revision != draft.revision) {
+    if (_store.drafts.revision(appId) != draft.revision) {
       throw const DraftError('预检期间草稿已变化');
     }
     final latest = accounts;

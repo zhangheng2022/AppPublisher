@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:sqlite3/sqlite3.dart';
 
@@ -8,7 +9,15 @@ import '../../models/review.dart';
 import '../../models/release_tasks.dart';
 
 class TaskStore {
-  TaskStore(this.db);
+  TaskStore(this.db, this._path) {
+    db.updatesSync.listen((event) {
+      if (event.tableName == 'mock_confirmations' ||
+          event.tableName == 'release_batches') {
+        clearVersions();
+      }
+    });
+  }
+  final String _path;
   final Database db;
   void Function()? onQueued;
 
@@ -571,21 +580,54 @@ class TaskStore {
     return result;
   }
 
-  // Only visible batches need versions from the potentially large confirmation.
-  Map<int, String> versions(List<int> ids) {
-    if (ids.isEmpty) return {};
-    final versions = <int, Set<String>>{};
-    for (final r in db.select('''
-      SELECT j.batch,CASE WHEN json_valid(c.payload) THEN json_extract(c.payload,'\$.targets[' || j.slot || '].files[0].version') END AS version
-      FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch
-      WHERE j.batch IN (${List.filled(ids.length, '?').join(',')})
-      ORDER BY j.batch,j.slot''', ids)) {
-      final value = r['version'];
-      (versions[r['batch'] as int] ??= {}).add(
-        value is String && value.isNotEmpty ? value : '版本记录异常',
-      );
+  // Immutable confirmation snapshots. Keep at most eight visible pages per library.
+  final _versions = <String, Future<Map<int, String>>>{};
+  void clearVersions() => _versions.clear();
+
+  Future<Map<int, String>> versions(List<int> ids) {
+    final key = ids.join(',');
+    final cached = _versions[key];
+    if (cached != null) return cached;
+    if (_versions.length >= 8) _versions.remove(_versions.keys.first);
+    final result = _loadVersions(_path, ids);
+    _versions[key] = result;
+    result.onError((Object error, StackTrace trace) {
+      if (_versions[key] == result) _versions.remove(key);
+      return <int, String>{};
+    });
+    return result;
+  }
+
+  static Future<Map<int, String>> _loadVersions(String path, List<int> ids) =>
+      Isolate.run(() => _readVersions(path, ids));
+
+  static Map<int, String> _readVersions(String path, List<int> ids) {
+    final reader = sqlite3.open(path, mode: OpenMode.readOnly);
+    try {
+      reader.execute('PRAGMA busy_timeout=250');
+      // Release the read lock between batches so uploads can commit.
+      final query = reader.prepare('''SELECT CASE WHEN json_valid(c.payload)
+        THEN json_extract(c.payload,'\$.targets[' || j.slot || '].files[0].version') END AS version
+        FROM release_jobs j JOIN mock_confirmations c ON c.id=j.batch
+        JOIN release_batches b ON b.id=j.batch
+        WHERE j.batch=? AND b.hidden=0 ORDER BY j.slot''');
+      try {
+        final versions = <int, String>{};
+        for (final id in ids) {
+          final values = <String>{};
+          for (final row in query.select([id])) {
+            final value = row['version'];
+            values.add(value is String && value.isNotEmpty ? value : '版本记录异常');
+          }
+          if (values.isNotEmpty) versions[id] = values.join(' / ');
+        }
+        return versions;
+      } finally {
+        query.close();
+      }
+    } finally {
+      reader.close();
     }
-    return versions.map((id, values) => MapEntry(id, values.join(' / ')));
   }
 
   List<ReleaseBatch> batches({int? id, int? app}) {
@@ -639,6 +681,45 @@ class TaskStore {
     ))
       (at: r['at'] as int, text: r['detail'] as String),
   ];
+
+  // Called in the same transaction as the authorization and binding check.
+  bool saveProgress(
+    ReleaseTask job,
+    TransferFile file,
+    int bytes, {
+    required int attempt,
+    required int revision,
+  }) {
+    if (bytes < 0 || bytes > file.size) return false;
+    db.execute(
+      """
+      UPDATE release_files SET offset=?
+      WHERE job=? AND position=? AND hash=? AND size=? AND receipt IS NULL
+        AND offset<=? AND EXISTS (
+          SELECT 1 FROM release_jobs j JOIN release_batches b ON b.id=j.batch
+          WHERE j.id=release_files.job AND j.batch=? AND j.attempt=? AND j.revision=?
+          AND j.phase='sending' AND j.paused=0 AND j.stopped=0 AND b.paused=0 AND b.hidden=0)
+    """,
+      [
+        bytes,
+        job.id,
+        job.files.indexOf(file),
+        file.hash,
+        file.size,
+        bytes,
+        job.batch,
+        attempt,
+        revision,
+      ],
+    );
+    if (db.updatedRows != 1) return false;
+    db.execute(
+      'UPDATE release_jobs SET revision=revision+1 WHERE id=? AND revision=?',
+      [job.id, revision],
+    );
+    if (db.updatedRows != 1) throw const DraftError('任务状态已变化，请刷新');
+    return true;
+  }
 
   void save(ReleaseTask j, int at, [String? event]) {
     db.execute(

@@ -292,18 +292,28 @@ extension LiveQueue on ReleaseQueue {
         }
       }
       int last = 0;
+      int? sendingRevision;
       void progress(TransferFile f, int bytes) {
-        if (now - last < 250 && !_closed && !api.closed) return;
-        api.guard();
-        last = now;
-        final active = tasks.job(j.id);
-        if (active.phase != TaskPhase.sending ||
-            active.stopped ||
-            active.held) {
+        final revision = sendingRevision;
+        if (_closed || revision == null || now - last < 250 && !api.closed) {
           return;
         }
-        active.files.singleWhere((v) => v.hash == f.hash).offset = bytes;
-        _save(active);
+        last = now;
+        final attempt = j.attempt + 1;
+        final saved = _store.transaction(() {
+          api.guard();
+          require(_identityIssue(j) == null, '账号或绑定已变化，请重新核对');
+          return tasks.saveProgress(
+            j,
+            f,
+            bytes,
+            attempt: attempt,
+            revision: revision,
+          );
+        });
+        if (!saved) return;
+        sendingRevision = revision + 1;
+        _progress.add((id: j.id, attempt: attempt, hash: f.hash, bytes: bytes));
       }
 
       final bodies = [
@@ -357,6 +367,7 @@ extension LiveQueue on ReleaseQueue {
             TaskPhase.sending,
             review ? '真实更新及提审已启动' : '正在发送文件，请等待商店回执',
           );
+          sendingRevision = current.revision + 1;
         } else {
           require(current.phase == TaskPhase.sending);
           if (preparesReview && api.submitting) {

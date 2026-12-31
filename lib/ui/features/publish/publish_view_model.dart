@@ -176,7 +176,16 @@ class PublishViewModel extends ChangeNotifier {
     _markEdited(typing: typing);
   }
 
-  void _markEdited({bool typing = false}) {
+  bool _notesOnly = false;
+  void editNotes(String notes) {
+    if (busy || notes == draft.notes) return;
+    draft.notes = notes;
+    _markEdited(typing: true, notesOnly: true);
+  }
+
+  void _markEdited({bool typing = false, bool notesOnly = false}) {
+    // Never skip an earlier target edit that is pending or failed to save.
+    _notesOnly = notesOnly && (!unsaved || _notesOnly);
     signature = versions = resumeDraft = apkIcon = false;
     message = null;
     report = null;
@@ -194,7 +203,7 @@ class PublishViewModel extends ChangeNotifier {
     _pending?.cancel();
     if (!unsaved) return;
     try {
-      repo.save(draft);
+      repo.save(draft, notesOnly: _notesOnly);
       error = null;
       _changed();
     } catch (e) {

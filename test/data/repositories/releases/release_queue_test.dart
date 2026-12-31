@@ -33,6 +33,58 @@ void main() {
   });
   tearDown(() => f.dispose());
 
+  test('版本读取合并并发请求，快照变化或隐藏后不能命中旧版本', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    final pending = q.tasks.versions([1]);
+    expect(q.tasks.versions([1]), same(pending));
+    final saved = f.repo.read(1)..notes = '并发保存';
+    f.repo.save(saved);
+    expect((await pending)[1], file.info.version);
+    expect(q.tasks.versions([1]), same(pending));
+    q.tasks.db.execute("UPDATE mock_confirmations SET payload='{' WHERE id=1");
+    expect((await q.tasks.versions([1]))[1], '版本记录异常');
+    q.tasks.db.execute('UPDATE release_batches SET hidden=1 WHERE id=1');
+    expect(await q.tasks.versions([1]), isEmpty);
+  });
+
+  test('进度只更新本次发送的指定文件，暂停、停止、回执及迟到回调不写入', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    final db = q.tasks.db;
+    db.execute("UPDATE release_jobs SET phase='sending',attempt=1");
+    final j = q.tasks.job(1);
+    final target = j.files.single;
+    bool save(int bytes, {int? revision, int attempt = 1}) =>
+        q.tasks.saveProgress(
+          j,
+          target,
+          bytes,
+          attempt: attempt,
+          revision: revision ?? j.revision,
+        );
+    expect(save(1), isTrue);
+    final current = j.revision + 1;
+    expect(save(2), isFalse);
+    expect(save(2, revision: current, attempt: 2), isFalse);
+    expect(save(0, revision: current), isFalse);
+    expect(save(target.size + 1, revision: current), isFalse);
+    for (final change in [
+      "release_batches SET paused=1",
+      "release_jobs SET paused=1",
+      "release_jobs SET stopped=1",
+      "release_jobs SET phase='unknown'",
+      "release_files SET receipt='ok'",
+      "release_files SET size=size+1",
+    ]) {
+      db.execute('SAVEPOINT change');
+      db.execute('UPDATE $change');
+      expect(save(2, revision: current), isFalse, reason: change);
+      db.execute('ROLLBACK TO change');
+      db.execute('RELEASE change');
+    }
+    expect(q.tasks.job(1).files.single.offset, 1);
+    expect(q.tasks.job(1).revision, current);
+  });
+
   test('批量删除复核整批并回滚，软删除保留快照、草稿和缓存', () async {
     await enqueue([await f.bind(Market.huawei, file)]);
     fillHistory(f, 3);
@@ -98,7 +150,7 @@ void main() {
     expect(page.states, {label: 1});
     expect(page.visible.single.jobs, hasLength(2));
     expect(page.visible.single.summary, latest.summary);
-    expect(page.versions[1], first.version);
+    expect((await q.tasks.versions([1]))[1], first.version);
     expect(
       q.historyPage(market: latest.jobs.last.market, status: label).visible,
       isEmpty,
@@ -122,13 +174,19 @@ void main() {
     expect(page.visible.first.id, 21);
     expect(page.pending, 1);
     expect(q.historyPage(appId: 1).active?.id, 1);
-    expect(page.versions, hasLength(20));
+    expect(
+      await q.tasks.versions([for (final b in page.visible) b.id]),
+      hasLength(20),
+    );
     final todo = q.historyPage(group: BatchGroup.attention);
     expect(todo.visible.single.id, 1);
     expect(q.historyPage(group: BatchGroup.finished).matched, 0);
     expect(q.historyPage(group: BatchGroup.running).matched, 20);
     final last = q.historyPage(page: 1);
-    expect(last.versions.keys, [1]);
+    expect(
+      (await q.tasks.versions([for (final b in last.visible) b.id])).keys,
+      [1],
+    );
     final filtered = q.historyPage(
       page: 1,
       status: last.visible.single.jobs.single.status,

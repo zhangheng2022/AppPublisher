@@ -137,13 +137,25 @@ class _JobState extends State<JobPanel> {
           ),
           if (j.input['reuseBuild'] != null)
             Text('复用 Apple 构建 ID ${j.input["reuseBuild"]}，本地文件仅用于核对')
-          else if (j.review == null) ...[
-            FDeterminateProgress(value: f.offset / f.size),
-            Text(
-              '${fileSize(f.offset)} / ${fileSize(f.size)} · ${(100 * f.offset / f.size).floor()}%${f.receipt == null ? "" : " · 商店已接收"}${f.expires == null ? "" : " · ${f.expired(q.now) ? "已过期" : "有效至 ${releaseDate(f.expires!)}"}"}',
-              style: quiet,
+          else if (j.review == null)
+            StreamBuilder<int>(
+              key: ValueKey((j.id, j.attempt, j.phase, f.hash)),
+              stream: j.phase == TaskPhase.sending ? q.progress(j, f) : null,
+              builder: (context, snapshot) {
+                final offset = snapshot.data ?? f.offset;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    FDeterminateProgress(value: offset / f.size),
+                    Text(
+                      '${fileSize(offset)} / ${fileSize(f.size)} · ${(100 * offset / f.size).floor()}%${f.receipt == null ? "" : " · 商店已接收"}${f.expires == null ? "" : " · ${f.expired(q.now) ? "已过期" : "有效至 ${releaseDate(f.expires!)}"}"}',
+                      style: quiet,
+                    ),
+                  ],
+                );
+              },
             ),
-          ],
         ],
         if (j.receipt != null) Text('商店申请编号 · ${j.receipt}', style: quiet),
         if (j.review != null) ReviewPanel(q, j, history, key: ValueKey(j.id)),

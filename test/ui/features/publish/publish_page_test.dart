@@ -155,6 +155,43 @@ void draftTests() {
     expect(f.repo.read(2).notes, '第二款应用');
   });
 
+  test('只改通用说明不写目标，混合输入与失败重试保留全部资料', () async {
+    final vm = PublishViewModel(f.repo, 1, () {});
+    addTearDown(vm.dispose);
+    vm.useVerified([f.accounts.state.links.first]);
+    final row = vm.draft.rows.single;
+    final image = samplePng(128, 128);
+    vm.edit(() => row.extras['icon'] = image);
+    final rev = vm.draft.revision;
+    final db = f.store.tasks.db;
+    final writes = <String>[];
+    final changes = db.updatesSync.listen((e) => writes.add(e.tableName));
+    addTearDown(changes.cancel);
+    vm.editNotes('通用说明');
+    vm.editNotes('修改后的通用说明');
+    vm.save();
+    expect(writes, isNot(contains('draft_targets')));
+    expect(f.store.drafts.revision(1), rev + 1);
+    expect(f.repo.read(1).rows.single.extras['icon'], image);
+    vm.edit(() => row.notes = '独立内容', typing: true);
+    vm.editNotes('再次编辑');
+    db.execute(
+      "CREATE TRIGGER fail BEFORE DELETE ON draft_targets BEGIN SELECT RAISE(ABORT,'full'); END",
+    );
+    vm.save();
+    expect(vm.unsaved, isTrue);
+    db.execute('DROP TRIGGER fail');
+    vm.editNotes('重试');
+    vm.save();
+    expect(f.repo.read(1).rows.single.notes, '独立内容');
+    expect(f.repo.read(1).notes, '重试');
+    vm.editNotes('冲突');
+    f.repo.save(f.repo.read(1)..notes = '其他窗口');
+    vm.save();
+    expect(vm.unsaved, isTrue);
+    expect(f.repo.read(1).notes, '其他窗口');
+  });
+
   test('保存失败的选包跨页仍受保护，重试后只保留当前引用', () async {
     final old = f.repo.library.packages.single;
     final newer = await f.add('next.apk', apk(version: '2.6', code: 26));

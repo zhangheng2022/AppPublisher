@@ -52,7 +52,6 @@ class _QueueListState extends ConsumerState<QueueList> {
           :apps,
           :channels,
           :visible,
-          :versions,
         ) = q.historyPage(
           appId: appId,
           app: app,
@@ -61,6 +60,18 @@ class _QueueListState extends ConsumerState<QueueList> {
           group: group,
           filters: filters || appId == null && status != null,
           page: page,
+        );
+        final versions = visible.isEmpty ? null : q.versions(visible);
+        Widget title(BatchSummary b, {TextStyle? style}) => FutureBuilder(
+          key: ValueKey((versions, b.id)),
+          future: versions,
+          builder: (context, result) {
+            final version = result.hasError
+                ? '版本读取失败，请刷新'
+                : result.data?[b.id] ?? '正在读取版本…';
+            final prefix = appId == null || selecting ? '${b.name} · ' : '';
+            return Text('$prefix$version  #${b.id}', style: style, maxLines: 5);
+          },
         );
         final header = widget.headerBuilder?.call(active);
         final eligible = visible.where((b) => b.canDelete).toList();
@@ -224,6 +235,13 @@ class _QueueListState extends ConsumerState<QueueList> {
                       ),
                   ]),
                 const SizedBox(height: 12),
+                if (versions != null)
+                  FutureBuilder(
+                    future: versions,
+                    builder: (context, result) => result.hasError
+                        ? OptionButton('重新读取版本', false, () => setState(() {}))
+                        : const SizedBox.shrink(),
+                  ),
                 if (matched == 0) const Text('没有符合条件的批次，请调整筛选。'),
               ],
               if (q.error case final String error) retryItem(error, q.restart),
@@ -310,10 +328,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                         key: ValueKey(b.id),
                         enabled: b.canDelete,
                         value: b.canDelete && selected.contains(b.id),
-                        label: Text(
-                          '${b.name} · ${versions[b.id] ?? "版本记录异常"}  #${b.id}',
-                          maxLines: 5,
-                        ),
+                        label: title(b),
                         description: Text(
                           '${releaseDate(b.created)} · ${b.channels} · ${b.summary}${b.canDelete ? "" : " · 未结束，无法删除"}',
                           maxLines: 6,
@@ -332,7 +347,16 @@ class _QueueListState extends ConsumerState<QueueList> {
                 ItemCard(
                   children: [
                     for (final b in visible)
-                      _batch(context, b, versions[b.id] ?? '版本记录异常'),
+                      _batch(
+                        context,
+                        b,
+                        title(
+                          b,
+                          style: context.theme.typography.body.md.copyWith(
+                            fontWeight: .w600,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
             ],
@@ -342,16 +366,12 @@ class _QueueListState extends ConsumerState<QueueList> {
     );
   }
 
-  Widget _batch(BuildContext context, BatchSummary b, String version) {
+  Widget _batch(BuildContext context, BatchSummary b, Widget title) {
     final theme = context.theme;
     final muted = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
     );
-    final title = Text(
-      appId == null ? '${b.name} · $version  #${b.id}' : '$version  #${b.id}',
-      style: theme.typography.body.md.copyWith(fontWeight: .w600),
-      maxLines: 5,
-    );
+
     final channels = Text(
       '${b.jobs.length} 个目标 · ${b.channels}',
       style: muted,
