@@ -15,7 +15,7 @@ Use the Client ID and Client Secret. Match package name and app ID. Under **商�
 
 Review category, privacy policy, description and copyright details. Complete any conditional fields flagged by preflight, especially electronic copyright. Check test instructions and keep keys and passwords out of release notes and feedback.
 
-Test instructions are saved in local drafts. Keep passwords, keys and temporary links out of this field. If saving pauses, remove the flagged text.
+Test instructions are saved in local drafts. Keep passwords, keys and temporary links out of this field. If saving pauses, remove the flagged text. Only “无需测试账号” (no test account needed) is reused when restoring a rejected submission.
 
 ## Before submitting
 

@@ -21,6 +21,9 @@ final _sensitiveNote = RegExp(
   r'(?:密码|口令|密钥|验证码|password|passwd|secret|token|api[_-]?key)\s*[:：=]\s*\S|bearer\s+\S|https?://\S+\?\S|-----BEGIN .*PRIVATE KEY',
   caseSensitive: false,
 );
+bool reusableTestNote(MapEntry<String, String> field) =>
+    field.key != 'test_desc' || field.value == '无需测试账号';
+
 bool unsafeTestNote(String? text) =>
     text != null && _sensitiveNote.hasMatch(text);
 

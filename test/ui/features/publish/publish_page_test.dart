@@ -702,6 +702,15 @@ void onlineTests() {
     await t.pumpAndSettle();
     final vm = container.read(publishProvider(1));
     expect(find.text('ja-JP'), findsOneWidget);
+    final row = vm.draft.rows.single;
+    vm.edit(() => row.extras['intro'] = '旧简介');
+    await t.pumpAndSettle();
+    await tap('en-US');
+    expect(row.extras['languageId'], isNull);
+    expect(row.extras['intro'], '旧简介');
+    expect(find.textContaining('清空手填'), findsOneWidget);
+    vm.edit(() => row.extras.remove('intro'));
+    await t.pumpAndSettle();
     await tap('en-US');
     for (var i = 0; i < 100 && vm.busy; i++) {
       await t.runAsync(
@@ -711,6 +720,15 @@ void onlineTests() {
     }
     await t.pumpAndSettle();
     expect(vm.error, isNull);
+    for (final key in ['intro', 'briefIntro']) {
+      vm.edit(() => row.extras[key] = 'Manual');
+      await t.pumpAndSettle();
+      await tap('ja-JP');
+      expect(row.extras['languageId'], 'en-US');
+      expect(row.extras[key], 'Manual');
+      vm.edit(() => row.extras.remove(key));
+      await t.pumpAndSettle();
+    }
     expect(vm.draft.rows.single.extras['languageId'], 'en-US');
     await t.runAsync(vm.check);
     await t.pumpAndSettle();

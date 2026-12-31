@@ -693,7 +693,7 @@ extension AndroidStore on StoreClient {
             task['version_code'] != null;
         if (state == '3') {
           require(matched, '无法确认 OPPO 失败任务归属');
-          throw const StoreTaskFailed('OPPO 任务处理失败，请在后台核对原因，取消此目标后重新预检');
+          throw const StoreTaskFailed('OPPO 任务处理失败，请在后台核对原因');
         }
         if (state == '2' && matched) return true;
         if (state != '2' && !timedOut) return false;

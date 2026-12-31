@@ -13,7 +13,7 @@ Use the Honor Client ID and Client Secret. Check the package name and store ID. 
 
 ## Check localized details
 
-Expand Honor under **准备发布**. A single language is selected automatically. For multiple languages, select one and verify it again at preflight. Only that language will be updated. Check the summary, one-line description and release notes, especially the language of reused details. Choose staging or submission. For scheduled release, verify account eligibility and Beijing time.
+Expand Honor under **准备发布**. A single language is selected automatically. For multiple languages, select one and verify it again at preflight. Only that language will be updated. Save a copy of both custom descriptions and clear them before changing languages. Check the summary, one-line description and release notes, especially the language of reused details. Choose staging or submission. For scheduled release, verify account eligibility and Beijing time.
 
 ## Before submitting
 

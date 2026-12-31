@@ -478,6 +478,48 @@ void main() {
     expect(queue().tasks.steps(2)['repairOf'], '1');
     expect(job().review!.stage, ReviewStage.rejected);
   });
+  for (final note in [
+    'password=fake123',
+    'https://example.invalid/?k=fake',
+    '旧操作说明',
+    '无需测试账号',
+  ]) {
+    test('OPPO 驳回带回仅复用无需测试账号 $note', () async {
+      await f.submit(Market.oppo);
+      final db = queue().tasks.db;
+      db.execute("UPDATE reviews SET stage='rejected' WHERE job=1");
+      db.execute(
+        r'''UPDATE mock_confirmations SET payload=json_set(payload,'$.targets[0].extras.test_desc',?)''',
+        [note],
+      );
+      if (note.startsWith('http') || note == '旧操作说明') {
+        db.execute(
+          r'''UPDATE mock_confirmations SET payload=json_remove(payload,'$.targets[0].manualKeys')''',
+        );
+      }
+      final original = db
+          .select('SELECT payload FROM mock_confirmations')
+          .single['payload'];
+      f.repo.repair(
+        1,
+        revision: f.repo.read(1).revision,
+        reviewRevision: review().revision,
+        replace: false,
+      );
+      await restart();
+      expect(
+        f.repo.read(1).rows.single.extras['test_desc'],
+        note == '无需测试账号' ? note : null,
+      );
+      expect(
+        queue().tasks.db
+            .select('SELECT payload FROM mock_confirmations')
+            .single['payload'],
+        original,
+      );
+    });
+  }
+
   test('人工结束处理只关闭该待办，保留草稿和驳回证据，重启后不再查询', () async {
     await f.submit(Market.xiaomi);
     BatchGroup group() => queue().summary(1)!.group;

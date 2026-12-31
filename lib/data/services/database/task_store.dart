@@ -504,7 +504,7 @@ class TaskStore {
               e.key != 'privacyUrl' &&
               !screenshots.containsKey(e.key) &&
               e.value.trim().isNotEmpty &&
-              (e.key != 'test_desc' || e.value == '无需测试账号') &&
+              reusableTestNote(e) &&
               (!e.key.endsWith('_url') || !e.value.contains(RegExp('[?@#]'))))
             e.key: e.value,
       };

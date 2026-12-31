@@ -85,6 +85,20 @@ class PublishViewModel extends ChangeNotifier {
   }
 
   final materials = <DraftTarget, Materials>{};
+  bool hasHonorText(DraftTarget row) => const [
+    'intro',
+    'briefIntro',
+  ].any((key) => row.extras[key]?.trim().isNotEmpty == true);
+
+  Future<void> selectHonorLanguage(DraftTarget row, String code) async {
+    if (busy || hasHonorText(row) || row.extras['languageId'] == code) return;
+    edit(() {
+      row.extras['languageId'] = code;
+      materials.remove(row);
+    });
+    await loadMaterials(row);
+  }
+
   Future<void> loadMaterials(DraftTarget row) => _run(() async {
     final fields = await repo.materials(appId, row);
     if (!_closed && draft.rows.contains(row)) materials[row] = fields;

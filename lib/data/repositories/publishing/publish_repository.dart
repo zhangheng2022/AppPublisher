@@ -149,11 +149,15 @@ class PublishRepository {
   void markEdited(PublishDraft draft) => _store.drafts.unsaved.add(draft);
   void discardEdits(PublishDraft draft) => _store.drafts.unsaved.remove(draft);
 
-  void save(PublishDraft draft) {
+  void _writeDraft(PublishDraft draft) {
     if (draft.rows.any((row) => unsafeTestNote(row.extras['test_desc']))) {
       throw const DraftError(unsafeTestNoteMessage);
     }
-    _store.transaction(() => _store.drafts.write(draft));
+    _store.drafts.write(draft);
+  }
+
+  void save(PublishDraft draft) {
+    _store.transaction(() => _writeDraft(draft));
     draft.revision++;
     discardEdits(draft);
   }
@@ -278,7 +282,8 @@ class PublishRepository {
         action: j.action,
         extras: {
           for (final e in j.extras.entries)
-            if (e.key != scheduleVerifiedKey &&
+            if (reusableTestNote(e) &&
+                e.key != scheduleVerifiedKey &&
                 (j.input['manualKeys'] as List<dynamic>?)?.contains(e.key) !=
                     false)
               e.key: e.value,
@@ -286,7 +291,7 @@ class PublishRepository {
       ),
     );
     _store.transaction(() {
-      _store.drafts.write(draft);
+      _writeDraft(draft);
       _store.tasks.log(
         id,
         DateTime.now().millisecondsSinceEpoch,

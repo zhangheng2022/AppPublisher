@@ -633,8 +633,58 @@ void main() {
     expect(job().message, contains('处理失败'));
     queue().retry(1);
     await queue().tick();
+    queue().cancel(1);
+    expect(job().phase, TaskPhase.cancelled);
     expect(f.calls('upd'), hasLength(1));
   });
+
+  for (final legacy in [false, true]) {
+    test('OPPO 已取消且明确失败后可换包，旧库=$legacy', () async {
+      await prepare(Market.oppo);
+      await queue().tick();
+      await queue().tick();
+      if (legacy) {
+        queue().tasks.db.execute(
+          "UPDATE release_jobs SET stopped=1,phase='taskFailed'",
+        );
+        await f.local.close();
+        f.open();
+      } else {
+        f.intercept = (r) async {
+          if (!r.url.path.endsWith('/task-state')) return null;
+          queue().cancel(1);
+          return reply({
+            'errno': 0,
+            'data': {'pkg_name': pkg, 'version_code': 25, 'task_state': 3},
+          });
+        };
+        advance();
+      }
+      await queue().tick();
+      expect(job().phase, TaskPhase.cancelled);
+      expect(job().message, contains('失败'));
+      final revision = job().revision;
+      await f.local.close();
+      f.open();
+      await queue().tick();
+      expect(job().revision, revision);
+      final file = await f.add('fixed.apk', apk(code: 26));
+      final draft = f.repo.read(1)..notes = '修正上次发布问题';
+      draft.rows.add(
+        DraftTarget.select(
+            f.accounts.state.links.single,
+            f.accounts.state.accounts.single,
+            f.repo.library,
+          )
+          ..first = file.hash
+          ..action = PublishAction.automatic
+          ..extras['test_desc'] = '无需测试账号',
+      );
+      f.repo.save(draft);
+      await confirm();
+      expect(f.calls('upd'), hasLength(1));
+    });
+  }
 
   test('荣耀返回其他文件名时不传包、不提审', () async {
     await prepare(Market.honor);

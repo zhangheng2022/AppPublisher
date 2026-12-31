@@ -321,16 +321,17 @@ class _TargetOptionsState extends State<TargetOptions> {
                 options: {
                   for (final code in materials.translations.keys) code: code,
                 },
-                onChange: vm.busy
+                onChange: vm.busy || vm.hasHonorText(row)
                     ? null
-                    : (code) async {
-                        vm.edit(() {
-                          row.extras['languageId'] = code;
-                          vm.materials.remove(row);
-                        });
-                        await vm.loadMaterials(row);
-                      },
+                    : (code) => vm.selectHonorLanguage(row, code),
               ),
+              if (vm.hasHonorText(row) &&
+                  (materials.translations.length > 1 ||
+                      row.extras['languageId'] != null &&
+                          !materials.translations.containsKey(
+                            row.extras['languageId'],
+                          )))
+                const Text('切换语言前，请先备份并清空手填的应用简介和一句话简介。'),
             ],
           ],
           if (market.fieldsForUpdate.isNotEmpty) ...[

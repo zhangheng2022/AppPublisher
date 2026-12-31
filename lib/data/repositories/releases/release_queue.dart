@@ -196,6 +196,14 @@ class ReleaseQueue {
     _save(job, message);
   }
 
+  void _taskFailed(ReleaseTask job, String message) {
+    _move(
+      job,
+      job.stopped ? TaskPhase.cancelled : TaskPhase.taskFailed,
+      job.stopped ? '已取消后续操作，$message' : '$message，取消此目标后重新预检',
+    );
+  }
+
   void _command(
     int batch,
     int? target,
@@ -421,7 +429,12 @@ class ReleaseQueue {
       if (!_recovered) {
         var changed = false;
         for (final job in jobs) {
-          if (job.phase.uncertain) {
+          if (job.market == Market.oppo &&
+              job.stopped &&
+              job.phase == TaskPhase.taskFailed) {
+            changed = true;
+            _taskFailed(job, 'OPPO 任务处理失败');
+          } else if (job.phase.uncertain) {
             changed = true;
             job.due = 0;
             _move(job, TaskPhase.unknown, '重启后只读核对商店结果');

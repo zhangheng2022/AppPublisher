@@ -133,7 +133,7 @@ extension LiveQueue on ReleaseQueue {
         return;
       }
       if (e is StoreTaskFailed) {
-        _move(latest, TaskPhase.taskFailed, e.message);
+        _taskFailed(latest, e.message);
         return;
       }
       if (e is StoreFailure && latest.phase == TaskPhase.processing) {
@@ -404,7 +404,11 @@ extension LiveQueue on ReleaseQueue {
         if (j.market == Market.oppo) {
           api.remember('pollStart', '$now');
           latest.due = now + 10000;
-          _move(latest, TaskPhase.processing, 'OPPO 已创建任务，等待处理结果');
+          _move(
+            latest,
+            latest.stopped ? TaskPhase.unknown : TaskPhase.processing,
+            'OPPO 已创建任务，等待处理结果',
+          );
         } else {
           _move(latest, TaskPhase.submitted, '商店已受理提审，尚未确认审核或上架结果');
         }
