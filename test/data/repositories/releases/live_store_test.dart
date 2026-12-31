@@ -288,6 +288,28 @@ void main() {
     expect(withdrawn.data['busy'], isTrue);
   });
 
+  test('荣耀缺少历史申请 ID 仍可核验已绑定账号，申请变化后须重新预检', () async {
+    await f.bindOnline(Market.honor, await f.add('pine.apk', apk()));
+    final account = f.accounts.state.accounts.single;
+    final link = f.accounts.state.links.single;
+    final key = (identity: link.target.identity, market: Market.honor);
+    final current = {'versionCode': 2, 'auditResult': 1};
+    f.intercept = (r) async => r.url.path.endsWith('/get-app-current-release')
+        ? reply({'code': 0, 'data': current})
+        : null;
+    final verified = await f.accounts.verify(1, {
+      key: account,
+    }, authorize: false);
+    expect(verified.errors, isEmpty);
+    expect(verified.results[key]!.build, '1');
+    final check = (await f.repo.check(1)).included.single;
+    current['releaseId'] = 42;
+    final changed = (await f.repo.check(1)).included.single;
+    expect(changed.listing!.matchesStamp(check.listing!.stamp), isFalse);
+    expect(f.calls('file-upload'), isEmpty);
+    expect(f.calls('submit-audit'), isEmpty);
+  });
+
   test('荣耀在架和已通过的申请分别核对，不能重复提交已通过的构建', () async {
     await f.bindOnline(Market.honor, await f.add('pine.apk', apk(code: 494)));
     var build = 478;

@@ -104,7 +104,7 @@ extension _HonorStore on StoreClient {
           for (final code in languages)
             code: value(byLanguage[code]!['newFeature']),
         },
-        'release': requiredValue(current['releaseId']),
+        'release': current['releaseId'],
         if (!approved || currentBuild != value(released['versionCode'])) ...{
           'currentBuild': currentBuild,
           'currentVersion': currentName,
