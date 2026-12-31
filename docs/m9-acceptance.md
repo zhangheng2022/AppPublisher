@@ -1,10 +1,10 @@
 # M9 Windows x64 内测验收
 
-**正式验收尚未完成。** [本轮记录](m9-results.md)对应 `v0.1.0-beta.1` 的自签名 ZIP。后续 Beta 通过[手动发布工作流](../CONTRIBUTING.md#手动发布-windows-版本)生成，按各自发布页的摘要核对。验收工具包保持内部使用。真实渠道仍未联调。
+**正式验收尚未完成。** [首版记录](m9-results.md)对应 `v0.1.0-beta.1` 的自签名 ZIP。[bcebe60 验收报告](acceptance-bcebe60.md)记录了后续源码的隔离验证和交付缺口。后续 Beta 通过[手动发布工作流](../CONTRIBUTING.md#手动发布-windows-版本)生成，按各自发布页的摘要核对。验收工具包保持内部使用。真实渠道验证范围见[渠道验收记录](channel-acceptance.md)。
 
 ## 版本变化与升级
 
-当前代码首次打开旧库时升级至 v10，新增待恢复绑定表。仅从 v9 以前的库升级时清除模拟业务记录和仅由模拟流程使用的缓存，保留真实数据和共用副本。新增账号默认不联网。
+当前代码首次打开旧库时升级至 [v12](../lib/data/services/database/library_migrations.dart)。仅从 v9 以前的库升级时清除模拟业务记录和仅由模拟流程使用的缓存，保留真实数据和共用副本。新增账号默认不联网。
 
 1. 完全退出应用。若使用已有数据，先在原 Windows 用户下备份整个 `%LOCALAPPDATA%\AppPublisher\packages` 目录和上一版本程序，核对备份完整性。第二台机器只用全新测试用户。
 2. 从独立来源核对 ZIP 摘要，解压到新目录。保留 exe 同级 DLL 和 data 目录，运行 `app_publisher.exe`。启动会恢复队列，禁止把真实库用于验收。
