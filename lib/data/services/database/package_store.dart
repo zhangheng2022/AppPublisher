@@ -68,7 +68,7 @@ class PackageStore {
   }
 
   void close() {
-    tasks.clearVersions();
+    tasks.versions.clear();
     _db.close();
     _lock.closeSync();
   }

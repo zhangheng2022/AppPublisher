@@ -35,16 +35,38 @@ void main() {
 
   test('版本读取合并并发请求，快照变化或隐藏后不能命中旧版本', () async {
     await enqueue([await f.bind(Market.huawei, file)]);
-    final pending = q.tasks.versions([1]);
-    expect(q.tasks.versions([1]), same(pending));
+    final pending = q.tasks.versions.read([1]);
+    expect(q.tasks.versions.read([1]), same(pending));
     final saved = f.repo.read(1)..notes = '并发保存';
     f.repo.save(saved);
     expect((await pending)[1], file.info.version);
-    expect(q.tasks.versions([1]), same(pending));
+    expect(q.tasks.versions.read([1]), same(pending));
     q.tasks.db.execute("UPDATE mock_confirmations SET payload='{' WHERE id=1");
-    expect((await q.tasks.versions([1]))[1], '版本记录异常');
+    expect((await q.tasks.versions.read([1]))[1], '版本记录异常');
     q.tasks.db.execute('UPDATE release_batches SET hidden=1 WHERE id=1');
-    expect(await q.tasks.versions([1]), isEmpty);
+    expect(await q.tasks.versions.read([1]), isEmpty);
+  });
+
+  test('版本缓存仅保留八页，失败的查询允许重新加载', () async {
+    final cache = q.tasks.versions;
+    final first = cache.read([1]);
+    await first;
+    for (var id = 2; id <= 8; id++) {
+      await cache.read([id]);
+    }
+    expect(cache.read([1]), same(first));
+    await cache.read([9]);
+    final reloaded = cache.read([1]);
+    expect(reloaded, isNot(same(first)));
+    await reloaded;
+    final db = q.tasks.db;
+    db.execute('ALTER TABLE release_jobs RENAME TO unavailable_jobs');
+    try {
+      await expectLater(cache.read([10]), throwsA(isA<SqliteException>()));
+    } finally {
+      db.execute('ALTER TABLE unavailable_jobs RENAME TO release_jobs');
+    }
+    expect(await cache.read([10]), isEmpty);
   });
 
   test('进度只更新本次发送的指定文件，暂停、停止、回执及迟到回调不写入', () async {
@@ -150,7 +172,7 @@ void main() {
     expect(page.states, {label: 1});
     expect(page.visible.single.jobs, hasLength(2));
     expect(page.visible.single.summary, latest.summary);
-    expect((await q.tasks.versions([1]))[1], first.version);
+    expect((await q.tasks.versions.read([1]))[1], first.version);
     expect(
       q.historyPage(market: latest.jobs.last.market, status: label).visible,
       isEmpty,
@@ -175,7 +197,7 @@ void main() {
     expect(page.pending, 1);
     expect(q.historyPage(appId: 1).active?.id, 1);
     expect(
-      await q.tasks.versions([for (final b in page.visible) b.id]),
+      await q.tasks.versions.read([for (final b in page.visible) b.id]),
       hasLength(20),
     );
     final todo = q.historyPage(group: BatchGroup.attention);
@@ -184,7 +206,7 @@ void main() {
     expect(q.historyPage(group: BatchGroup.running).matched, 20);
     final last = q.historyPage(page: 1);
     expect(
-      (await q.tasks.versions([for (final b in last.visible) b.id])).keys,
+      (await q.tasks.versions.read([for (final b in last.visible) b.id])).keys,
       [1],
     );
     final filtered = q.historyPage(

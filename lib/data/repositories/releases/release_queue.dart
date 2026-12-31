@@ -107,7 +107,7 @@ class ReleaseQueue {
   BatchSummary? summary(int id) => tasks.summaries(batch: id).firstOrNull;
   List<BatchSummary> appHistory(int? appId) => tasks.summaries(app: appId);
   Future<Map<int, String>> versions(List<BatchSummary> visible) =>
-      tasks.versions([for (final b in visible) b.id]);
+      tasks.versions.read([for (final b in visible) b.id]);
   void deleteBatches(Set<int> ids) {
     if (_closed || _updating) throw const DraftError('队列暂不可用，请稍后重试');
     _store.transaction(() {

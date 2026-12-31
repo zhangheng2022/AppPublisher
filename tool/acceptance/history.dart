@@ -83,12 +83,12 @@ void main() {
           );
           if (i > 0) summaries.add(sw.elapsedMicroseconds);
           final ids = [for (final b in page.visible) b.id];
-          tasks.clearVersions();
+          tasks.versions.clear();
           sw.reset();
-          final versions = await tasks.versions(ids);
+          final versions = await tasks.versions.read(ids);
           if (i > 0) loads.add(sw.elapsedMicroseconds);
           sw.reset();
-          final again = await tasks.versions(ids);
+          final again = await tasks.versions.read(ids);
           if (i > 0) cached.add(sw.elapsedMicroseconds);
           expect(again, same(versions));
           expect(page.matched, count);

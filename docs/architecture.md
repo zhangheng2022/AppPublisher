@@ -75,6 +75,8 @@ v12 新增 `release_batches.hidden`，升级时已有批次全部可见，包括
 
 ## M4 发布草稿与确认
 
+[预检规则](../lib/data/repositories/publishing/preflight.dart)负责逐目标校验、线上资料核对、风险与指纹。[发布仓库](../lib/data/repositories/publishing/publish_repository.dart)在确认前重新预检，并在同一事务中记录确认、创建队列任务和清空草稿。事务提交后才通知队列。
+
 - [PublishViewModel](../lib/ui/features/publish/publish_view_model.dart) 按应用 ID 注入。选包和策略修改立即写入，文案合并 300 毫秒内的输入。保存失败保留内容供重试，离开页面废弃迟到的预检结果。根会话在退出前检查所有打开的草稿，写入失败时阻止退出并定位到相应应用。继承的文案存为 `null`，显式清空保留空字符串。
 - [DraftStore](../lib/data/services/database/draft_store.dart) 为每个应用保存一份草稿，写入时检查修订号。保留账号和绑定 ID，删除或改绑不能自动修改草稿目标。
 - v8 记录安装包组合与发布方式的独立设置。旧草稿和驳回修复目标默认保留两个字段。草稿按平台及包标识分组，保存本次渠道范围，临时移出不解绑。应用时重新读取绑定和副本，按字段保留独立选择，一次保存。恢复跟随须核对新值。
@@ -84,6 +86,8 @@ v12 新增 `release_batches.hidden`，升级时已有批次全部可见，包括
 - [发布规则](../lib/data/models/publishing.dart) 定义文案限制、资料字段与上线方式，只有 Apple 支持手动放行。[目标选项](../lib/ui/features/publish/target_options.dart)与预检共用这些规则，[渠道服务](../lib/data/services/stores/validation.dart)校验请求字段。架构识别依据目录名称，不能证明设备兼容性。
 
 ## M5 发布任务
+
+[批次版本](../lib/data/services/database/batch_versions.dart)通过独立的只读连接异步查询已展示的批次。每个库缓存最近加载的八页，合并相同页面的并发请求。读取失败可重试，确认快照或批次发生变更时清空缓存。
 
 - [TaskStore](../lib/data/services/database/task_store.dart) 在本地库迁移事务中创建任务表，迁移成功后才执行启动清理。确认快照、批次、目标、文件和草稿更新同事务提交。旧确认未关联批次，永不执行。读取任务时复核确认记录中的渠道、应用标识、远端 ID 和文件摘要，拒绝异常文件长度及进度。草稿、运行中引用和未结束任务共同保护缓存，取消后仍待核实的文件继续保留。未结束任务同时按文件索引和确认记录保护副本。
 - [ReleaseQueue](../lib/data/repositories/releases/release_queue.dart) 跨批次按入队顺序调度。默认并发 3 个目标，同账号串行，双包顺序传输。调整上限只影响补位。批次和目标分别保存暂停状态，异步核验完成时按修订号丢弃过期结果。
