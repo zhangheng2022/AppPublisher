@@ -33,6 +33,53 @@ void main() {
   });
   tearDown(() => f.dispose());
 
+  test('批量删除复核整批并回滚，软删除保留快照、草稿和缓存', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    fillHistory(f, 3);
+    final db = q.tasks.db;
+    db.execute("""
+      UPDATE reviews SET stage='rejected' WHERE job=1;
+      UPDATE reviews SET stage='listed' WHERE job=2;
+      DELETE FROM reviews WHERE job=3;
+    """);
+    final draft = f.repo.read(1)..notes = '保留草稿';
+    f.repo.save(draft);
+    expect(q.activeByApp()[1]?.id, 1);
+    expect(q.summary(3)!.canDelete, isFalse);
+    expect(() => q.deleteBatches({1, 3}), throwsA(isA<DraftError>()));
+    expect(q.historyPage().total, 3);
+    q.deleteBatches({1, 2});
+    expect(q.activeByApp(), isEmpty);
+    expect(q.historyPage(appId: 1).visible.single.id, 3);
+    expect(q.batch(1), isNull);
+    expect(q.summary(2), isNull);
+    expect(q.tasks.job(1).files.single.hash, file.hash);
+    expect(f.store.copy(file.hash).existsSync(), isTrue);
+    expect(f.repo.read(1).notes, '保留草稿');
+    expect(db.select('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test('v11 已删除应用的批次升级后可见，手动删除后重启仍隐藏', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    q.cancel(1);
+    f.packages.retireApp(1);
+    q.tasks.db.execute(
+      'ALTER TABLE release_batches DROP COLUMN hidden; PRAGMA user_version=11',
+    );
+    await f.local.close();
+    f.open();
+    q = f.local.queue;
+    expect(f.repo.library.apps, isEmpty);
+    expect(q.batch(1), isNotNull);
+    expect(q.summary(1)!.canDelete, isTrue);
+    q.deleteBatches({1});
+    await f.local.close();
+    f.open();
+    expect(f.local.queue.historyPage().total, 0);
+    expect(f.local.queue.batch(1), isNull);
+    expect(f.store.tasks.job(1).files.single.hash, file.hash);
+  });
+
   test('渠道与状态同时匹配同一目标，摘要保留整批且与详情一致', () async {
     await enqueue([
       await f.bind(Market.huawei, file),
@@ -58,6 +105,12 @@ void main() {
     );
     expect(q.historyPage(appId: 2).total, 0);
     expect(q.historyPage(appId: 2).active, isNull);
+    q.cancel(1, target: first.id);
+    expect(
+      q.historyPage(market: first.market).visible.single.canDelete,
+      isFalse,
+    );
+    expect(() => q.deleteBatches({1}), throwsA(isA<DraftError>()));
   });
 
   test('首页待办优先，筛选后页码回退，只加载本页的版本', () async {
@@ -153,7 +206,7 @@ void main() {
     f.open();
     q = f.local.queue;
     await q.tick();
-    expect(q.tasks.db.userVersion, 11);
+    expect(q.tasks.db.userVersion, 12);
     expect(q.tasks.db.select('SELECT * FROM mock_confirmations'), isEmpty);
     expect(q.tasks.batches(), isEmpty);
     expect(f.requests, isEmpty);
@@ -163,7 +216,7 @@ void main() {
     f.requests.clear();
     q.tasks.db.execute('''
       INSERT INTO mock_confirmations VALUES(2,1,1,0,'{"environment":"simulation","targets":[]}',0);
-      INSERT INTO release_batches VALUES(2,0);
+      INSERT INTO release_batches(id,paused) VALUES(2,0);
       INSERT INTO release_jobs(id,batch,slot,market,identifier,remote,phase,action,notes)
         SELECT 2,2,slot,market,identifier,remote,'queued',action,notes FROM release_jobs WHERE id=1;
       INSERT INTO release_files(job,position,hash,size)
@@ -215,7 +268,7 @@ void main() {
       await f.local.close();
       f.open();
       q = f.local.queue;
-      expect(q.tasks.db.userVersion, 11);
+      expect(q.tasks.db.userVersion, 12);
       expect(snapshot(), original);
       expect(f.store.copy(file.hash).existsSync(), isTrue);
       f.requests.clear();

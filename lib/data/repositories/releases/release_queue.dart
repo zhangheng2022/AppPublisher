@@ -94,6 +94,20 @@ class ReleaseQueue {
   QueueSettings get settings => tasks.settings;
   ReleaseBatch? batch(int id) => tasks.batches(id: id).firstOrNull;
   BatchSummary? summary(int id) => tasks.summaries(batch: id).firstOrNull;
+  List<BatchSummary> appHistory(int? appId) => tasks.summaries(app: appId);
+  void deleteBatches(Set<int> ids) {
+    if (_closed || _updating) throw const DraftError('队列暂不可用，请稍后重试');
+    _store.transaction(() {
+      for (final id in ids) {
+        if (summary(id)?.canDelete != true) {
+          throw DraftError('批次 #$id 未结束或已删除，本次未删除任何记录');
+        }
+        tasks.hideBatch(id);
+      }
+    });
+    _notify();
+  }
+
   Review? review(int id) => tasks.job(id).review;
   bool canConfirmSubmission(int id) => tasks.steps(id)['intent'] == 'review';
   List<({int at, String text})> events(int id) => tasks.history(id);
@@ -134,7 +148,7 @@ class ReleaseQueue {
     int page = 0,
   }) {
     const pageSize = 20;
-    final all = tasks.summaries(app: appId);
+    final all = appHistory(appId);
     final states = <String, int>{};
     final apps = {for (final batch in all) batch.app: batch.name};
     final channels = all.expand((b) => b.jobs).map((j) => j.market).toSet();

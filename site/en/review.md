@@ -15,6 +15,12 @@ For staged uploads use **继续提审** (Continue to review). If receipt is unce
 2. After acceptance the app checks each target automatically. Quitting stops checks. Relaunching catches up on due checks. Navigating or filtering does not pause them. Use **刷新审核状态** to refresh now. Respect rate limits. Failed checks retain the last result.
 3. **待办** (Needs action) takes priority for verification, rejections and manual releases. **执行中** (In progress) includes uploads, reviews and pending releases. **已结束** (Finished) requires every target to finish.
 
+## Delete release records
+
+Choose **删除记录** in batch details or **批量删除** in release history. Select all covers eligible batches on the current page. Changing pages or filters clears your selection. A batch stays locked until every channel has finished uploading, review and release.
+
+Check all channels before confirming. Even when filtering by one channel, deletion hides the entire batch. The underlying records remain, with no restore option in the app. Apps, drafts, packages and store status are unaffected.
+
 ## Release manually
 
 Only Apple supports manual release, one target at a time. Choose **立即上架** (Release now), check account, listing, version and build, then **确认真实上架** (Confirm live release). Allow time for distribution. If the receipt is lost, check progress only. Do not resend from the portal.

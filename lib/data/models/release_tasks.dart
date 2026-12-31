@@ -209,6 +209,14 @@ class BatchSummary {
   final int id, app, created;
   final String name;
   final jobs = <TaskSummary>[];
+  String get channels => jobs.map((j) => j.market.label).toSet().join('、');
+  bool get canDelete =>
+      jobs.isNotEmpty &&
+      jobs.every(
+        (j) =>
+            j.phase.terminal &&
+            (j.stage?.finished ?? j.phase == TaskPhase.cancelled),
+      );
   bool get attention => jobs.any((j) => j.attention);
   BatchGroup get group => attention
       ? BatchGroup.attention

@@ -2,7 +2,7 @@ part of 'package_store.dart';
 
 extension _LibraryMigrations on PackageStore {
   void _migrate() {
-    const version = 11;
+    const version = 12;
     if (_db.userVersion > version) {
       throw const ImportFailure('请使用新版 AppPublisher 打开此数据库');
     }
@@ -59,6 +59,11 @@ extension _LibraryMigrations on PackageStore {
         _db.execute('ALTER TABLE packages ADD COLUMN apk_kind TEXT');
       }
       tasks.install();
+      if (old('release_batches', 'hidden')) {
+        _db.execute(
+          'ALTER TABLE release_batches ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0',
+        );
+      }
       if (oldAccounts) {
         _db.execute(
           'INSERT INTO bindings SELECT * FROM old_links; DROP TABLE old_links',

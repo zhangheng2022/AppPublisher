@@ -53,6 +53,30 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  testWidgets('删除应用前显示批次数并在任务结束后允许确认', (t) async {
+    await t.runAsync(() async {
+      final file = await f.add('demo.apk', apk());
+      await f.bindOnline(Market.huawei, file);
+      await f.repo.confirm(
+        await f.repo.check(1),
+        acceptSignature: true,
+        acceptVersion: true,
+      );
+    });
+    container.read(routerProvider).go('/apps/1');
+    await start(t, const Size(360, 540));
+    await tap(t, '删除应用');
+    expect(find.textContaining('1 个发布批次'), findsOneWidget);
+    final confirm = find.widgetWithText(FButton, '确认删除');
+    expect(t.widget<FButton>(confirm).onPress, isNull);
+    f.local.queue.cancel(1);
+    await t.pumpAndSettle();
+    await tap(t, '确认删除');
+    expect(f.repo.library.apps, isEmpty);
+    expect(f.local.queue.historyPage().total, 0);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('应用列表合并相同包标识，保留不同标识，宽窗操作同行', (t) async {
     f.packages.saveApp('松林', [
       (platform: 'Android', identifier: pkg),
@@ -130,6 +154,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('合并应用'), findsNothing);
     await tap(t, '删除应用');
+    expect(find.textContaining('0 个发布批次'), findsOneWidget);
+    expect(find.textContaining('永久删除草稿'), findsOneWidget);
     await tap(t, '取消');
     expect(f.repo.library.apps.keys, unorderedEquals([1, 2]));
     await tap(t, '删除应用');

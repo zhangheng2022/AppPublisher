@@ -210,27 +210,23 @@ class PackageStore {
     }
   }
 
-  void _requireIdle(int id) {
+  List<BatchSummary> _requireIdle(int id) {
     _requireActive(id);
     if (drafts.unsaved.any((d) => d.appId == id)) {
       throw const ImportFailure('有尚未保存的草稿，请先保存');
     }
-    if (tasks
-        .summaries(app: id)
-        .expand((b) => b.jobs)
-        .any(
-          (j) =>
-              !j.phase.terminal ||
-              j.stage != null && !j.stage!.finished ||
-              j.phase == TaskPhase.submitted && j.stage == null,
-        )) {
+    final batches = tasks.summaries(app: id, includeHidden: true);
+    if (batches.any((b) => !b.canDelete)) {
       throw const ImportFailure('有未结束的发布、审核或上架任务，请先到发布记录处理');
     }
+    return batches;
   }
 
   void retireApp(int source) {
     transaction(() {
-      _requireIdle(source);
+      for (final batch in _requireIdle(source)) {
+        tasks.hideBatch(batch.id);
+      }
       _db.execute('DELETE FROM bindings WHERE app=?', [source]);
       _db.execute('DELETE FROM identities WHERE app=?', [source]);
       _db.execute('DELETE FROM draft_targets WHERE app=?', [source]);
@@ -238,6 +234,7 @@ class PackageStore {
       _markDeleted('app=?', [source]);
       _db.execute('INSERT INTO retired_apps(app) VALUES(?)', [source]);
     });
+    tasks.onQueued?.call();
     _cleanDeleted();
   }
 

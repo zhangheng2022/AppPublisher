@@ -14,7 +14,8 @@ class TaskStore {
 
   void install() => db.execute('''
     CREATE TABLE IF NOT EXISTS release_batches(
-      id INTEGER PRIMARY KEY REFERENCES mock_confirmations, paused INTEGER NOT NULL DEFAULT 0);
+      id INTEGER PRIMARY KEY REFERENCES mock_confirmations, paused INTEGER NOT NULL DEFAULT 0,
+      hidden INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS release_jobs(
       id INTEGER PRIMARY KEY AUTOINCREMENT, batch INTEGER NOT NULL REFERENCES release_batches,
       slot INTEGER NOT NULL, market TEXT NOT NULL, identifier TEXT NOT NULL, remote TEXT NOT NULL,
@@ -458,6 +459,7 @@ class TaskStore {
     final files = <int, List<Row>>{};
     for (final row in db.select('''
       SELECT f.* FROM release_files f JOIN release_jobs j ON j.id=f.job
+      JOIN release_batches b ON b.id=j.batch
       JOIN mock_confirmations c ON c.id=j.batch $_history $filter ORDER BY f.job,f.position
     ''', args)) {
       (files[row['job'] as int] ??= []).add(row);
@@ -517,7 +519,14 @@ class TaskStore {
 
   ReleaseTask job(int id) =>
       _read(db.select('$_join WHERE j.id=?', [id]).single);
-  List<BatchSummary> summaries({int? app, int? batch}) {
+  void hideBatch(int id) =>
+      db.execute('UPDATE release_batches SET hidden=1 WHERE id=?', [id]);
+
+  List<BatchSummary> summaries({
+    int? app,
+    int? batch,
+    bool includeHidden = false,
+  }) {
     final result = <BatchSummary>[];
     for (final r in db.select(
       '''
@@ -526,7 +535,8 @@ class TaskStore {
       FROM release_jobs j JOIN release_batches b ON b.id=j.batch
       JOIN mock_confirmations c ON c.id=b.id $_history JOIN apps a ON a.id=$_owner
       LEFT JOIN reviews v ON v.job=j.id
-      WHERE c.live=1 ${app == null ? '' : 'AND $_owner=?'} ${batch == null ? '' : 'AND j.batch=?'}
+      WHERE c.live=1 ${includeHidden ? '' : 'AND b.hidden=0'}
+        ${app == null ? '' : 'AND $_owner=?'} ${batch == null ? '' : 'AND j.batch=?'}
       ORDER BY j.batch DESC,j.slot''',
       [?app, ?batch],
     )) {
@@ -579,8 +589,12 @@ class TaskStore {
   }
 
   List<ReleaseBatch> batches({int? id, int? app}) {
-    final where = [if (id != null) 'j.batch=?', if (app != null) '$_owner=?'];
-    final filter = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    final where = [
+      'b.hidden=0',
+      if (id != null) 'j.batch=?',
+      if (app != null) '$_owner=?',
+    ];
+    final filter = 'WHERE ${where.join(' AND ')}';
     final args = [?id, ?app];
     final files = _files(filter, args);
     final result = <ReleaseBatch>[];

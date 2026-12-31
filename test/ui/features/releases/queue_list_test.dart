@@ -13,6 +13,79 @@ import '../../../data/fixtures/history_fixture.dart';
 import '../../../data/fixtures/live_fixture.dart';
 
 void main() {
+  testWidgets('窄窗口全选跳过审核中批次，取消后可批量删除，详情支持单删', (t) async {
+    final f = LiveFixture()..open();
+    addTearDown(f.dispose);
+    await t.runAsync(() async {
+      final file = await f.add('示例.apk', apk());
+      await f.bindOnline(Market.huawei, file);
+      await f.repo.confirm(
+        await f.repo.check(1),
+        acceptVersion: true,
+        acceptSignature: true,
+      );
+      fillHistory(f, 4);
+      f.store.tasks.db.execute(
+        "UPDATE reviews SET stage='listed' WHERE job<>1",
+      );
+    });
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    final router = container.read(routerProvider)..go('/releases');
+    await t.binding.setSurfaceSize(const Size(320, 520));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap('批量删除');
+    expect(t.widget<FCheckbox>(find.byKey(const ValueKey(1))).enabled, isFalse);
+    await tap('全选本页可删除的批次');
+    expect(find.text('删除所选（3）'), findsOneWidget);
+    await tap('筛选批次');
+    await tap('华为');
+    expect(find.text('删除所选（0）'), findsOneWidget);
+    await tap('全选本页可删除的批次');
+    final second = find.byKey(const ValueKey(2));
+    await t.ensureVisible(second);
+    await t.pumpAndSettle();
+    await t.tap(second);
+    await t.pumpAndSettle();
+    await tap('删除所选（2）');
+    await tap('取消');
+    expect(f.local.queue.historyPage().total, 4);
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+    await tap('删除所选（2）');
+    Focus.of(t.element(find.text('确认删除'))).requestFocus();
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(find.text('发布队列 · 2 批'), findsOneWidget);
+    expect(f.local.queue.batch(4), isNull);
+    router.go('/releases/batch/2');
+    await t.pumpAndSettle();
+    await tap('删除记录');
+    await tap('确认删除');
+    expect(find.text('发布队列 · 1 批'), findsOneWidget);
+    router.go('/releases/batch/2');
+    await t.pumpAndSettle();
+    expect(find.text('未找到此批次'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('空队列隐藏无效筛选，可用键盘前往应用管理', (tester) async {
     final f = LiveFixture()..open();
     addTearDown(f.dispose);

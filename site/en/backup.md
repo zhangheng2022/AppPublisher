@@ -19,7 +19,7 @@ To preserve work, also keep a complete library backup. Copying a folder alone ma
 
 ## Upgrade an older library
 
-Beta 16 migrated older databases to v11, keeping history from before app merges and deletions. Existing draft packages and actions keep independent settings. You can switch each back to shared defaults. Refresh previously accepted live submissions manually after upgrading.
+The v12 database migration keeps history from earlier app merges and deletions visible. After upgrading, deleting an app also hides its history with no restore option in the app. Existing draft packages and actions keep independent settings. You can switch each back to shared defaults. Refresh previously accepted live submissions manually after upgrading.
 
 ::: warning Databases older than v9
 Migration permanently removes old simulation accounts, bindings, drafts, batches, reviews and copies used exclusively by them. A copy may be the last available file. Verify the backup first. Imported records, real data and shared copies remain.

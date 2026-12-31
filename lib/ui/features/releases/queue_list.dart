@@ -9,6 +9,7 @@ import '../../../app/local_repositories.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
 import 'batch_badge.dart';
+import 'delete_records.dart';
 import 'queue_settings_dialog.dart';
 import 'release_date.dart';
 
@@ -26,6 +27,8 @@ class _QueueListState extends ConsumerState<QueueList> {
   Market? market;
   String? status;
   bool filters = false;
+  bool selecting = false;
+  final selected = <int>{};
   int page = 0;
   int? get appId => widget.appId;
   @override
@@ -60,6 +63,12 @@ class _QueueListState extends ConsumerState<QueueList> {
           page: page,
         );
         final header = widget.headerBuilder?.call(active);
+        final eligible = visible.where((b) => b.canDelete).toList();
+        final chosen = eligible.where((b) => selected.contains(b.id)).toList();
+        void toggleSelection() => setState(() {
+          selecting = !selecting;
+          selected.clear();
+        });
         if (appId != null && total == 0 && q.error == null) {
           return header ?? const SizedBox.shrink();
         }
@@ -106,7 +115,14 @@ class _QueueListState extends ConsumerState<QueueList> {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    if (appId == null && total > 0)
+                    if (appId == null && total > 0) ...[
+                      FButton(
+                        size: .sm,
+                        mainAxisSize: .min,
+                        variant: .outline,
+                        onPress: toggleSelection,
+                        child: Text(selecting ? '取消选择' : '批量删除'),
+                      ),
                       FButton(
                         size: .sm,
                         mainAxisSize: .min,
@@ -116,6 +132,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                         onPress: () => setState(() => filters = !filters),
                         child: Text(filters ? '收起筛选' : '筛选批次'),
                       ),
+                    ],
                     queueSettingsButton(context),
                   ],
                 ),
@@ -132,6 +149,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                         group == item,
                         () => setState(() {
                           group = item;
+                          selected.clear();
                           page = 0;
                           status = null;
                         }),
@@ -145,6 +163,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                         false,
                         () => setState(() {
                           group = null;
+                          selected.clear();
                           app = null;
                           market = null;
                           status = null;
@@ -166,6 +185,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                           market == m,
                           () => setState(() {
                             market = market == m ? null : m;
+                            selected.clear();
                             page = 0;
                             status = null;
                           }),
@@ -180,6 +200,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                           app == entry.key,
                           () => setState(() {
                             app = app == entry.key ? null : entry.key;
+                            selected.clear();
                             page = 0;
                             status = null;
                           }),
@@ -198,6 +219,7 @@ class _QueueListState extends ConsumerState<QueueList> {
                         () => setState(() {
                           page = 0;
                           status = status == label ? null : label;
+                          selected.clear();
                         }),
                       ),
                   ]),
@@ -241,14 +263,72 @@ class _QueueListState extends ConsumerState<QueueList> {
                         pages: pages,
                         siblings: compact ? 0 : 1,
                         showEdges: !compact,
-                        onChange: (next) => setState(() => page = next),
+                        onChange: (next) => setState(() {
+                          selected.clear();
+                          page = next;
+                        }),
                       ),
                     );
                   },
                 ),
                 const SizedBox(height: 12),
               ],
-              if (visible.isNotEmpty)
+              if (selecting && visible.isNotEmpty)
+                TaskPanel(
+                  children: [
+                    SectionHeading(
+                      '本页可删除 ${eligible.length} 批',
+                      action: FButton(
+                        size: .sm,
+                        mainAxisSize: .min,
+                        variant: .destructive,
+                        onPress: chosen.isEmpty
+                            ? null
+                            : () async {
+                                if (await deleteRecords(context, q, chosen) &&
+                                    mounted) {
+                                  toggleSelection();
+                                }
+                              },
+                        child: Text('删除所选（${chosen.length}）'),
+                      ),
+                    ),
+                    FCheckbox(
+                      label: const Text('全选本页可删除的批次'),
+                      enabled: eligible.isNotEmpty,
+                      value:
+                          eligible.isNotEmpty &&
+                          chosen.length == eligible.length,
+                      onChange: (checked) => setState(() {
+                        selected.clear();
+                        if (checked) selected.addAll(eligible.map((b) => b.id));
+                      }),
+                    ),
+                    FDivider(style: .delta(padding: .value(EdgeInsets.zero))),
+                    for (final b in visible)
+                      FCheckbox(
+                        key: ValueKey(b.id),
+                        enabled: b.canDelete,
+                        value: b.canDelete && selected.contains(b.id),
+                        label: Text(
+                          '${b.name} · ${versions[b.id] ?? "版本记录异常"}  #${b.id}',
+                          maxLines: 5,
+                        ),
+                        description: Text(
+                          '${releaseDate(b.created)} · ${b.channels} · ${b.summary}${b.canDelete ? "" : " · 未结束，无法删除"}',
+                          maxLines: 6,
+                        ),
+                        onChange: (checked) => setState(() {
+                          if (checked) {
+                            selected.add(b.id);
+                          } else {
+                            selected.remove(b.id);
+                          }
+                        }),
+                      ),
+                  ],
+                )
+              else if (visible.isNotEmpty)
                 ItemCard(
                   children: [
                     for (final b in visible)
@@ -273,7 +353,7 @@ class _QueueListState extends ConsumerState<QueueList> {
       maxLines: 5,
     );
     final channels = Text(
-      '${b.jobs.length} 个目标 · ${b.jobs.map((j) => j.market.label).toSet().join("、")}',
+      '${b.jobs.length} 个目标 · ${b.channels}',
       style: muted,
       maxLines: 5,
     );

@@ -248,6 +248,14 @@ INSERT INTO reviews(job,stage,source) VALUES(1,'ready','store'),(2,'rejected','s
     await tester.pumpAndSettle();
     expect(find.text('任务详情 · #2'), findsOneWidget);
     expect(find.text('修复自任务 #2'), findsOneWidget);
+    q.tasks.db.execute(
+      "UPDATE reviews SET stage='listed' WHERE job IN (SELECT id FROM release_jobs WHERE batch=2)",
+    );
+    q.deleteBatches({2});
+    container.read(routerProvider).pop();
+    await tester.pumpAndSettle();
+    expect(link, findsNothing);
+    expect(find.text('已驳回 · 已重新提交'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -19,13 +19,13 @@ void main() {
       INSERT INTO apps VALUES(1,'app',0);
       INSERT INTO drafts VALUES(1,3,'keep',1);
       INSERT INTO mock_confirmations VALUES(1,1,3,0,'{"environment":"live","targets":[]}',1);
-      INSERT INTO release_batches VALUES(1,0);
+      INSERT INTO release_batches(id,paused) VALUES(1,0);
       PRAGMA user_version=9;
     """);
     await f.local.close();
     f.open();
     final updated = f.store.tasks.db;
-    expect(updated.userVersion, 11);
+    expect(updated.userVersion, 12);
     expect(updated.select('SELECT * FROM pending_bindings'), isEmpty);
     expect(updated.select('SELECT * FROM drafts').single['notes'], 'keep');
     expect(updated.select('SELECT * FROM release_batches'), hasLength(1));
@@ -49,7 +49,7 @@ void main() {
       INSERT INTO draft_targets VALUES(1,1,'honor','id',1,1,'1',1,'${only.hash}','${shared.hash}','upload',NULL,0,'{}',NULL,1,1);
       INSERT INTO mock_confirmations VALUES(1,1,1,0,'{"environment":"simulation","targets":[]}',0),
         (2,1,1,0,'{"environment":"live","targets":[{"files":[{"hash":"${shared.hash}"}]}]}',1);
-      INSERT INTO release_batches VALUES(1,0);
+      INSERT INTO release_batches(id,paused) VALUES(1,0);
       INSERT INTO release_jobs(id,batch,slot,market,identifier,remote,phase,action,notes) VALUES(1,1,0,'honor','id','1','queued','upload','');
       INSERT INTO release_files(job,position,hash,size) VALUES(1,0,'${only.hash}',1);
       INSERT INTO reviews(job,stage,source) VALUES(1,'submitted','simulation');
@@ -58,7 +58,7 @@ void main() {
     await f.local.close();
     f.open();
     final upgraded = f.store.tasks.db;
-    expect(upgraded.userVersion, 11);
+    expect(upgraded.userVersion, 12);
     for (final table in [
       'release_jobs',
       'release_files',

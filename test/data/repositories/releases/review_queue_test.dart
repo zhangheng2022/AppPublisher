@@ -658,6 +658,22 @@ void main() {
     });
   }
 
+  test('隐藏驳回记录后仍能预检已有修复草稿', () async {
+    await f.submit(Market.xiaomi);
+    record(ReviewStage.rejected);
+    f.intercept = null;
+    f.repo.repair(
+      1,
+      revision: f.repo.read(1).revision,
+      reviewRevision: review().revision,
+      replace: false,
+    );
+    queue().deleteBatches({1});
+    await restart();
+    expect(queue().historyPage().total, 0);
+    expect((await f.repo.check(1)).included.single.origin, 1);
+  });
+
   test('取消修复任务后原驳回仍可处理', () async {
     await f.submit(Market.xiaomi);
     record(ReviewStage.rejected);
@@ -937,7 +953,7 @@ void main() {
       "UPDATE release_jobs SET stopped=1;DROP TABLE reviews;ALTER TABLE draft_targets DROP COLUMN origin;PRAGMA user_version=6;",
     );
     await restart();
-    expect(queue().tasks.db.userVersion, 11);
+    expect(queue().tasks.db.userVersion, 12);
     expect(review().source, Evidence.manual);
     expect(review().stage, ReviewStage.unknown);
     await restart();

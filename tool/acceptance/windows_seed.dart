@@ -74,7 +74,7 @@ void main() {
         INSERT INTO drafts VALUES(1,1,'test',0);
         INSERT INTO draft_targets VALUES(1,1,'honor','cn.example.pine',1,1,'1',0,'${file.hash}',NULL,'upload',NULL,0,'{}',NULL,0,0);
         INSERT INTO mock_confirmations VALUES(1,1,1,0,'{"environment":"simulation","targets":[]}',0);
-        INSERT INTO release_batches VALUES(1,0);
+        INSERT INTO release_batches(id,paused) VALUES(1,0);
         INSERT INTO release_jobs(id,batch,slot,market,identifier,remote,phase,action,notes)
           VALUES(1,1,0,'honor','cn.example.pine','1','queued','upload','');
         INSERT INTO release_files(job,position,hash,size) VALUES(1,0,'${file.hash}',1);

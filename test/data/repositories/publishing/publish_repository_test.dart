@@ -54,7 +54,7 @@ void main() {
     f.open();
     expect(f.repo.read(1).rows, isEmpty);
     expect(f.store.copy(apkFile.hash).existsSync(), isFalse);
-    expect(f.store.tasks.db.userVersion, 11);
+    expect(f.store.tasks.db.userVersion, 12);
   });
 
   test('七渠道中任一异常均不入队，移出异常并重新预检后一次提交', () async {

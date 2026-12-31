@@ -258,7 +258,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
         const FDivider(),
         Text('审核与上架 · ${r.stage.label}', style: theme.typography.display.lg),
         Text('${r.source.label} · ${j.version} (${j.builds})', style: quiet),
-        if (r.resolution?.batch case final batch?)
+        if (r.resolution?.batch case final batch? when q.summary(batch) != null)
           Align(
             alignment: Alignment.centerLeft,
             child: OptionButton(

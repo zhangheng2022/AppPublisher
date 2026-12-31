@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../data/models/release_tasks.dart';
 import '../../../data/repositories/releases/release_queue.dart';
@@ -10,6 +11,7 @@ import '../../shared/action_row.dart';
 import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
+import 'delete_records.dart';
 import 'job_panel.dart';
 import 'queue_settings_dialog.dart';
 import 'release_date.dart';
@@ -129,7 +131,31 @@ class _BatchControlState extends State<_BatchControls> {
       spacing: 8,
       children: [
         if (pending.isEmpty)
-          queueSettingsButton(context)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              queueSettingsButton(context),
+              if (q.summary(b.id) case final batch? when batch.canDelete)
+                FButton(
+                  size: .sm,
+                  variant: .outline,
+                  mainAxisSize: .min,
+                  prefix: const Icon(FLucideIcons.trash2),
+                  onPress: () async {
+                    if (await deleteRecords(context, q, [batch]) &&
+                        context.mounted) {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/releases');
+                      }
+                    }
+                  },
+                  child: const Text('删除记录'),
+                ),
+            ],
+          )
         else
           ActionRow(
             label: '更多批次操作',

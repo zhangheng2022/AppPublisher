@@ -173,7 +173,7 @@ void draftTests() {
     );
     await f.local.close();
     f.open();
-    expect(f.store.tasks.db.userVersion, 11);
+    expect(f.store.tasks.db.userVersion, 12);
     expect(
       f.repo.read(1).rows.every((r) => r.packageOverride && r.actionOverride),
       isTrue,

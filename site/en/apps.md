@@ -27,7 +27,8 @@ Builds with the bundled APK verifier check signatures offline at import and pref
 ## Link or remove records
 
 - For a matching name or cross-platform identifier, **关联已有应用** adds a platform to an existing app. **仍然单独创建** keeps separate entries. An identifier cannot be registered twice on one platform. Previously merged apps keep their history.
-- **删除应用** removes local identifiers, bindings, drafts and cached builds after confirmation. Accounts, original files, release history and store listings remain. Locked copies are retried on the next launch.
+- **删除应用** hides the app and its release history with no restore option. Confirming releases its identifiers, removes channel bindings, permanently deletes drafts and clears cached builds. Accounts, original files and store listings remain. Locked copies are retried on the next launch.
+- Importing the same file again starts a new app. Set up its channels again. History retained by older versions after deleting an app stays visible until you [remove it manually](review.html#delete-release-records).
 - **移除平台** removes one platform. Keep at least one identifier. Other platforms keep their packages, drafts and bindings.
 - **删除安装包** removes a package record, including an unassigned import. The original stays. Drafts, unfinished releases and reviews protect their packages.
 - **删除草稿** is available in app details and store selection without store verification. For just a custom icon, expand the store under **准备发布** and use **移除图标**.

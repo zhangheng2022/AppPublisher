@@ -33,7 +33,7 @@ void main() {
     );
     await f.local.close();
     f.open();
-    expect(f.store.tasks.db.userVersion, 11);
+    expect(f.store.tasks.db.userVersion, 12);
     expect(f.repo.library.similarApps(' 松林笔记 ', []), [1, 2]);
     expect(f.repo.library.similarApps('另一名称', [ios.info.identity]), [1, 2]);
     expect(f.repo.library.apps.keys, unorderedEquals([1, 2]));
@@ -102,7 +102,15 @@ void main() {
     expect(tasks.batches(app: 2).single.jobs.single.app, 2);
     expect(tasks.summaries(app: 1), isEmpty);
     expect(payload(), original);
+    tasks.db.execute(
+      "CREATE TRIGGER fail BEFORE INSERT ON retired_apps BEGIN SELECT RAISE(ABORT,'rollback'); END",
+    );
+    expect(() => f.packages.retireApp(2), throwsA(isA<SqliteException>()));
+    expect(tasks.summaries(app: 2), hasLength(1));
+    tasks.db.execute('DROP TRIGGER fail');
     f.packages.retireApp(2);
+    expect(tasks.summaries(), isEmpty);
+    expect(tasks.batches(), isEmpty);
     expect(f.repo.library.apps, isEmpty);
     expect(f.repo.library.packages, isEmpty);
     expect(f.accounts.state.accounts, hasLength(2));
@@ -121,6 +129,7 @@ void main() {
     );
     expect(f.repo.library.find(file.hash)!.appId, id);
     expect(tasks.summaries(app: id), isEmpty);
+    expect(tasks.summaries(), isEmpty);
     expect(tasks.db.select('PRAGMA foreign_key_check'), isEmpty);
   });
 
