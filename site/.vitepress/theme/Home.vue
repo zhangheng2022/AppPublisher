@@ -1,7 +1,14 @@
 <script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useData } from 'vitepress'
 import { data } from '../../releases.data'
 import light from '../../assets/publish.png'
 import dark from '../../assets/publish-dark.png'
+
+const { isDark } = useData()
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
+const preview = computed(() => isDark.value ? dark : light)
 
 const { english = false } = defineProps<{ english?: boolean }>()
 const steps = english ? [
@@ -35,9 +42,8 @@ const steps = english ? [
         <p class="version">Windows x64 · {{ data.current.tag }} · {{ data.current.beta ? (english ? 'Public beta' : '公开测试版') : (english ? 'Stable' : '正式版') }}</p>
       </div>
       <div class="preview">
-        <a v-for="[mode, src] in [['light', light], ['dark', dark]]" :key="mode" :class="'preview-' + mode"
-           :href="src" target="_blank" rel="noopener" :aria-label="english ? 'Open release settings screenshot in a new tab' : '查看发布设置大图（新窗口）'">
-          <img :src="src" width="1100" height="690" :alt="english ? 'Release notes and Huawei settings for a sample app' : '松林笔记的更新说明和华为发布设置'">
+        <a :href="preview" target="_blank" rel="noopener" :aria-label="english ? 'Open release settings screenshot in a new tab' : '查看发布设置大图（新窗口）'">
+          <img :src="mounted ? preview : undefined" width="1100" height="690" :alt="english ? 'Release notes and Huawei settings for a sample app' : '松林笔记的更新说明和华为发布设置'">
         </a>
       </div>
     </section>

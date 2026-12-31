@@ -3,14 +3,27 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { catalog } from '../releases.ts'
 
-function release(tag: string) {
-  const zip = 'AppPublisher-' + tag.slice(1) + '+5-Windows-x64.zip'
+function release(tag: string, build = '5') {
+  const zip = 'AppPublisher-' + tag.slice(1) + '+' + build + '-Windows-x64.zip'
   return {
     tag_name: tag, draft: false, prerelease: tag.includes('-beta.'), published_at: '2026-01-01',
     assets: [zip, zip + '.sha256', 'AppPublisher-Setup.exe', 'windows-x64.p7m']
       .map(name => ({ name, state: 'uploaded', size: 1, digest: 'sha256:' + 'a'.repeat(64) }))
   }
 }
+
+test('Windows version and matching ZIP boundaries agree with the updater', () => {
+  const cases: Record<string, string[]> = JSON.parse(readFileSync('test/windows-versions.json', 'utf8'))
+  for (const [kind, versions] of Object.entries(cases)) {
+    for (const version of versions) {
+      const [tag, build] = version.split('+')
+      const read = () => catalog([[release('v' + tag, build)]])
+      if (kind === 'valid') assert.equal(read().current.tag, 'v' + tag)
+      else assert.throws(read, version)
+    }
+  }
+  assert.throws(() => catalog([[{ ...release('v1.1.0'), assets: release('v1.0.0').assets }]]))
+})
 
 test('sorts across pages by numeric version and prefers stable at equal version', () => {
   const beta = release('v1.0.0-beta.10')

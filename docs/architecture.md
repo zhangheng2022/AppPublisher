@@ -2,7 +2,7 @@
 
 AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包准备真实发布并跟踪审核与上架。七渠道使用合成数据和 HTTP 替身测试，真实账号待联调。构建和签名由发布方完成。
 
-当前发布链路的复现步骤和性能数据见[全项目审查与性能实测](project-audit-246ca17.md)。重构前的检查结果、候选目录和迁移顺序见[架构深度检查与重构方案](architecture-review.md)。
+当前发布链路的改动和验收结果见[审查修复与复测](project-repair-246ca17.md)，原始数据见[全项目审查与性能实测](project-audit-246ca17.md)。重构前的检查结果、候选目录和迁移顺序见[架构深度检查与重构方案](architecture-review.md)。
 
 ## 当前实现
 
@@ -13,11 +13,11 @@ AppPublisher 面向 Windows 和 macOS，使用用户导入的已签名安装包�
 | [app/router.dart](../lib/app/router.dart) | 用 `ShellRoute` 组织应用管理和详情路由 | 每个根作用域持有自己的 `GoRouter`，由 `ref.onDispose` 释放 |
 | [app/theme.dart](../lib/app/theme.dart) | 统一明暗配色、桌面排版与中文字体回退 | 使用 Microsoft YaHei 和 PingFang SC |
 | [ui/publisher_shell.dart](../lib/ui/publisher_shell.dart) | 五个导航入口、页面标题和批次状态提示 | 根据窗口可用空间切换侧栏和顶部导航 |
-| [提示与弹窗](../lib/ui/shared/feedback.dart) | 共享确认、只读详情和表单布局，保存结果以短提示展示 | 弹窗进入根导航栈，编辑期间推迟更新。批次按待办或结束状态去重，上传进度只刷新页面 |
+| [提示与弹窗](../lib/ui/shared/feedback.dart) | 共享确认、只读详情和表单布局，保存结果以短提示展示 | 弹窗进入根导航栈，编辑期间推迟更新。批次按待办或结束状态去重，上传进度只刷新对应文件 |
 | [应用管理](../lib/ui/features/home/home_page.dart) | `/` 创建应用、继续草稿、查看发布进度 | 无数据时可打开准备指南 |
 | [准备发布](../lib/ui/features/publish/publish_page.dart) | `/publish/:id` 编辑单应用草稿，预检并确认选定范围 | 路由用应用 ID 定位，先核验渠道，再按平台导入安装包 |
 | [本地应用](../lib/ui/features/packages/apps_page.dart) | `/apps/new`、`/apps/:id/edit`、`/apps/:id`、`/apps/package/:hash` 和 `/apps/:id/cache` | 按应用、平台和标识管理副本，路由只传 ID 或摘要 |
-| [发布记录](../lib/ui/features/releases/releases_page.dart) | `/releases` 和 `/releases/batch/:id`，队列设置使用弹窗 | 按批次 ID 查看进度和控制队列 |
+| [发布记录](../lib/ui/features/releases/releases_page.dart) | `/releases` 和 `/releases/batch/:id`，队列设置使用弹窗 | 按批次 ID 查看进度和控制队列。版本按当前页异步加载，缓存随库关闭释放 |
 | [渠道账号](../lib/ui/features/accounts/accounts_page.dart) | `/accounts` 管理七个商店的多个账号，支持编辑、停用、迁移和删除 | 凭证保存在本机，路由仅传渠道或账号 ID |
 | [渠道绑定](../lib/ui/features/accounts/bindings_page.dart) | `/apps/:id/channels` 按包标识查询、确认、更换或解绑 | 校验平台与归属，保留首次人工确认 |
 | [准备指南](../lib/ui/features/guide/guide_page.dart) | `/guide` 展示 IPA、APK、AAB、鸿蒙 APP 说明 | 折叠状态只属于指南组件 |

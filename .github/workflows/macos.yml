@@ -28,3 +28,14 @@ jobs:
       - name: Verify Keychain access with an isolated test entry
         timeout-minutes: 2
         run: build/macos/Build/Products/Debug/AppPublisher.app/Contents/MacOS/AppPublisher
+      - name: Verify hidden window and failed draft exit in isolation
+        timeout-minutes: 5
+        env:
+          APP_PUBLISHER_OFFLINE: '1'
+        run: |
+          flutter build macos --debug --no-pub -t tool/acceptance/desktop_exit.dart
+          app=build/macos/Build/Products/Debug/AppPublisher.app
+          exe="$app/Contents/MacOS/AppPublisher"
+          swiftc -emit-library tool/acceptance/macos_exit.swift -o "$exe.test.dylib"
+          codesign --force --sign - --preserve-metadata=entitlements "$app"
+          "$exe"

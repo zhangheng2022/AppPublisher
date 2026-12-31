@@ -48,6 +48,32 @@ void main() {
     await confirm();
   }
 
+  test('上传进度只通知本次发送的文件，结束后仍广播状态变化', () async {
+    await prepare(Market.huawei, PublishAction.upload);
+    final q = queue();
+    final prior = job();
+    final sending = job()..attempt = prior.attempt + 1;
+    final offsets = <int>[];
+    final stale = <int>[];
+    final updates = <int?>[];
+    final progress = q
+        .progress(sending, sending.files.single)
+        .listen(offsets.add);
+    final previous = q.progress(prior, prior.files.single).listen(stale.add);
+    final states = q.updates.listen(updates.add);
+    addTearDown(progress.cancel);
+    addTearDown(previous.cancel);
+    addTearDown(states.cancel);
+    await q.tick();
+    await Future<void>.delayed(Duration.zero);
+    expect(offsets, isNotEmpty);
+    expect(offsets.last, inInclusiveRange(1, sending.files.single.size));
+    expect(stale, isEmpty);
+    expect(updates, contains(sending.batch));
+    // The only unscoped refresh is the end of the worker.
+    expect(updates.where((id) => id == null), hasLength(1));
+  });
+
   for (final m in Market.values) {
     test('${m.label} 已上架版本更新并提审，文件字节、鉴权和请求次数', () async {
       await prepare(m);

@@ -27,10 +27,14 @@ function notes(body: string) {
 
 function downloads(tag: string, assets: Asset[]) {
   const files = new Map(assets.filter(a => a.state === 'uploaded' && a.size > 0).map(a => [a.name, a]))
-  const zip = [...files.keys()].find(name =>
-    name.startsWith('AppPublisher-' + tag.slice(1) + '+') && /^[^+]+\+\d+-Windows-x64\.zip$/.test(name))
+  const prefix = 'AppPublisher-' + tag.slice(1) + '+'
+  const zip = [...files.keys()].find(name => {
+    if (!name.startsWith(prefix)) return false
+    const build = /^([1-9]\d{0,4})-Windows-x64\.zip$/.exec(name.slice(prefix.length))
+    return build && Number(build[1]) <= 65535 && files.has(name + '.sha256')
+  })
   const setup = files.get('AppPublisher-Setup.exe')
-  if (!setup || !zip || !files.has(zip + '.sha256') || !files.has('windows-x64.p7m')) return []
+  if (!setup || !zip || !files.has('windows-x64.p7m')) return []
   return [setup, files.get(zip)!].map(({ name, size, digest }) => ({
     name,
     url: 'https://github.com/zhangheng2022/AppPublisher/releases/download/' + tag + '/' + encodeURIComponent(name),
@@ -42,8 +46,9 @@ function downloads(tag: string, assets: Asset[]) {
 export function catalog(pages: Release[][]) {
   const entries = pages.flat().flatMap(item => {
     const tag = item.tag_name
-    const match = /^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/.exec(tag)
-    if (!match || item.draft !== false || !item.published_at || Boolean(match[4]) !== item.prerelease) return []
+    const match = /^v(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})(?:-beta\.([1-9]\d{0,8}))?$/.exec(tag)
+    if (!match || match.slice(1, 4).some(n => Number(n) > 65535)) return []
+    if (item.draft !== false || !item.published_at || Boolean(match[4]) !== item.prerelease) return []
     const key = [...match.slice(1, 4).map(Number), Number(!item.prerelease), Number(match[4] ?? 0)]
     return [{ tag, key, date: item.published_at.slice(0, 10), notes: notes(item.body ?? ''),
       files: downloads(tag, item.assets), beta: item.prerelease }]

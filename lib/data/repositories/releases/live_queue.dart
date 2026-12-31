@@ -295,7 +295,8 @@ extension LiveQueue on ReleaseQueue {
       int? sendingRevision;
       void progress(TransferFile f, int bytes) {
         final revision = sendingRevision;
-        if (_closed || revision == null || now - last < 250 && !api.closed) {
+        require(!_closed, '队列已关闭');
+        if (revision == null || now - last < 250 && !api.closed) {
           return;
         }
         last = now;

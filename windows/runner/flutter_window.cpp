@@ -21,8 +21,7 @@ FlutterWindow::~FlutterWindow() {}
 
 bool FlutterWindow::RestoreRunning(const wchar_t* executable) {
   HWND window = nullptr;
-  while ((window = FindWindowExW(nullptr, window, L"FLUTTER_RUNNER_WIN32_WINDOW",
-                                 L"AppPublisher")) != nullptr) {
+  while ((window = FindWindowExW(nullptr, window, kWindowClassName, kWindowTitle)) != nullptr) {
     DWORD pid = 0;
     GetWindowThreadProcessId(window, &pid);
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -48,7 +47,7 @@ void FlutterWindow::EnableTray() {
   tray_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
   tray_.uCallbackMessage = kTray;
   tray_.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
-  wcscpy_s(tray_.szTip, L"AppPublisher");
+  wcscpy_s(tray_.szTip, kWindowTitle);
   EnsureTrayIcon();
 }
 
@@ -148,7 +147,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (EnsureTrayIcon()) {
       ShowWindow(hwnd, SW_HIDE);
     } else if (MessageBoxW(hwnd, L"无法显示托盘图标。要退出应用吗？",
-                           L"AppPublisher",
+                           kWindowTitle,
                            MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES) {
       PostMessage(hwnd, WM_CLOSE, 0, 0);
     }

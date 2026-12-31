@@ -26,7 +26,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       GetFileAttributesW((std::filesystem::path(path).parent_path() /
                           L"version.txt").c_str()) != INVALID_FILE_ATTRIBUTES) {
     // Keep this handle until process exit, including during Flutter teardown.
-    HANDLE running = CreateMutexW(nullptr, FALSE, L"Local\\AppPublisher.Installed");
+    // Keep debug acceptance bundles separate from a running installation.
+#ifdef _DEBUG
+    constexpr auto mutexName = L"Local\\AppPublisher.Debug.Installed";
+#else
+    constexpr auto mutexName = L"Local\\AppPublisher.Installed";
+#endif
+    HANDLE running = CreateMutexW(nullptr, FALSE, mutexName);
     if (!running) return EXIT_FAILURE;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
       return !probe && FlutterWindow::RestoreRunning(path) ? EXIT_SUCCESS
@@ -45,7 +51,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"AppPublisher", origin, size)) {
+  if (!window.Create(kWindowTitle, origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

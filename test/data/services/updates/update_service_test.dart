@@ -11,6 +11,20 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('官网、更新器和 Windows 构建共享版本边界', () {
+    final cases = jsonDecode(
+      File('site/test/windows-versions.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    for (final entry in cases.entries) {
+      for (final version in (entry.value as List).cast<String>()) {
+        expect(
+          newerVersion('0.0.0', version, followChannel: false),
+          entry.key == 'valid',
+          reason: version,
+        );
+      }
+    }
+  });
   test('渠道切换与版本排序', () {
     expect(newerVersion('0.1.0-beta.2+1', '0.1.0-beta.10'), isTrue);
     expect(newerVersion('0.1.0-beta.2', '0.1.0'), isTrue);

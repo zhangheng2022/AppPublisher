@@ -22,6 +22,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Check Windows version boundaries
+        run: |
+          . ./tool/release/version.ps1
+          $cases = Get-Content site/test/windows-versions.json -Raw | ConvertFrom-Json
+          foreach ($v in $cases.valid + $cases.invalid) {
+            if ((Test-WindowsReleaseVersion $v) -ne ($v -in $cases.valid)) { throw "Unexpected version result for $v" }
+          }
       - name: Set the requested Windows version for this build
         if: inputs.version != ''
         env:
@@ -29,14 +36,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          if ($env:VERSION -cnotmatch '\A(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}(?:-beta\.[1-9][0-9]{0,8})?\+[1-9][0-9]{0,4}\z') {
-            throw 'Use a version such as 0.1.0-beta.2+2'
-          }
-          $name, $number = $env:VERSION.Split('+')
-          if (($name.Split('-')[0].Split('.') + $number) | Where-Object { [int]$_ -gt 65535 }) {
-            throw 'Windows version fields must fit in 16 bits'
-          }
-          $tag = "v$name"
+          . ./tool/release/version.ps1
+          if (!(Test-WindowsReleaseVersion $env:VERSION)) { throw 'Use e.g. 0.1.0-beta.2+2 with 16-bit Windows version fields' }
+          $tag = "v$($env:VERSION.Split('+')[0])"
           $refs = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag" | ConvertFrom-Json
           if ($refs.ref -contains "refs/tags/$tag") { throw "Tag already exists: $tag" }
           $spec = Get-Content pubspec.yaml -Raw
@@ -53,6 +55,11 @@ jobs:
           }
       - run: flutter pub get --enforce-lockfile
       - run: dart run tool/check.dart
+      - name: Verify tray recovery and second launch using an isolated entry
+        run: |
+          flutter build windows --debug --no-pub -t tool/acceptance/desktop_exit.dart
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 tool/acceptance/windows_exit.py
       - name: Bundle offline APK verifier
         run: |
           $env:JAVA_HOME = $env:JAVA_HOME_21_X64

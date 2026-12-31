@@ -150,3 +150,11 @@ jobs:
           $ref = gh api "repos/$repo/git/ref/tags/$tag" | ConvertFrom-Json
           if ($result.draft -or $result.prerelease -ne $beta -or $ref.object.sha -ne $env:GITHUB_SHA) { throw 'Check release state' }
           $result.html_url
+
+  website:
+    needs: publish
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

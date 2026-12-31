@@ -83,8 +83,6 @@
 .preview a { display: block; border-radius: 12px; overflow: hidden; box-shadow: 0 18px 54px #0002, 0 2px 6px #0001 }
 .preview img { width: 100%; height: auto }
 .dark .preview a { box-shadow: 0 0 0 1px var(--vp-c-divider) }
-.preview a.preview-dark, .dark .preview-light { display: none }
-.dark .preview a.preview-dark { display: block }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); padding: 40px 0; border-block: 1px solid var(--vp-c-divider) }
 .steps a { padding-inline: clamp(20px, 3vw, 46px) }
 .steps a + a { border-left: 1px solid var(--vp-c-divider) }

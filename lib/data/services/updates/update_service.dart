@@ -21,9 +21,18 @@ final _version = RegExp(
   r'^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})(?:-beta\.([1-9]\d{0,8}))?(?:\+([1-9]\d{0,4}))?$',
 );
 
+RegExpMatch? _windowsVersion(String value) {
+  final match = _version.firstMatch(value);
+  if (match == null) return null;
+  for (final field in [1, 2, 3, 5]) {
+    if (int.parse(match[field] ?? '0') > 65535) return null;
+  }
+  return match;
+}
+
 // A release tag identifies one immutable build. Build metadata has no precedence.
 bool newerVersion(String current, String next, {bool followChannel = true}) {
-  final a = _version.firstMatch(current), b = _version.firstMatch(next);
+  final a = _windowsVersion(current), b = _windowsVersion(next);
   if (a == null ||
       b == null ||
       (followChannel && a[4] == null && b[4] != null)) {
@@ -51,7 +60,7 @@ class UpdateOffer {
     final notes = data['notes'] as String;
     if (data['product'] != 'AppPublisher' ||
         data['platform'] != 'windows-x64' ||
-        _version.firstMatch(version)?[5] == null ||
+        _windowsVersion(version)?[5] == null ||
         version.split('+').first != expectedTag ||
         data['channel'] != (version.contains('-beta.') ? 'beta' : 'stable') ||
         notes.trim().isEmpty ||
@@ -98,7 +107,7 @@ class UpdateService {
     final marker = File(p.join(dir.path, 'version.txt'));
     if (p.basename(dir.path) != 'current' || !marker.existsSync()) return null;
     final version = marker.readAsStringSync().trim();
-    if (_version.firstMatch(version)?[5] == null) throw const FormatException();
+    if (_windowsVersion(version)?[5] == null) throw const FormatException();
     return UpdateService(
       Directory(p.join(dir.parent.path, 'updates')),
       version,
@@ -242,7 +251,7 @@ class UpdateService {
       final link = entry.getElement('link')?.getAttribute('href');
       if (link == null || !link.startsWith(prefix)) continue;
       final version = link.substring(prefix.length);
-      if (_version.hasMatch(version) && !version.contains('+')) {
+      if (_windowsVersion(version) != null && !version.contains('+')) {
         versions.add(version);
       }
     }
