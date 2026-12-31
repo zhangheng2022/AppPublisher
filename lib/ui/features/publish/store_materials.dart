@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import '../../../data/models/accounts.dart';
 import '../../../data/models/publishing.dart';
+import '../../shared/feedback.dart';
 import '../../shared/option_button.dart';
 import '../../shared/sections.dart';
 import 'publish_view_model.dart';
@@ -200,7 +202,7 @@ class StoreMaterials extends StatelessWidget {
   }
 }
 
-class _MaterialText extends StatefulWidget {
+class _MaterialText extends StatelessWidget {
   const _MaterialText(
     this.vm,
     this.row,
@@ -216,17 +218,11 @@ class _MaterialText extends StatefulWidget {
   final String source;
 
   @override
-  State<_MaterialText> createState() => _MaterialTextState();
-}
-
-class _MaterialTextState extends State<_MaterialText> {
-  String? editingText;
-
-  @override
   Widget build(BuildContext context) {
-    final _MaterialText(:vm, :row, :field, :original, :source) = widget;
     final id = field.key;
     final manual = row.extras[id];
+    final current = manual ?? original;
+    final action = current == null ? '填写' : '修改';
     final theme = context.theme;
     final muted = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
@@ -234,116 +230,174 @@ class _MaterialTextState extends State<_MaterialText> {
     final required = row.market.requiresField(id);
     final missing =
         required &&
-        manual == null &&
-        original == null &&
+        current == null &&
         vm.materials[row] != null &&
         row.action != PublishAction.upload;
     final label = Text(
       field.value,
       style: theme.typography.body.md.copyWith(fontWeight: .w500),
     );
-
-    Widget action(String name, VoidCallback onPress) => Semantics(
-      label: field.value,
-      child: FButton(
-        variant: .ghost,
-        size: .sm,
-        mainAxisSize: .min,
-        onPress: vm.busy ? null : onPress,
-        child: Text(name),
-      ),
+    final summary = Text(
+      current?.replaceAll(RegExp(r'[\r\n]+'), ' ') ?? '暂未填写',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: current == null ? muted : theme.typography.body.md,
     );
-
-    if (original != null && manual == null && editingText == null) {
-      final controls = Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        children: [
-          Text('沿用$source', style: muted),
-          action('修改', () => setState(() => editingText = original)),
-        ],
-      );
-      final value = Text(original, style: theme.typography.body.md);
-      return LayoutBuilder(
-        builder: (context, size) {
-          final scale = MediaQuery.textScalerOf(context);
-          if (size.maxWidth < scale.scale(540)) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 4,
-              children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [label, controls],
-                ),
-                value,
-              ],
-            );
-          }
-          return Row(
-            spacing: 16,
-            children: [
-              SizedBox(width: scale.scale(172), child: label),
-              Expanded(child: value),
-              controls,
-            ],
-          );
-        },
-      );
-    }
-
-    final initial = editingText ?? manual ?? '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 5,
+    final controls = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
       children: [
-        FTextField(
-          readOnly: vm.busy,
-          autofocus: editingText != null,
-          label: Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              label,
-              if (manual != null)
-                Text('本次修改', style: muted)
-              else if (required && original == null)
-                Text(
-                  missing ? '必填 · 待补充' : '提审必填',
-                  style: missing
-                      ? muted.copyWith(color: theme.colors.error)
-                      : muted,
-                ),
-            ],
+        if (manual != null)
+          Text('本次修改', style: muted)
+        else if (original != null)
+          Text('沿用$source', style: muted)
+        else if (required)
+          Text(
+            missing ? '必填 · 待补充' : '提审必填',
+            style: missing ? muted.copyWith(color: theme.colors.error) : muted,
           ),
-          minLines: id == localizedNotes ? 2 : 1,
-          maxLines: id == localizedNotes ? 6 : 3,
-          control: .managed(
-            initial: TextEditingValue(text: initial),
-            onChange: (v) {
-              if (v.text == (editingText ?? manual ?? '')) return;
-              editingText = v.text;
-              vm.setMaterial(row, id, v.text, original: original, typing: true);
-            },
+        Semantics(
+          label: field.value,
+          child: FButton(
+            variant: .ghost,
+            size: .sm,
+            mainAxisSize: .min,
+            onPress: vm.busy
+                ? null
+                : () async {
+                    final text = await showPublisherDialog<String>(
+                      context,
+                      '$action${field.value}',
+                      (_) => _MaterialEditor(this, current ?? ''),
+                      dismissible: false,
+                    );
+                    if (!context.mounted || text == null) return;
+                    if (text == (current ?? '').trim() ||
+                        (text.isEmpty && manual == null)) {
+                      return;
+                    }
+                    vm.setMaterial(row, id, text, original: original);
+                  },
+            child: Text(action),
           ),
         ),
-        if (id == 'privacyUrl')
-          Text('留空时不提交隐私政策网址。如需修改，请填写完整的 HTTPS 网址。', style: muted),
-        if (original != null)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Expanded(child: Text('$source原值  $original', style: muted)),
-              action(manual == null ? '取消修改' : '恢复原值', () {
-                setState(() => editingText = null);
-                if (manual != null) vm.setMaterial(row, id, null);
-              }),
-            ],
-          ),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, size) {
+        final scale = MediaQuery.textScalerOf(context);
+        if (size.maxWidth < scale.scale(540)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [label, controls],
+              ),
+              summary,
+            ],
+          );
+        }
+        return Row(
+          spacing: 16,
+          children: [
+            SizedBox(width: scale.scale(172), child: label),
+            Expanded(child: summary),
+            controls,
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _MaterialEditor extends StatefulWidget {
+  const _MaterialEditor(this.item, this.initial);
+  final _MaterialText item;
+  final String initial;
+
+  @override
+  State<_MaterialEditor> createState() => _MaterialEditorState();
+}
+
+class _MaterialEditorState extends State<_MaterialEditor> {
+  late final input = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _MaterialText(:vm, :row, :field, :original, :source) = widget.item;
+    final materials = vm.materials[row];
+    final language =
+        row.extras['languageId'] ??
+        materials?.store['languageId'] ??
+        materials?.history['languageId'];
+    final long = switch (field.key) {
+      'intro' ||
+      'introduce' ||
+      'detail_desc' ||
+      'detailDesc' ||
+      'description' ||
+      'appDesc' ||
+      'desc' ||
+      'test_desc' ||
+      'pic_url' ||
+      localizedNotes => true,
+      _ => false,
+    };
+    void cancel() => Navigator.pop(context);
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): cancel},
+      child: dialogContent(
+        children: [
+          FTextField(
+            autofocus: true,
+            label: Text([row.market.label, ?language].join(' · ')),
+            minLines: long ? 8 : 1,
+            maxLines: long ? 12 : 3,
+            control: .managed(controller: input),
+          ),
+          if (field.key == 'privacyUrl')
+            const Text('留空时不提交隐私政策网址。如需修改，请填写完整的 HTTPS 网址。'),
+          if (original != null)
+            FAccordion(
+              children: [
+                FAccordionItem(
+                  title: Text('查看$source原值'),
+                  child: Text(original),
+                ),
+              ],
+            ),
+        ],
+        actions: [
+          if (original != null)
+            FButton(
+              variant: .ghost,
+              mainAxisSize: .min,
+              onPress: () => input.text = original,
+              child: const Text('恢复原值'),
+            ),
+          FButton(
+            variant: .outline,
+            mainAxisSize: .min,
+            onPress: cancel,
+            child: const Text('取消'),
+          ),
+          FButton(
+            mainAxisSize: .min,
+            onPress: () => Navigator.pop(context, input.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
     );
   }
 }

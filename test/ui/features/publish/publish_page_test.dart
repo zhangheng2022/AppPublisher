@@ -891,8 +891,7 @@ void onlineTests() {
     expect(find.textContaining('商店回显（在架待核实）'), findsWidgets);
     expect(find.text('隐私政策网址 · 必填'), findsNothing);
     expect(find.text('图标与截图'), findsOneWidget);
-    final privacy = find.widgetWithText(FTextField, '隐私政策网址（选填）');
-    expect(privacy, findsOneWidget);
+    expect(find.text('隐私政策网址（选填）'), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pumpAndSettle();
     final refresh = find.text('刷新商店资料').first;
@@ -919,9 +918,10 @@ void onlineTests() {
     defaults['suitableType'] = '0';
     await t.pumpAndSettle();
     expect(vm.draft.rows.single.extras, {'privacyUrl': art});
-    await t.pumpAndSettle();
+    await tap('修改');
+    expect(find.text('修改隐私政策网址（选填）'), findsOneWidget);
     final input = find.descendant(
-      of: privacy,
+      of: find.byType(FDialog),
       matching: find.byType(EditableText),
     );
     expect(t.widget<EditableText>(input).controller.text, art);
@@ -935,6 +935,8 @@ void onlineTests() {
     await t.enterText(input, '');
     await t.pumpAndSettle();
     expect(t.widget<EditableText>(input).controller.text, isEmpty);
+    expect(row.extras['privacyUrl'], art);
+    await tap('保存');
     expect(vm.draft.rows.single.extras, isEmpty);
     await t.runAsync(vm.check);
     await t.pumpAndSettle();
