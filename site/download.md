@@ -20,7 +20,7 @@ const repo = 'https://github.com/zhangheng2022/AppPublisher'
 Windows x64 · {{ beta ? '公开测试版' : '正式版' }} · <a :href="repo + '/releases/tag/' + tag">{{ tag }}</a> · {{ date }}
 
 ::: warning 安装前请先核对
-Beta 体验请用独立系统用户，勿授权商店。升级前从托盘退出并[备份完整本地库](./backup.html)。如果 Windows 提示未知发布者，请先核对自签名证书和文件摘要。
+升级前从托盘退出并[备份完整本地库](./backup.html)。如果 Windows 提示未知发布者，请先核对自签名证书和文件摘要。
 :::
 
 <Downloads />

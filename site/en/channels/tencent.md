@@ -5,7 +5,9 @@ description: Configure a separate account per app ID and match architecture, bui
 
 # Tencent MyApp
 
-For APK updates to existing listings. Live testing is pending. Keep store access off during beta evaluation. [Store account setup](../accounts.html)
+For APK updates to existing listings. [Store account setup](../accounts.html)
+
+This integration has not yet been tested with a live account. [See verification details](../faq.html#store-verification)
 
 ## Configure each app separately
 

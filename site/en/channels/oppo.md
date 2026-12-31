@@ -5,7 +5,9 @@ description: Check stored images, category-specific requirements, copyright and 
 
 # OPPO
 
-For APK updates to existing listings. Live testing is pending. Keep store access off during beta evaluation. [Store account setup](../accounts.html)
+For APK updates to existing listings. [Store account setup](../accounts.html)
+
+This integration has not yet been tested with a live account. [See verification details](../faq.html#store-verification)
 
 ## Check the account and assets
 

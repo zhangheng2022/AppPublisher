@@ -5,7 +5,7 @@ description: Find the account fields for all seven stores, verify an existing li
 
 # Store accounts and access
 
-Configure credentials only when ready for real verification. Use keys issued by the developer portal. Keep secrets out of aliases, screenshots and issue reports.
+Use keys issued by the developer portal. Keep secrets out of aliases, screenshots and issue reports.
 
 ## Credentials by store
 

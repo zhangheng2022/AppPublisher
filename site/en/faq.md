@@ -11,9 +11,12 @@ description: Troubleshoot account access, disabled confirmations, uncertain subm
 
 Use a signed APK or IPA for an existing Android or iOS listing. AppPublisher does not build, re-sign, create first listings or accept AAB or HarmonyOS APP files. [Start here](./guide.html).
 
-### Which stores have been tested with live accounts?
+### Which store operations have been tested with live accounts? {#store-verification}
 
-The app supports the App Store, Huawei Android, Honor, Xiaomi, OPPO, vivo and Tencent MyApp. Only some Apple read operations have been verified with live accounts. The Android integrations await live testing. Use a separate OS account for beta evaluation and leave store access off. [Validation record](https://github.com/zhangheng2022/AppPublisher/blob/main/docs/channel-acceptance.md)
+- **App Store** — Tests with live accounts cover some queries for apps, versions, reviews and drafts. Uploads, review submissions and manual releases remain untested with live accounts.
+- **Huawei Android, Honor, Xiaomi, OPPO, vivo and Tencent MyApp** — AppPublisher supports these stores, but none has been tested with a live account yet.
+
+[View the verification record](https://github.com/zhangheng2022/AppPublisher/blob/main/docs/channel-acceptance.md)
 
 ## Accounts and submissions
 

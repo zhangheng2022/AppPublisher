@@ -5,7 +5,7 @@ description: 检查 OPPO 商店已有图片、应用分类、版权与隐私资�
 
 # OPPO
 
-适用于已有应用的 APK 更新。尚未实号联调，Beta 体验请勿授权商店。
+适用于已有应用的 APK 更新。此渠道尚未使用真实账号验证。[查看验证范围](../faq.html#store-verification)
 
 ## 核对账号和资源
 

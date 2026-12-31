@@ -44,9 +44,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('App Store'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.textContaining('Bundle ID'));
+    final instructions = find.textContaining('核对 Bundle ID');
+    await tester.ensureVisible(instructions);
     await tester.pumpAndSettle();
-    final guide = find.textContaining('Bundle ID').hitTestable();
+    final guide = instructions.hitTestable();
     expect(guide, findsOneWidget);
 
     dispatcher.platformBrightnessTestValue = Brightness.dark;

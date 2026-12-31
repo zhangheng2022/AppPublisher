@@ -5,7 +5,9 @@ description: Match a store-specific APK, check translations and locate the uploa
 
 # Huawei Android
 
-For APK updates to existing listings. Live testing is pending. Keep store access off during beta evaluation. [Store account setup](../accounts.html)
+For APK updates to existing listings. [Store account setup](../accounts.html)
+
+This integration has not yet been tested with a live account. [See verification details](../faq.html#store-verification)
 
 ## Match the app and APK
 

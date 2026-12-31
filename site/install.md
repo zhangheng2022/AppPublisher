@@ -17,9 +17,7 @@ description: 了解安装版和 ZIP 版的区别、不同版本的更新机制�
 
 Beta 18 安装版开启「自动更新」后，应用每 4 小时检查一次，发现新版本后自动下载，校验后等待应用空闲 30 秒再安装。手动检查仍需确认下载，校验通过即可尝试安装。请以本机「应用更新」页面显示的规则为准。
 
-Beta 试用请使用独立测试用户，不要授权账号查询商店。ZIP 版或启动前设置 `APP_PUBLISHER_OFFLINE=1` 只会停用应用更新检查。已授权的商店请求和发布队列仍可运行。离线验收请使用隔离的临时库、合成账号和模拟 HTTP。更新机制、验收和异常恢复参见 [Windows 更新说明](https://github.com/zhangheng2022/AppPublisher/blob/main/docs/windows-updates.md)。
-
-当前代码仅提供真实发布流程。Apple 已用真实账号验证应用、版本、审核项目和草稿的只读查询，尚未实测上传、提审和放行。华为 Android、荣耀、小米、OPPO、vivo 和应用宝尚未使用真实账号联调。仅支持已上架应用的版本更新。选择账号并确认核验后会查询商店，确认上传并提审后可能自动上架。
+使用 ZIP 版或启动前设置 `APP_PUBLISHER_OFFLINE=1` 只会停用应用更新检查。已授权的商店请求和发布队列仍可运行。详见 [Windows 更新说明](https://github.com/zhangheng2022/AppPublisher/blob/main/docs/windows-updates.md)。
 
 **升级前先退出应用，备份完整的 `packages` 目录。** 从 v9 之前的数据库升级时，旧模拟记录及其独用的安装包副本会被清理。请先阅读[备份与恢复](./backup.html)。
 

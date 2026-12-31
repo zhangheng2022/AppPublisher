@@ -5,9 +5,7 @@ description: Verify Apple keys, inspect an editable draft, decide whether to reu
 
 # App Store
 
-::: warning Verification status
-Only some read-only queries for apps, versions, reviews and drafts have been tested with live accounts. Upload, submission and manual release await live testing. Keep store access off during beta evaluation.
-:::
+Tests with live accounts cover some read-only queries. Uploads, review submissions and manual releases remain untested with live accounts. [See verification details](../faq.html#store-verification)
 
 ## Check the key and app
 

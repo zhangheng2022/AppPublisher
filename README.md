@@ -18,8 +18,10 @@
 ## 第一次使用
 
 1. 在[下载中心](https://zhangheng2022.github.io/AppPublisher/download.html)选择 Windows x64 安装包，核对[发布页](https://github.com/zhangheng2022/AppPublisher/releases)上的版本、文件摘要和自签名证书指纹。macOS 需[从源码构建](CONTRIBUTING.md#本地开发)。
-2. **Beta 请用独立系统用户离线体验，不要授权商店账号。** 当前只有真实发布流程。升级前请从托盘彻底退出并[备份完整本地库](https://zhangheng2022.github.io/AppPublisher/backup.html)。
-3. 阅读[渠道与授权](https://zhangheng2022.github.io/AppPublisher/accounts.html)、[预检与发布](https://zhangheng2022.github.io/AppPublisher/publish.html)和[审核与上架](https://zhangheng2022.github.io/AppPublisher/review.html)。预检会查询商店，只有确认后才会上传。小米上传即提审。
+2. 在「应用管理」中创建应用，[选择渠道账号](https://zhangheng2022.github.io/AppPublisher/accounts.html)并点击「确认并核验」。核验只查询商店。核对应用名称和线上版本后，导入已签名的 APK 或 IPA。
+3. 填写更新说明，按渠道[预检并确认发布方式](https://zhangheng2022.github.io/AppPublisher/publish.html)。确认后才会上传，小米上传即提审。在「发布记录」中跟踪[审核与上架](https://zhangheng2022.github.io/AppPublisher/review.html)。
+
+升级前请从托盘退出并[备份完整本地库](https://zhangheng2022.github.io/AppPublisher/backup.html)。
 
 ## 能做什么
 
@@ -33,7 +35,7 @@
 
 [App Store](https://zhangheng2022.github.io/AppPublisher/channels/apple.html) · [华为 Android](https://zhangheng2022.github.io/AppPublisher/channels/huawei.html) · [荣耀](https://zhangheng2022.github.io/AppPublisher/channels/honor.html) · [小米](https://zhangheng2022.github.io/AppPublisher/channels/xiaomi.html) · [OPPO](https://zhangheng2022.github.io/AppPublisher/channels/oppo.html) · [vivo](https://zhangheng2022.github.io/AppPublisher/channels/vivo.html) · [应用宝](https://zhangheng2022.github.io/AppPublisher/channels/tencent.html)
 
-Apple 仅完成部分真实只读核验，六个安卓渠道尚未实号联调。[查看验收边界](docs/channel-acceptance.md)。
+[查看各渠道已用真实账号验证的操作](docs/channel-acceptance.md)
 
 仅更新已上架应用，接收已签名的 APK 和 IPA。暂不支持 AAB、鸿蒙 APP、首次上架或定时发起上传。商店预约上架取决于渠道权限。工具不编译或重新签名你的应用。
 

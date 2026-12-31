@@ -5,7 +5,7 @@ description: 在 vivo 发布前检查兼容设备和双包构建，核对两份�
 
 # vivo
 
-适用于已有应用的 APK 更新。尚未实号联调，Beta 体验请勿授权商店。
+适用于已有应用的 APK 更新。此渠道尚未使用真实账号验证。[查看验证范围](../faq.html#store-verification)
 
 ## 准备账号和兼容信息
 

@@ -5,7 +5,7 @@ description: Check each review, record portal findings, release an approved Appl
 
 # Review and release
 
-![Release history with synthetic accounts](../assets/history.png)
+![Sample release history](../assets/history.png)
 
 For staged uploads use **继续提审** (Continue to review). If receipt is uncertain, [check the submission](./publish.html#check-a-submission) first. **人工核实** records review status and cannot authorize release.
 

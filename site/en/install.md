@@ -20,7 +20,7 @@ Check **应用更新** (App updates) in your installed version. ZIP and developm
 - Beta 16 checks automatically at most once a day and asks before downloading. Installation requires 30 seconds of inactivity.
 - With automatic updates enabled, Beta 18 checks every four hours and downloads automatically. After verification and 30 idle seconds, it installs and restarts. A manual check still asks before downloading and can attempt installation immediately after verification.
 
-Setting `APP_PUBLISHER_OFFLINE=1` before launch disables app update checks. Authorized store requests and queued tasks can still run. For beta evaluation, use a separate OS user and leave store access disabled. See [Windows update details](https://github.com/zhangheng2022/AppPublisher/blob/main/docs/windows-updates.md).
+Setting `APP_PUBLISHER_OFFLINE=1` before launch disables app update checks. Authorized store requests and queued tasks can still run. See [Windows update details](https://github.com/zhangheng2022/AppPublisher/blob/main/docs/windows-updates.md).
 
 **Back up before upgrading**, especially from a database older than v9. Migration removes legacy simulation records and their exclusive package copies. See [recovery instructions](./backup.html).
 

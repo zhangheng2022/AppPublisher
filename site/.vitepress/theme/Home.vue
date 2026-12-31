@@ -59,8 +59,7 @@ const steps = english ? [
     </nav>
     <section v-if="english" class="scope">
       <h2>Which stores can I update?</h2>
-      <p>Adapters cover the App Store, Huawei Android, Honor, Xiaomi, OPPO, vivo and Tencent MyApp. The English guides include the Chinese labels used in the app.</p>
-      <p>Only some read-only Apple queries have been tested with live accounts. The six Android integrations still await live testing. Try the beta offline with a separate OS account and leave store access disabled.</p>
+      <p>You can update existing listings on the App Store, Huawei Android, Honor, Xiaomi, OPPO, vivo and Tencent MyApp. The English guides include the Chinese labels used in the app. <a href="./faq.html#store-verification">See which operations have been tested with live accounts.</a></p>
       <a href="./accounts.html">Store requirements and guides</a>
     </section>
     <section v-else class="scope">
@@ -75,8 +74,7 @@ const steps = english ? [
         <a href="./channels/vivo.html">vivo</a>
         <a href="./channels/tencent.html">应用宝</a>
       </div>
-      <p>Apple 已完成部分真实账号的只读验证，六个安卓渠道尚未实号联调。Beta 请用独立系统用户离线体验，不要授权商店账号。</p>
-      <a href="https://github.com/zhangheng2022/AppPublisher/blob/main/docs/channel-acceptance.md">查看各渠道验证进度</a>
+      <a href="./faq.html#store-verification">查看各渠道验证进度</a>
     </section>
   </main>
 </template>

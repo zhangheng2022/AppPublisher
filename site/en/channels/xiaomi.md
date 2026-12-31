@@ -6,8 +6,10 @@ description: Understand immediate review submission, verify icon and screenshot 
 # Xiaomi
 
 ::: warning Upload submits for review
-There is no staging-only upload. Explicitly choose review or remove Xiaomi from the batch. Live testing is pending. Keep access off during beta evaluation.
+There is no staging-only upload. Explicitly choose review or remove Xiaomi from the batch.
 :::
+
+This integration has not yet been tested with a live account. [See verification details](../faq.html#store-verification)
 
 ## Account and listing
 

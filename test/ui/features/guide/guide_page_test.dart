@@ -17,7 +17,7 @@ void main() {
   testWidgets('指南列出四类安装包，点击可展开和收起说明', (tester) async {
     await openGuide(tester);
 
-    expect(find.textContaining('在「确认并核验」前停止'), findsOneWidget);
+    expect(find.textContaining('已签名的 APK 或 IPA'), findsOneWidget);
     await tester.ensureVisible(find.text('App Store'));
     await tester.pumpAndSettle();
     expect(find.text('模拟发布'), findsNothing);
@@ -33,7 +33,7 @@ void main() {
     await tester.tap(find.text('App Store'));
     await tester.pumpAndSettle();
     expect(tester.getSize(guide).height, greaterThan(height));
-    expect(find.textContaining('Bundle ID'), findsOneWidget);
+    expect(find.textContaining('核对 Bundle ID'), findsOneWidget);
 
     await tester.tap(find.text('App Store'));
     await tester.pumpAndSettle();
@@ -50,6 +50,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(guide).height, greaterThan(height));
     expect(find.textContaining('创建并选择渠道').hitTestable(), findsOneWidget);
+    expect(find.textContaining('授权所选账号查询商店，不会上传或提审'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(tester.getSize(guide).height, height);

@@ -11,9 +11,12 @@ description: 了解多商店更新的适用范围、Windows 安装提示、签�
 
 已有商店上架记录、需要把同一版本更新到多个渠道的 Android 和 iOS 应用可以使用 AppPublisher。请准备已签名的 APK 或 IPA。工具不负责编译、重签、首次上架或上传 AAB。
 
-### 支持哪些商店，哪些操作经过了真实账号验证？
+### 哪些商店操作已用真实账号验证？ {#store-verification}
 
-已适配 App Store、华为 Android、荣耀、小米、OPPO、vivo 和应用宝。Apple 仅完成部分只读查询的实号验证，六个安卓渠道尚未实号联调。Beta 体验请用独立系统用户，不要授权商店。参见[渠道验收记录](https://github.com/zhangheng2022/AppPublisher/blob/main/docs/channel-acceptance.md)。
+- **App Store** 已用真实账号验证部分应用、版本、审核项目和草稿查询。上传、提审和手动上架尚未验证。
+- **华为 Android、荣耀、小米、OPPO、vivo 和应用宝** 均已接入，尚未使用真实账号验证。
+
+查看[渠道验收记录](https://github.com/zhangheng2022/AppPublisher/blob/main/docs/channel-acceptance.md)。
 
 ## 账号与发布
 

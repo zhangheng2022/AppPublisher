@@ -5,7 +5,7 @@ description: 了解华为 Android 已上架应用的账号核验、独立 APK、
 
 # 华为 Android
 
-适用于已有 Android 应用的 APK 更新，不支持鸿蒙 APP。尚未实号联调，Beta 体验请勿授权商店。
+适用于已有 Android 应用的 APK 更新，不支持鸿蒙 APP。此渠道尚未使用真实账号验证。[查看验证范围](../faq.html#store-verification)
 
 ## 确认应用和安装包
 

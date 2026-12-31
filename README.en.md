@@ -18,7 +18,9 @@
 
 The desktop UI is in Simplified Chinese. The [English FAQ](https://zhangheng2022.github.io/AppPublisher/en/faq.html) includes the matching button labels. Choose `AppPublisher-Setup.exe` on the [release page](https://github.com/zhangheng2022/AppPublisher/releases). Check its SHA-256 digest and self-signed certificate fingerprint. macOS currently requires a [source build](CONTRIBUTING.md) with Flutter 3.50.4 and Xcode.
 
-**For offline beta evaluation, use a separate OS account and do not authorize store access.** Submissions are real. Before upgrading, quit the app from the tray and back up the entire local library, including credentials. See [backup and recovery](https://zhangheng2022.github.io/AppPublisher/en/backup.html). Windows stores it under `%LOCALAPPDATA%\AppPublisher\packages`. See [update behavior by version](https://zhangheng2022.github.io/AppPublisher/en/install.html).
+Under **应用管理** (Apps), create a local entry for your listing. [Select your store accounts](https://zhangheng2022.github.io/AppPublisher/en/accounts.html) and choose **确认并核验** (Confirm and verify). This authorizes store queries only. Check the listing name and live version, then import your signed APK or IPA.
+
+Before upgrading, quit the app from the tray and back up the entire local library, including credentials. See [backup and recovery](https://zhangheng2022.github.io/AppPublisher/en/backup.html). Windows stores it under `%LOCALAPPDATA%\AppPublisher\packages`. See [update behavior by version](https://zhangheng2022.github.io/AppPublisher/en/install.html).
 
 ## What it does
 
@@ -28,7 +30,7 @@ The desktop UI is in Simplified Chinese. The [English FAQ](https://zhangheng2022
 
 Read the store guides for [App Store](https://zhangheng2022.github.io/AppPublisher/en/channels/apple.html), [Huawei Android](https://zhangheng2022.github.io/AppPublisher/en/channels/huawei.html), [Honor](https://zhangheng2022.github.io/AppPublisher/en/channels/honor.html), [Xiaomi](https://zhangheng2022.github.io/AppPublisher/en/channels/xiaomi.html), [OPPO](https://zhangheng2022.github.io/AppPublisher/en/channels/oppo.html), [vivo](https://zhangheng2022.github.io/AppPublisher/en/channels/vivo.html) and [Tencent MyApp](https://zhangheng2022.github.io/AppPublisher/en/channels/tencent.html).
 
- Only a subset of Apple's read operations has been verified with live accounts. The six Android adapters still need live verification. See [validation status](docs/channel-acceptance.md).
+[Check which store operations have been tested with live accounts](docs/channel-acceptance.md)
 
 First-time listings, AAB, HarmonyOS APP and scheduled uploads are outside the current scope. Store-side release scheduling depends on channel permissions. AppPublisher does not build or re-sign your apps.
 

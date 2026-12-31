@@ -5,9 +5,7 @@ description: 核对 App Store Connect 密钥、Bundle ID、可编辑草稿和构
 
 # App Store
 
-::: warning 验证范围
-真实账号仅验证了部分应用、版本、审核项目和草稿的只读查询。上传、提审和手动放行尚未实测。Beta 体验请勿授权商店。
-:::
+已用真实账号验证部分只读查询。上传、提审和手动上架尚未验证。[查看验证范围](../faq.html#store-verification)
 
 ## 核对密钥和应用
 

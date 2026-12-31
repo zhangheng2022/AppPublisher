@@ -17,7 +17,7 @@ const repo = 'https://github.com/zhangheng2022/AppPublisher'
 Windows x64 · {{ beta ? 'Public beta' : 'Stable' }} · <a :href="repo + '/releases/tag/' + tag">{{ tag }}</a> · {{ date }}
 
 ::: warning Before you install
-The app UI is in Simplified Chinese. Test the beta offline with a separate OS account and do not authorize store access. Quit from the system tray and [back up the entire library](./backup.html) before upgrading.
+The app UI is in Simplified Chinese. Quit from the system tray and [back up the entire library](./backup.html) before upgrading.
 :::
 
 <Downloads english />
