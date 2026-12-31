@@ -654,12 +654,17 @@ class _EditorState extends ConsumerState<_Editor> {
                     maxLines: 6,
                   ),
                 if (verified[(identity: row.identity, market: row.market)]
-                    case final Lookup lookup)
-                  Text(
-                    row.market == Market.xiaomi
-                        ? '商店回显（在架待核实） ${lookup.online}'
-                        : '线上 ${lookup.online}',
-                  ),
+                    case final Lookup lookup) ...[
+                  if (lookup.issue.isEmpty ||
+                      lookup.version.isNotEmpty ||
+                      lookup.build.isNotEmpty)
+                    Text(
+                      row.market == Market.xiaomi
+                          ? '商店回显（在架待核实） ${lookup.online}'
+                          : '线上 ${lookup.online}',
+                    ),
+                  if (lookup.issue.isNotEmpty) Text(lookup.issue),
+                ],
                 if (!packages || showPackage)
                   Text(
                     packages

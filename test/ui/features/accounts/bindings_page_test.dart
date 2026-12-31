@@ -173,7 +173,17 @@ void main() {
     expect(find.text('确认绑定'), findsNothing);
     expect(f.accounts.state.links, isEmpty);
     expect(body(f.calls('query').single), contains('"packageName":"$pkg"'));
-    f.intercept = null;
+    f.intercept = (r) async => reply({
+      'result': 0,
+      'updateVersion': false,
+      'packageInfo': {
+        'packageName': pkg,
+        'appName': name,
+        'versionCode': 10,
+        'versionName': '1.0',
+        'onlineVersionCode': 10,
+      },
+    });
     await t.runAsync(() async {
       await t.tap(find.text('重新核验'));
       await Future<void>.delayed(Duration.zero);
@@ -181,6 +191,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('错误码'), findsNothing);
     expect(find.text('已保存渠道配置'), findsOneWidget);
+    expect(find.textContaining('不允许更新版本'), findsOneWidget);
     final link = f.accounts.state.links.single;
     expect(link.matched, isTrue);
     expect(link.remote.remoteId, pkg);
@@ -196,6 +207,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(FDialog), findsOneWidget);
     expect(find.textContaining('应用读取通过 · ID $pkg'), findsOneWidget);
+    expect(find.textContaining('构建 10'), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     expect(find.byType(FDialog), findsNothing);

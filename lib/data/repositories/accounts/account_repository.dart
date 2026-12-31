@@ -124,8 +124,9 @@ class AccountRepository {
     if (personal && market != Market.apple) throw const AccountError('账号类型不匹配');
     if (old != null) {
       _latest(old);
-      if (old.market != market || old.personal != personal) {
-        throw const AccountError('请新建相应渠道和类型的账号');
+      if (old.market != market) throw const AccountError('不能更改账号渠道');
+      if (old.personal != personal && fields == null) {
+        throw const AccountError('切换密钥类型需更换凭证');
       }
     }
     if (fields == null && old == null) {

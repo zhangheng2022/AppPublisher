@@ -157,6 +157,167 @@ void main() {
     });
   }
 
+  test('小米只读可绑定，拒绝或未声明更新权限时预检和恢复均阻断', () async {
+    bool? allowed = false;
+    f.intercept = (r) async => r.url.path.endsWith('/query')
+        ? reply({
+            'result': 0,
+            'updateVersion': ?allowed,
+            'packageInfo': {
+              'packageName': pkg,
+              'appName': name,
+              'versionName': '1.0',
+              'versionCode': 1,
+              'onlineVersionCode': 1,
+              'suitableType': 0,
+            },
+          })
+        : null;
+    await f.bindOnline(Market.xiaomi, await f.add('pine.apk', apk()));
+    final account = f.accounts.state.accounts.single;
+    final link = f.accounts.state.links.single;
+    expect(link.matched, isTrue);
+    final lookup = await f.accounts.query(account, link.target);
+    expect(lookup.diagnosis, contains('应用读取通过'));
+    expect(lookup.online, contains('1.0'));
+    expect(lookup.issue, contains('不允许更新'));
+    expect(
+      (await f.repo.check(1)).results.single.errors,
+      contains(lookup.issue),
+    );
+    allowed = null;
+    expect(
+      (await f.repo.check(1)).results.single.errors,
+      contains(contains('未明确返回')),
+    );
+    allowed = true;
+    await confirm();
+    allowed = false;
+    await queue().tick();
+    expect(job().message, contains('不允许更新'));
+    expect(f.calls('push'), isEmpty);
+  });
+
+  test('OPPO 详情驳回和撤回分别提示，不展示原始意见或认作在架', () async {
+    final a = await f.account(Market.oppo);
+    var reason = 'synthetic-private';
+    f.intercept = (r) async => r.url.path.endsWith('/app/info')
+        ? reply({
+            'errno': 0,
+            'data': {
+              'pkg_name': pkg,
+              'app_name': name,
+              'version_code': 25,
+              'audit_status': '444',
+              'audit_status_name': '审核不通过',
+              'refuse_reason': reason,
+              'update_info_check': 0,
+            },
+          })
+        : null;
+    final rejected = await f.live.lookup(a, pkg);
+    expect(rejected.block, contains('构建 25 已驳回'));
+    expect(rejected.block, isNot(contains(reason)));
+    expect(rejected.onlineBuild, isEmpty);
+    expect(
+      () => rejected.requireReady(
+        Market.oppo,
+        PublishAction.automatic,
+        null,
+        a.id,
+        a.revision,
+        {},
+      ),
+      throwsA(isA<StoreFailure>()),
+    );
+    reason = '开发者撤回审核';
+    final withdrawn = await f.live.lookup(a, pkg);
+    expect(withdrawn.block, contains('已撤回'));
+    expect(withdrawn.data['busy'], isTrue);
+  });
+
+  test('荣耀详情与当前申请分开显示，冲突时不声称在架，状态变化令指纹失效', () async {
+    final a = await f.account(Market.honor);
+    var build = 2;
+    var audit = 1;
+    var version = '2.0';
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('/get-app-detail')) {
+        final response = object(f.respond(r));
+        object(response['data'])['releaseInfo'] = {
+          'versionCode': 1,
+          'versionName': '1.0',
+        };
+        return reply(response);
+      }
+      return r.url.path.endsWith('/get-app-current-release')
+          ? reply({
+              'code': 0,
+              'data': {
+                'releaseId': 'same',
+                'versionCode': build,
+                'versionName': version,
+                'auditResult': audit,
+              },
+            })
+          : null;
+    };
+    final mismatch = await f.live.lookup(a, pkg);
+    expect(mismatch.onlineBuild, isEmpty);
+    expect(mismatch.onlineVersion, isEmpty);
+    expect(mismatch.block, contains('详情 1.0 · 构建 1'));
+    expect(mismatch.block, contains('当前申请 2.0 · 构建 2（审核通过）'));
+    expect(
+      () => mismatch.requireReady(
+        Market.honor,
+        PublishAction.automatic,
+        null,
+        a.id,
+        a.revision,
+        mismatch.defaults,
+      ),
+      throwsA(isA<StoreFailure>()),
+    );
+    build = 3;
+    final changed = await f.live.lookup(a, pkg);
+    expect(changed.matchesStamp(mismatch.stamp), isFalse);
+    audit = 0;
+    final pending = await f.live.lookup(a, pkg);
+    expect(pending.block, contains('审核中'));
+    expect(pending.matchesStamp(changed.stamp), isFalse);
+    build = 1;
+    audit = 1;
+    expect((await f.live.lookup(a, pkg)).onlineBuild, isEmpty);
+    version = '1.0';
+    final aligned = await f.live.lookup(a, pkg);
+    expect(aligned.block, isEmpty);
+    expect(aligned.onlineBuild, '1');
+  });
+
+  test('Apple 区分鉴权失败和应用权限不足，不回显响应内容', () async {
+    final a = await f.account(Market.apple);
+    for (final status in [401, 403]) {
+      f.intercept = (_) async => http.Response('synthetic-private', status);
+      await expectLater(
+        f.live.lookup(a, pkg),
+        throwsA(
+          isA<StoreFailure>()
+              .having((e) => e.refused, '拒绝', isTrue)
+              .having(
+                (e) => e.message,
+                '提示',
+                allOf(
+                  contains('$status'),
+                  contains(status == 401 ? '个人密钥' : '应用访问权限'),
+                  isNot(contains('synthetic-private')),
+                ),
+              ),
+        ),
+      );
+    }
+    expect(f.calls('apps'), hasLength(2));
+  });
+
   test('Apple 个人密钥按数字 ID 查询，核对包标识后才读取版本', () async {
     final a = await f.account(Market.apple, personal: true);
     final info = await f.live.lookup(a, pkg, remote: '123');

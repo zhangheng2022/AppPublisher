@@ -143,8 +143,8 @@ class AccountStore {
     }
     _db.execute('UPDATE bindings SET matched=0 WHERE account=?', [old.id]);
     _db.execute(
-      'UPDATE accounts SET online=0,alias=?,credential=coalesce(?,credential),revision=revision+1 WHERE id=?',
-      [alias, key, old.id],
+      'UPDATE accounts SET online=0,alias=?,personal=?,credential=coalesce(?,credential),revision=revision+1 WHERE id=?',
+      [alias, personal ? 1 : 0, key, old.id],
     );
     return old.id;
   }

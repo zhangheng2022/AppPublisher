@@ -255,6 +255,29 @@ extension AndroidStore on StoreClient {
         final current = object(
           (await _hon('get-app-current-release', {'appId': id}))['data'],
         );
+        final audit = value(current['auditResult']);
+        final currentName = value(current['versionName']);
+        final releasedName = value(released['versionName']);
+        final aligned =
+            audit == '1' &&
+            value(current['versionCode']) == value(released['versionCode']) &&
+            (currentName.isEmpty ||
+                releasedName.isEmpty ||
+                currentName == releasedName);
+        final verdict = switch (audit) {
+          '0' => '审核中',
+          '1' => '审核通过',
+          '2' => '审核不通过',
+          _ => '审核结果待核实',
+        };
+        String versionLabel(Json record) => [
+          if (value(record['versionName']).isNotEmpty)
+            value(record['versionName']),
+          if (value(record['versionCode']).isNotEmpty)
+            '构建 ${value(record['versionCode'])}'
+          else
+            '构建未知',
+        ].join(' · ');
         return result(
           info['packageName'],
           id,
@@ -269,8 +292,12 @@ extension AndroidStore on StoreClient {
                 code: value(byLanguage[code]!['newFeature']),
             },
             'release': current['releaseId'],
-            if (value(current['auditResult']) == '2')
-              'rejected': current['versionCode'],
+            if (!aligned) ...{
+              'currentBuild': value(current['versionCode']),
+              'currentVersion': currentName,
+              'auditResult': audit,
+            },
+            if (audit == '2') 'rejected': current['versionCode'],
             'files': data['fileInfo'],
           },
           defaults: {
@@ -279,17 +306,15 @@ extension AndroidStore on StoreClient {
               for (final k in ['intro', 'briefIntro']) k: value(locale[k]),
             },
           },
-          block:
-              value(current['auditResult']) == '1' &&
-                  value(current['versionCode']) ==
-                      value(released['versionCode'])
+          block: aligned
               ? ''
-              : '荣耀有其他待处理申请，请核对',
+              : '荣耀详情 ${versionLabel(released)}，当前申请 ${versionLabel(current)}（$verdict）。请在荣耀后台核实在架版本',
         );
       case Market.oppo:
         final info = object(
           (await _op('app/info', {'pkg_name': package}))['data'],
         );
+        final stage = _oppoStatus(info).stage;
         for (final key in ['copyright_url', 'pic_url']) {
           info[key] = value(info[key])
               .split(',')
@@ -324,13 +349,13 @@ extension AndroidStore on StoreClient {
             if (info['type'] != null) 'type': value(info['type']),
             if (value(info['update_info_check']) == '1' ||
                 value(info['audit_status']) == '444' &&
-                    _oppoStatus(info).stage != ReviewStage.rejected)
+                    stage != ReviewStage.rejected)
               'busy': true,
           },
           defaults: defaults,
-          block: _oppoStatus(info).stage == ReviewStage.listed
+          block: stage == ReviewStage.listed
               ? ''
-              : 'OPPO 未上线或资料正在审核',
+              : 'OPPO 构建 ${value(info['version_code'])} ${stage.label}，请在 OPPO 后台核对',
         );
       case Market.vivo:
         final info = object(

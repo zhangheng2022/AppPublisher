@@ -334,7 +334,9 @@ class _BindingsState extends ConsumerState<BindingsPage> {
             child: Text('移出已删除的${m.label}账号'),
           ),
         if (info != null) ...[
-          Text('核验通过 · ${info.candidates.single.name} · ${info.online}'),
+          Text(
+            '${errors.isEmpty ? "核验通过" : "核验通过，本次配置尚未保存"} · ${info.candidates.single.name} · ${info.online}',
+          ),
           Text(
             info.diagnosis,
             style: theme.typography.body.sm.copyWith(

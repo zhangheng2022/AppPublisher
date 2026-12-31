@@ -21,7 +21,7 @@ class _KeyViewModel extends AccountsViewModel {
   XFile? file;
   @override
   Future<XFile?> pickKeyFile(Market market) async {
-    expect(market, Market.xiaomi);
+    expect(market, anyOf(Market.xiaomi, Market.apple));
     return file;
   }
 }
@@ -277,6 +277,33 @@ void main() {
     await tap(t, '保存账号');
     expect(repo.state.accounts.single.market, Market.xiaomi);
     expect(vault.values.values.single, contains(rsaCertificate));
+  });
+
+  testWidgets('编辑 Apple 时可更换密钥类型，取消更换还原原类型', (t) async {
+    await repo.save(
+      alias: '测试团队',
+      market: Market.apple,
+      fields: credentials(Market.apple),
+    );
+    final vm = _KeyViewModel();
+    await launch(t, vm: vm);
+    await tap(t, '渠道账号');
+    await tap(t, '测试团队 · #1');
+    await tap(t, '编辑账号');
+    await tap(t, '更换凭证');
+    expect(find.textContaining('用户和访问'), findsOneWidget);
+    await tap(t, '个人密钥');
+    expect(find.text('Issuer ID'), findsNothing);
+    await tap(t, '保留原凭证');
+    await tap(t, '更换凭证');
+    expect(find.text('Issuer ID'), findsOneWidget);
+    await tap(t, '个人密钥');
+    await t.enterText(find.byType(EditableText).last, 'SYNTHETIC123');
+    vm.file = XFile.fromData(utf8.encode(credentials(Market.apple)['私钥 .p8']!));
+    await tap(t, '选择 .p8 私钥');
+    await tap(t, '保存账号');
+    expect(repo.state.accounts.single.personal, isTrue);
+    expect(repo.state.accounts.single.id, 1);
   });
 
   testWidgets('深色窄窗、键盘、密钥遮蔽和本地账号编辑', (tester) async {

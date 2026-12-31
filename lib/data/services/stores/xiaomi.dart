@@ -136,7 +136,6 @@ extension XiaomiStore on StoreClient {
   Future<Listing> xiaomiListing(String package) async {
     final r = await _mi({'packageName': package});
     require(r['packageInfo'] != null, '小米未查到该包名的应用，请核对安装包和开发者账号');
-    require(r['updateVersion'] == true, '小米未授权更新此应用');
     final info = object(r['packageInfo']);
     require(
       info['suitableType'] == null ||
@@ -158,6 +157,11 @@ extension XiaomiStore on StoreClient {
         for (final key in ['brief', 'desc'])
           if (info[key] != null) key: value(info[key]),
       },
+      block: switch (r['updateVersion']) {
+        true => '',
+        false => '小米当前不允许更新版本，请在小米后台核对应用状态和权限',
+        _ => '小米未明确返回版本更新权限，请在小米后台核实',
+      },
       defaults: {
         ..._available(info, ['suitableType', 'brief', 'desc']),
         if (value(info['privacyUrl']).startsWith('https://') &&
@@ -173,6 +177,7 @@ extension XiaomiStore on StoreClient {
     List<PackageBody> bodies,
     Fields extra,
   ) async {
+    require(info.block.isEmpty, info.block);
     require(
       (j.action == PublishAction.automatic ||
               j.action == PublishAction.scheduled) &&

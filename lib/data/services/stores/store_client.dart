@@ -108,7 +108,9 @@ class Listing {
     }
     if (data.containsKey('sale') && value(data['sale']) != '1') return '';
     if (block.isNotEmpty &&
-        (data.containsKey('status') || data.containsKey('audit'))) {
+        (data.containsKey('status') ||
+            data.containsKey('audit') ||
+            data.containsKey('release'))) {
       return '';
     }
     return build;
@@ -308,6 +310,14 @@ class StoreClient {
       }
       if (status == 401 || status == 403) {
         access._tokens.remove((account.id, account.revision));
+        if (market == Market.apple) {
+          throw StoreFailure(
+            status == 401
+                ? 'Apple 鉴权失败（401）。请在编辑账号中选择“更换凭证”，核对密钥类型、Key ID、私钥和系统时间。个人密钥无需 Issuer ID，团队密钥需核对 Issuer ID'
+                : 'Apple 拒绝访问（403）。请在 App Store Connect 核对账号角色和应用访问权限',
+            refused: true,
+          );
+        }
         throw const StoreFailure('商店拒绝访问，请检查凭证及角色权限', refused: true);
       }
       require(status >= 200 && status < 300, '商店返回 HTTP $status，请核对操作结果');

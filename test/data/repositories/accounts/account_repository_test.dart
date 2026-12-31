@@ -87,6 +87,48 @@ void main() {
     expect(repo.state.links.single.target, target);
   });
 
+  test('Apple 切换密钥类型必须更换凭证，保留绑定并撤销原核验', () async {
+    final target = addApp(store, 1, platform: 'iOS');
+    final a = await create(Market.apple);
+    store.accounts.connect(a, true);
+    final online = repo.state.find(a.id)!;
+    store.accounts.bind(online, target, remote(target), true);
+    Future<int> change([Map<String, String>? fields]) => repo.save(
+      old: online,
+      alias: a.alias,
+      market: a.market,
+      personal: true,
+      fields: fields,
+    );
+    await expectLater(change(), rejected);
+    await expectLater(change(credentials(a.market)), rejected);
+    final personalKey = credentials(a.market, personal: true);
+    vault.failWrite = true;
+    await expectLater(change(personalKey), rejected);
+    expect(repo.state.links.single.matched, isTrue);
+    expect(repo.state.accounts.single.personal, isFalse);
+    vault.failWrite = false;
+    expect(await change(personalKey), a.id);
+    store.close();
+    open();
+    await repo.initialize();
+    final saved = repo.state.accounts.single;
+    expect(saved.personal, isTrue);
+    expect(saved.available, isTrue);
+    expect(saved.online, isFalse);
+    expect(saved.revision, greaterThan(online.revision));
+    expect(repo.state.links.single.matched, isFalse);
+    expect(vault.values.values.single, isNot(contains('Issuer ID')));
+    await repo.save(
+      old: saved,
+      alias: a.alias,
+      market: a.market,
+      fields: credentials(a.market),
+    );
+    expect(repo.state.accounts.single.personal, isFalse);
+    expect(vault.values.values.single, contains('Issuer ID'));
+  });
+
   test('账号密钥轮换、拒绝访问、丢失及重启恢复', () async {
     final a = await create(Market.huawei);
     final key = vault.values.keys.single;

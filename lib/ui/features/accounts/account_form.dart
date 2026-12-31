@@ -138,13 +138,14 @@ class _FieldsState extends State<_Fields> {
                 variant: .outline,
                 onPress: () => setState(() {
                   replace = !replace;
+                  personal = widget.old!.personal;
                   clear();
                 }),
                 child: Text(replace ? '保留原凭证' : '更换凭证'),
               ),
             if (needsFields) ...[
               const SectionHeading('账号凭证'),
-              if (apple && !editing)
+              if (apple) ...[
                 RadioOptions<bool>(
                   value: personal,
                   options: const {false: '团队密钥', true: '个人密钥'},
@@ -155,6 +156,10 @@ class _FieldsState extends State<_Fields> {
                           clear();
                         }),
                 ),
+                Text(
+                  personal ? '在 App Store Connect 个人资料中生成的密钥无需填写 Issuer ID。' : '团队密钥的 Issuer ID 可在 App Store Connect 的“用户和访问 → 集成”中查看。若在个人资料中生成，请选个人密钥。',
+                ),
+              ],
               if (market == Market.tencent) const Text('每个应用 ID 需单独添加账号。'),
               for (final field in names)
                 if (field == fileField) ...[
