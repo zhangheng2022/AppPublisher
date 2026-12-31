@@ -15,7 +15,7 @@ OPPO, vivo, Tencent MyApp and Xiaomi allow two APKs. Choose distinct 32-bit and 
 
 The app autosaves one draft per app. Under **准备发布** (Prepare release), enter common release notes and set the default action. Use **单独编辑** for a store-specific note. Shared changes skip individual overrides. Select **改用通用说明** or **恢复跟随统一方式** to restore shared notes or the default action. Check each target.
 
-After verification, the app reads store details. Missing fields may reuse confirmed data for the same binding and account revision. Expand **商店资料与修改** to edit them. Clearing the draft keeps confirmed history. For Xiaomi, a blank privacy URL is omitted. Check any icon extracted from the APK at preflight.
+After verification, the app reads store details. Missing fields may reuse confirmed data for the same binding and account revision. Expand a channel to see all groups under **商店资料**. Each existing value shows its source. Select **修改** to edit it or **恢复原值** to undo an override. Fill in missing values directly. Refreshing keeps your edits. Clearing the draft keeps confirmed history. For Xiaomi, a blank privacy URL is omitted. Check any icon extracted from the APK at preflight.
 
 - **仅上传** (Upload only) stages a build by default. [Xiaomi](./channels/xiaomi.html) submits on upload. Choose review or remove it.
 - **商店预约上架** schedules availability after approval. Check eligibility and Beijing time. Submission starts immediately. Review and distribution may delay availability.

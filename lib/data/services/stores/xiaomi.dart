@@ -108,7 +108,7 @@ extension XiaomiStore on StoreClient {
             caseSensitive: false,
           ).hasMatch(value(r['message']))) {
         throw StoreFailure(
-          '小米推送失败（错误码 $code），请在“商店资料与修改”中补充或更正隐私政策 HTTPS 网址，重新预检后再提交',
+          '小米推送失败（错误码 $code），请在“商店资料”中补充或更正隐私政策 HTTPS 网址，重新预检后再提交',
           refused: true,
         );
       }

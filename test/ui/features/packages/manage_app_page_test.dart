@@ -231,7 +231,7 @@ void main() {
     await tap(t, '继续草稿');
     await waitForVerification(t);
     await tap(t, '下一步：准备发布');
-    await tap(t, '商店资料与修改');
+    expect(find.text('商店资料'), findsOneWidget);
     await tap(t, '移除图标');
     expect(f.repo.read(1).rows.single.extras.containsKey('icon'), isFalse);
     expect(f.repo.read(1).rows.single.extras['privacyUrl'], art);

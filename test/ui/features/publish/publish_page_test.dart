@@ -781,7 +781,7 @@ void onlineTests() {
     await tap('下一步：准备发布');
     expect(find.textContaining('商店回显（在架待核实）'), findsWidgets);
     expect(find.text('隐私政策网址 · 必填'), findsNothing);
-    await tap('商店资料与修改');
+    expect(find.text('图标与截图'), findsOneWidget);
     final privacy = find.widgetWithText(FTextField, '隐私政策网址（选填）');
     expect(privacy, findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);

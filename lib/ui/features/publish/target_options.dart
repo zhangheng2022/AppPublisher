@@ -10,8 +10,9 @@ import '../../shared/option_button.dart';
 import '../../shared/schedule_field.dart';
 import '../packages/signature_status.dart';
 import 'publish_view_model.dart';
+import 'store_materials.dart';
 
-class TargetOptions extends StatefulWidget {
+class TargetOptions extends StatelessWidget {
   const TargetOptions(
     this.vm,
     this.row,
@@ -26,55 +27,8 @@ class TargetOptions extends StatefulWidget {
   final bool packagesOnly;
 
   @override
-  State<TargetOptions> createState() => _TargetOptionsState();
-}
-
-class _TargetOptionsState extends State<TargetOptions> {
-  bool _materialsOpen = false;
-
-  @override
   Widget build(BuildContext context) {
-    final TargetOptions(:vm, :row, :notesFocus, :actionFocus, :packagesOnly) =
-        widget;
     final market = row.market;
-    final materials = vm.materials[row];
-    String? fallback(String key) =>
-        materials?.store[key] ?? materials?.history[key];
-    final tabletOnly =
-        market == Market.xiaomi &&
-        (fallback('suitableType') ?? row.extras['suitableType']) == '1';
-    String source(String key) =>
-        materials?.store.containsKey(key) == true ? '商店' : '本地历史';
-    final missing = {
-      for (final key in market.fieldsForUpdate.keys)
-        if (fallback(key) == null &&
-            market.requiresField(key) &&
-            !isListingImage(key))
-          key,
-    };
-    Widget textField(String key) => FTextField(
-      readOnly: vm.busy,
-      key: ValueKey((row.linkId, key)),
-      label: Text(
-        '${market.fieldsForUpdate[key]}${missing.contains(key)
-            ? " · 必填"
-            : fallback(key) == null
-            ? ""
-            : " · ${source(key)}"}',
-      ),
-      hint: fallback(key),
-      maxLines: key == localizedNotes ? 6 : 3,
-      control: .managed(
-        initial: TextEditingValue(text: row.extras[key] ?? ''),
-        onChange: (v) => vm.edit(() {
-          if (v.text.trim().isEmpty) {
-            row.extras.remove(key);
-          } else {
-            row.extras[key] = v.text.trim();
-          }
-        }, typing: true),
-      ),
-    );
     final options = row.candidates(vm.library, vm.appId);
     final theme = context.theme;
     final manual = market.liveManual;
@@ -287,135 +241,7 @@ class _TargetOptionsState extends State<TargetOptions> {
               maxLines: 5,
               hint: '填写此目标的更新说明',
             ),
-          if (market == Market.xiaomi) ...[
-            if (fallback('suitableType') case final String type) ...[
-              Text('小米设备范围 · ${xiaomiDevices[type]}（沿用商店）'),
-              if (row.extras.containsKey('suitableType'))
-                OptionButton(
-                  '清除手选范围，沿用商店',
-                  false,
-                  vm.busy
-                      ? null
-                      : () => vm.edit(() => row.extras.remove('suitableType')),
-                ),
-            ] else ...[
-              const Text('请核对小米后台的设备范围'),
-              RadioOptions<String>(
-                value: row.extras['suitableType'],
-                options: xiaomiDevices,
-                onChange: vm.busy
-                    ? null
-                    : (type) =>
-                          vm.edit(() => row.extras['suitableType'] = type),
-              ),
-            ],
-          ],
-          if (market == Market.honor) ...[
-            if (materials == null || materials.translations.isEmpty)
-              OptionButton(
-                '读取荣耀语言',
-                false,
-                vm.busy ? null : () => vm.loadMaterials(row),
-              )
-            else ...[
-              const Text('荣耀更新语言'),
-              RadioOptions<String>(
-                value: row.extras['languageId'] ?? fallback('languageId'),
-                options: {
-                  for (final code in materials.translations.keys) code: code,
-                },
-                onChange: vm.busy || vm.hasHonorText(row)
-                    ? null
-                    : (code) => vm.selectHonorLanguage(row, code),
-              ),
-              if (vm.hasHonorText(row) &&
-                  (materials.translations.length > 1 ||
-                      row.extras['languageId'] != null &&
-                          !materials.translations.containsKey(
-                            row.extras['languageId'],
-                          )))
-                const Text('切换语言前，请先备份并清空手填的应用简介和一句话简介。'),
-            ],
-          ],
-          if (market.fieldsForUpdate.isNotEmpty) ...[
-            if (market == Market.xiaomi)
-              Text(
-                fallback('icon') == null && !row.extras.containsKey('icon')
-                    ? '预检时将从 APK 提取小米图标，确认预览后才会使用。'
-                    : '小米图标 · ${row.extras.containsKey("icon") ? "本次选择" : source("icon")}，请在预检时核对。',
-              ),
-            for (final key in missing) textField(key),
-            FAccordion(
-              control: .lifted(
-                expanded: (_) => _materialsOpen,
-                onChange: (_, open) => setState(() => _materialsOpen = open),
-              ),
-              children: [
-                FAccordionItem(
-                  title: const Text('商店资料与修改'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 8,
-                    children: [
-                      if (market == Market.xiaomi)
-                        const Text('隐私政策网址留空时不提交该字段。如需修改，请填写完整的 HTTPS 网址。')
-                      else
-                        const Text('留空优先沿用商店资料，缺失时复用本地确认记录。勿填写密钥或密码。'),
-                      OptionButton(
-                        '刷新商店资料',
-                        false,
-                        vm.busy ? null : () => vm.loadMaterials(row),
-                      ),
-                      if (materials != null)
-                        for (final e in materials.translations.entries)
-                          Text(
-                            '${e.key} · 上次更新说明 · ${e.value.isEmpty ? "无" : e.value}',
-                          ),
-                      if (market == Market.xiaomi)
-                        const Text(
-                          '可选用 512×512 PNG 图标。普通截图仅用于手机，平板截图请在小米后台维护。更换普通截图时，按顺序选择 3 至 5 张同方向的 1080×1920 或 1920×1080 PNG。',
-                        ),
-                      for (final field in market.fieldsForUpdate.entries.where(
-                        (e) => !missing.contains(e.key),
-                      ))
-                        if (isListingImage(field.key))
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              OptionButton(
-                                row.extras.containsKey(field.key)
-                                    ? '更换已选 PNG ${field.key == "icon" ? "图标" : field.value}'
-                                    : '选择 PNG ${field.key == "icon" ? "图标" : field.value}',
-                                false,
-                                vm.busy ||
-                                        tabletOnly &&
-                                            screenshots.containsKey(field.key)
-                                    ? null
-                                    : () => vm.image(row, field.key),
-                              ),
-                              if (row.extras.containsKey(field.key))
-                                OptionButton(
-                                  field.key == 'icon'
-                                      ? '移除图标'
-                                      : '移除${field.value}',
-                                  false,
-                                  vm.busy
-                                      ? null
-                                      : () => vm.edit(
-                                          () => row.extras.remove(field.key),
-                                        ),
-                                ),
-                            ],
-                          )
-                        else
-                          textField(field.key),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
+          StoreMaterials(vm, row),
           if (!upload)
             Text(
               '真实提审 · ${(row.notes ?? vm.draft.notes).runes.length} / ${market.noteLimit} 字符',
@@ -426,6 +252,6 @@ class _TargetOptionsState extends State<TargetOptions> {
   }
 
   bool matches(LocalPackage p, int index) =>
-      !widget.row.dual ||
+      !row.dual ||
       p.info.apkKind == (index == 0 ? ApkKind.arm32 : ApkKind.arm64);
 }

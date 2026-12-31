@@ -9,7 +9,7 @@ For APK updates to existing listings. Live testing is pending. Keep store access
 
 ## Check the account and assets
 
-Use the Client ID and Client Secret. Match package name and app ID. Under **商店资料与修改**, check existing store image URLs. Separate screenshot URLs with commas in display order. Avoid temporary signed links.
+Use the Client ID and Client Secret. Match package name and app ID. Under **商店资料**, check existing store image URLs. Separate screenshot URLs with commas in display order. Avoid temporary signed links.
 
 ## Check category and copyright
 
