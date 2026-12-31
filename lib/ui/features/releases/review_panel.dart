@@ -67,13 +67,7 @@ class _ReviewPanelState extends ConsumerState<ReviewPanel> {
 
   Future<void> repair(ReleaseTask j, String details) async {
     final vm = ref.read(publishProvider(j.app));
-    if (vm.unsaved || vm.busy) {
-      throw const DraftError('草稿正在保存或预检，请先完成当前编辑');
-    }
-    final draft = vm.repo.read(j.app);
-    final existing = draft.rows
-        .where((t) => t.market == j.market && t.identifier == j.identifier)
-        .firstOrNull;
+    final (:draft, :existing) = vm.previewRepair(j.market, j.identifier);
     final confirmed = await confirmAction(
       context,
       '带回草稿',

@@ -174,6 +174,36 @@ void draftTests() {
     vm.save();
     expect(f.repo.draftIds, isEmpty);
   });
+  testWidgets('恢复共用设置并连续输入资料和说明，只在延迟结束后保存', (tester) async {
+    final vm = PublishViewModel(f.repo, 1, () {});
+    addTearDown(vm.dispose);
+    vm.useVerified(f.accounts.state.links);
+    final row = vm.draft.rows.first;
+    final hash = f.repo.library.packages.single.hash;
+    vm.assign([hash]);
+    vm.setAction(PublishAction.automatic);
+    vm.setTargetAction(row, PublishAction.upload);
+    vm.setPackageMode(row, false);
+    expect(row.packageOverride, isTrue);
+    vm.followPackage(row);
+    vm.setTargetAction(row, null);
+    expect(row.packageOverride || row.actionOverride, isFalse);
+    expect(row.first, hash);
+    expect(row.action, PublishAction.automatic);
+    vm.acknowledge(signatureRisk: true, versionRisk: true);
+    vm.setMaterial(row, 'intro', '  新资料 ', original: '原文', typing: true);
+    vm.editNotes('新说明');
+    expect(vm.signature || vm.versions, isFalse);
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(vm.unsaved, isTrue);
+    await tester.pump(const Duration(milliseconds: 1));
+    final saved = f.repo.read(1);
+    expect(saved.notes, '新说明');
+    expect(saved.rows.first.extras['intro'], '新资料');
+    vm.setMaterial(row, 'intro', ' 原文 ', original: '原文');
+    expect(f.repo.read(1).rows.first.extras, isNot(contains('intro')));
+  });
+
   test('只改通用说明不写目标，混合输入与失败重试保留全部资料', () async {
     final vm = PublishViewModel(f.repo, 1, () {});
     addTearDown(vm.dispose);
@@ -192,7 +222,8 @@ void draftTests() {
     expect(writes, isNot(contains('draft_targets')));
     expect(f.store.drafts.revision(1), rev + 1);
     expect(f.repo.read(1).rows.single.extras['icon'], image);
-    vm.edit(() => row.notes = '独立内容', typing: true);
+    vm.editTargetNotes(row, '独立内容');
+    vm.setMaterial(row, 'intro', '  资料  ', typing: true);
     vm.editNotes('再次编辑');
     db.execute(
       "CREATE TRIGGER fail BEFORE DELETE ON draft_targets BEGIN SELECT RAISE(ABORT,'full'); END",
@@ -203,6 +234,7 @@ void draftTests() {
     vm.editNotes('重试');
     vm.save();
     expect(f.repo.read(1).rows.single.notes, '独立内容');
+    expect(f.repo.read(1).rows.single.extras['intro'], '资料');
     expect(f.repo.read(1).notes, '重试');
     vm.editNotes('冲突');
     f.repo.save(f.repo.read(1)..notes = '其他窗口');

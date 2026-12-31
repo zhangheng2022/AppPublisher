@@ -33,16 +33,7 @@ class TargetOptions extends StatelessWidget {
     final theme = context.theme;
     final manual = market.liveManual;
     final upload = row.action == PublishAction.upload;
-    void mode(bool dual) => vm.edit(() {
-      row.packageOverride = true;
-      if (row.dual == dual) return;
-      row.dual = dual;
-      row.suggest(vm.library, vm.appId);
-    });
-    void action(PublishAction a) => vm.edit(() {
-      row.action = a;
-      row.actionOverride = true;
-    });
+    void action(PublishAction next) => vm.setTargetAction(row, next);
     final label = theme.typography.body.md.copyWith(fontWeight: .w600);
     final muted = theme.typography.body.sm.copyWith(
       color: theme.colors.mutedForeground,
@@ -55,7 +46,7 @@ class TargetOptions extends StatelessWidget {
           RadioOptions<bool>(
             value: row.dual,
             options: const {false: '单包', true: '32 位 + 64 位双包'},
-            onChange: vm.busy ? null : mode,
+            onChange: vm.busy ? null : (dual) => vm.setPackageMode(row, dual),
           ),
         if (options.isEmpty) const Text('没有可用的安装包，请重新导入。'),
         for (final (index, hash) in row.hashes.indexed) ...[
@@ -87,14 +78,7 @@ class TargetOptions extends StatelessWidget {
                   Text('SHA-256 ${p.hash.substring(0, 12)}…', maxLines: 2),
                 ],
               ),
-              onChange: (_) => vm.edit(() {
-                row.packageOverride = true;
-                if (index == 0) {
-                  row.first = p.hash;
-                } else {
-                  row.second = p.hash;
-                }
-              }),
+              onChange: (_) => vm.selectPackage(row, index, p.hash),
             ),
         ],
       ],
@@ -113,13 +97,7 @@ class TargetOptions extends StatelessWidget {
               PublishAction.upload: '仅上传',
               PublishAction.review: '上传并提审',
             },
-            onChange: vm.busy
-                ? null
-                : (next) => action(
-                    manual && next == PublishAction.review
-                        ? PublishAction.manual
-                        : next,
-                  ),
+            onChange: vm.busy ? null : action,
           ),
         ),
         if (upload)
@@ -153,41 +131,14 @@ class TargetOptions extends StatelessWidget {
         if (packagesOnly) ...[
           packages,
           if (row.packageOverride)
-            OptionButton(
-              '恢复跟随共用包',
-              false,
-              () => vm.edit(() {
-                final shared = vm.draft.rows
-                    .where(
-                      (r) =>
-                          r.identity == row.identity &&
-                          !r.packageOverride &&
-                          (!r.dual || market.liveDual),
-                    )
-                    .firstOrNull;
-                row
-                  ..packageOverride = false
-                  ..dual = shared?.dual ?? false
-                  ..first = shared?.first
-                  ..second = shared?.second;
-              }),
-            ),
+            OptionButton('恢复跟随共用包', false, () => vm.followPackage(row)),
         ] else ...[
           modes,
           if (row.actionOverride)
             OptionButton(
               '恢复跟随统一方式',
               false,
-              () => vm.edit(() {
-                row
-                  ..actionOverride = false
-                  ..action =
-                      vm.draft.rows
-                          .where((r) => !r.actionOverride && r != row)
-                          .firstOrNull
-                          ?.action ??
-                      PublishAction.upload;
-              }),
+              () => vm.setTargetAction(row, null),
             ),
           FDivider(
             style: .delta(
@@ -208,10 +159,7 @@ class TargetOptions extends StatelessWidget {
                   OptionButton(
                     row.notes == null ? '单独编辑' : '改用通用说明',
                     false,
-                    () => vm.edit(
-                      () =>
-                          row.notes = row.notes == null ? vm.draft.notes : null,
-                    ),
+                    () => vm.toggleTargetNotes(row),
                   ),
                 ],
               ),
@@ -231,11 +179,7 @@ class TargetOptions extends StatelessWidget {
               focusNode: notesFocus,
               control: .managed(
                 initial: TextEditingValue(text: row.notes!),
-                onChange: (v) {
-                  if (v.text != row.notes) {
-                    vm.edit(() => row.notes = v.text, typing: true);
-                  }
-                },
+                onChange: (v) => vm.editTargetNotes(row, v.text),
               ),
               minLines: 2,
               maxLines: 5,

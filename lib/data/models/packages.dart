@@ -1,5 +1,12 @@
 import 'dart:typed_data';
 
+class ImportFailure implements Exception {
+  const ImportFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 enum Signature {
   verified('签名验证通过'),
   detected('检测到签名，尚未验证'),

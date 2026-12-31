@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:app_publisher/data/services/database/package_store.dart';
-import 'package:app_publisher/data/services/packages/package_reader.dart';
+import 'package:app_publisher/data/models/packages.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 

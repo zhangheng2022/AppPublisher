@@ -58,6 +58,18 @@ class PublishViewModel extends ChangeNotifier {
   int _visit = 0;
   Timer? _pending;
 
+  ({PublishDraft draft, DraftTarget? existing}) previewRepair(
+    Market market,
+    String identifier,
+  ) {
+    if (unsaved || busy) throw const DraftError('草稿正在保存或预检，请先完成当前编辑');
+    final saved = repo.read(appId);
+    final existing = saved.rows
+        .where((t) => t.market == market && t.identifier == identifier)
+        .firstOrNull;
+    return (draft: saved, existing: existing);
+  }
+
   void restoreRejected(
     int id, {
     required int revision,
@@ -238,18 +250,8 @@ class PublishViewModel extends ChangeNotifier {
           old.remoteId == link.remote.remoteId) {
         rows.add(old);
       } else {
-        final shared =
-            old ??
-            draft.rows
-                .where(
-                  (r) =>
-                      r.identity == link.target.identity &&
-                      !r.packageOverride &&
-                      (!r.dual || a.market.liveDual),
-                )
-                .firstOrNull;
-        final unified =
-            old ?? draft.rows.where((r) => !r.actionOverride).firstOrNull;
+        final shared = old ?? _sharedPackage(link.target.identity, a.market);
+        final unified = old ?? _unifiedAction;
         rows.add(
           DraftTarget(
             linkId: link.id,
@@ -293,6 +295,75 @@ class PublishViewModel extends ChangeNotifier {
       });
     }
   }
+
+  DraftTarget? _sharedPackage(Identity id, Market market) => draft.rows
+      .where(
+        (r) =>
+            r.identity == id &&
+            !r.packageOverride &&
+            (!r.dual || market.liveDual),
+      )
+      .firstOrNull;
+
+  DraftTarget? get _unifiedAction =>
+      draft.rows.where((r) => !r.actionOverride).firstOrNull;
+
+  void followPackage(DraftTarget row) => edit(() {
+    final shared = _sharedPackage(row.identity, row.market);
+    row
+      ..packageOverride = false
+      ..dual = shared?.dual ?? false
+      ..first = shared?.first
+      ..second = shared?.second;
+  });
+
+  void setPackageMode(DraftTarget row, bool dual) => edit(() {
+    row.packageOverride = true;
+    if (row.dual == dual) return;
+    row.dual = dual;
+    row.suggest(library, appId);
+  });
+
+  void selectPackage(DraftTarget row, int index, String hash) => edit(() {
+    row.packageOverride = true;
+    if (index == 0) {
+      row.first = hash;
+    } else {
+      row.second = hash;
+    }
+  });
+
+  void setTargetAction(DraftTarget row, PublishAction? action) => edit(() {
+    row.action = action == null
+        ? _unifiedAction?.action ?? PublishAction.upload
+        : row.market.liveManual && action == PublishAction.review
+        ? PublishAction.manual
+        : action;
+    row.actionOverride = action != null;
+  });
+
+  void toggleTargetNotes(DraftTarget row) => edit(() {
+    row.notes = row.notes == null ? draft.notes : null;
+  });
+
+  void editTargetNotes(DraftTarget row, String text) {
+    if (text != row.notes) edit(() => row.notes = text, typing: true);
+  }
+
+  void setMaterial(
+    DraftTarget row,
+    String field,
+    String? value, {
+    String? original,
+    bool typing = false,
+  }) => edit(() {
+    final text = value?.trim();
+    if (text == null || text.isEmpty || text == original?.trim()) {
+      row.extras.remove(field);
+    } else {
+      row.extras[field] = text;
+    }
+  }, typing: typing);
 
   void setAction(PublishAction action) => edit(() {
     for (final row in draft.rows) {

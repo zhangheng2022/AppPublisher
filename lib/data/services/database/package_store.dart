@@ -11,7 +11,6 @@ import '../../models/release_tasks.dart';
 import 'account_store.dart';
 import 'draft_store.dart';
 import 'task_store.dart';
-import '../packages/package_reader.dart';
 
 part 'library_migrations.dart';
 

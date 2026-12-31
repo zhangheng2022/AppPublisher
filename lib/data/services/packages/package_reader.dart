@@ -11,13 +11,6 @@ import '../../models/packages.dart';
 import 'android_manifest.dart';
 import 'signature_check.dart';
 
-class ImportFailure implements Exception {
-  const ImportFailure(this.message);
-  final String message;
-  @override
-  String toString() => message;
-}
-
 Future<PackageInfo> readPackage(String path, String extension) =>
     Isolate.run(() => inspectPackage(path, extension));
 

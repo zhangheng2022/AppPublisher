@@ -74,7 +74,7 @@ class StoreMaterials extends StatelessWidget {
                 false,
                 vm.busy
                     ? null
-                    : () => vm.edit(() => row.extras.remove('suitableType')),
+                    : () => vm.setMaterial(row, 'suitableType', null),
               ),
           ] else ...[
             const Text('请核对小米后台的设备范围'),
@@ -83,7 +83,7 @@ class StoreMaterials extends StatelessWidget {
               options: xiaomiDevices,
               onChange: vm.busy
                   ? null
-                  : (type) => vm.edit(() => row.extras['suitableType'] = type),
+                  : (type) => vm.setMaterial(row, 'suitableType', type),
             ),
           ],
         ],
@@ -172,9 +172,8 @@ class StoreMaterials extends StatelessWidget {
                                 false,
                                 vm.busy
                                     ? null
-                                    : () => vm.edit(
-                                        () => row.extras.remove(field.key),
-                                      ),
+                                    : () =>
+                                          vm.setMaterial(row, field.key, null),
                               ),
                           ],
                         )
@@ -326,14 +325,7 @@ class _MaterialTextState extends State<_MaterialText> {
             onChange: (v) {
               if (v.text == (editingText ?? manual ?? '')) return;
               editingText = v.text;
-              final text = v.text.trim();
-              vm.edit(() {
-                if (text.isEmpty || text == original?.trim()) {
-                  row.extras.remove(id);
-                } else {
-                  row.extras[id] = text;
-                }
-              }, typing: true);
+              vm.setMaterial(row, id, v.text, original: original, typing: true);
             },
           ),
         ),
@@ -347,7 +339,7 @@ class _MaterialTextState extends State<_MaterialText> {
               Expanded(child: Text('$source原值  $original', style: muted)),
               action(manual == null ? '取消修改' : '恢复原值', () {
                 setState(() => editingText = null);
-                if (manual != null) vm.edit(() => row.extras.remove(id));
+                if (manual != null) vm.setMaterial(row, id, null);
               }),
             ],
           ),

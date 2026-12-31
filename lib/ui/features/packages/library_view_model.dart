@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/models/packages.dart';
 import '../../../data/repositories/packages/package_repository.dart';
-import '../../../data/services/packages/package_reader.dart';
 import '../../../app/local_repositories.dart';
 import '../accounts/accounts_view_model.dart';
 import '../publish/publish_view_model.dart';

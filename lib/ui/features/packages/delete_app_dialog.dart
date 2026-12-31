@@ -4,7 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/local_repositories.dart';
-import '../../../data/services/packages/package_reader.dart';
+import '../../../data/models/packages.dart';
 import '../../shared/feedback.dart';
 import '../../shared/file_size.dart';
 import '../accounts/accounts_view_model.dart';
