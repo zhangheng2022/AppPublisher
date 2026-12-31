@@ -56,7 +56,7 @@ class _EditorState extends ConsumerState<_Editor> {
   Map<Channel, Lookup> verified = {};
   int? expanded;
 
-  final repairKey = GlobalKey();
+  final repairFocus = FocusNode();
   final commonFocus = FocusNode();
   final notesFocus = FocusNode();
   final actionFocus = FocusNode();
@@ -64,18 +64,19 @@ class _EditorState extends ConsumerState<_Editor> {
   void fix(TargetCheck result) {
     expanded = result.target.linkId;
     repairIssue = result.errors.firstOrNull ?? '请核对发布方式';
-    packages = RegExp('版本|包|副本|签名|构建|架构').hasMatch(repairIssue!);
+    packages = result.repair == RepairTarget.package;
     vm.back();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final target = repairKey.currentContext;
+      if (!mounted) return;
+      final target = repairFocus.context;
       if (target == null) return;
       final notes = result.target.notes == null ? commonFocus : notesFocus;
-      if (repairIssue?.contains('更新说明') == true && notes.context != null) {
+      if (result.repair == RepairTarget.notes && notes.context != null) {
         notes.requestFocus();
         Scrollable.ensureVisible(notes.context!, alignment: 0.35);
         return;
       }
-      if ((result.skip || repairIssue?.contains('上线方式') == true) &&
+      if (result.repair == RepairTarget.action &&
           actionFocus.traversalDescendants.isNotEmpty) {
         final action = actionFocus.traversalDescendants.last;
         action.requestFocus();
@@ -84,7 +85,7 @@ class _EditorState extends ConsumerState<_Editor> {
         }
         return;
       }
-      Focus.of(target).requestFocus();
+      repairFocus.requestFocus();
       Scrollable.ensureVisible(target, alignment: 0.12);
     });
   }
@@ -100,6 +101,7 @@ class _EditorState extends ConsumerState<_Editor> {
 
   @override
   void dispose() {
+    repairFocus.dispose();
     commonFocus.dispose();
     notesFocus.dispose();
     actionFocus.dispose();
@@ -703,8 +705,7 @@ class _EditorState extends ConsumerState<_Editor> {
               children: [
                 if (repairIssue != null)
                   Focus(
-                    autofocus: true,
-                    key: repairKey,
+                    focusNode: repairFocus,
                     child: errorAlert(repairIssue!),
                   ),
                 if (stale) errorAlert('账号或绑定已更改，请移除后重新选择。'),

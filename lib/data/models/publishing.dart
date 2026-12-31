@@ -93,11 +93,15 @@ extension PackageCapabilities on Market {
       ...screenshots,
     },
   };
+  bool supportsAction(PublishAction action) =>
+      action == PublishAction.upload ||
+      action == PublishAction.automatic ||
+      action == PublishAction.scheduled ||
+      liveManual && action == PublishAction.manual;
+
   String? liveProblem(PublishAction action, String notes) {
     if (action == PublishAction.upload) return null;
-    if (action != PublishAction.automatic &&
-        action != PublishAction.scheduled &&
-        !(liveManual && action == PublishAction.manual)) {
+    if (!supportsAction(action)) {
       return '请明确选择可用的上线方式';
     }
     final min = this == Market.oppo || this == Market.vivo ? 5 : 1;

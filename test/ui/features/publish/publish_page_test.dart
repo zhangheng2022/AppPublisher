@@ -8,6 +8,8 @@ import 'package:app_publisher/data/models/review.dart';
 import 'package:app_publisher/data/repositories/releases/release_queue.dart';
 import 'package:app_publisher/ui/features/publish/publish_view_model.dart';
 import 'package:app_publisher/app/local_repositories.dart';
+import 'package:app_publisher/data/services/stores/store_client.dart'
+    show StoreFailure;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +23,55 @@ import '../../../data/fixtures/package_fixtures.dart';
 import '../../../data/fixtures/live_fixture.dart';
 
 void main() {
+  for (final apple in [false, true]) {
+    testWidgets('去修复聚焦错误摘要且不误跳选包 apple=$apple', (t) async {
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.binding.setSurfaceSize(const Size(720, 640));
+      final f = LiveFixture()..open();
+      addTearDown(f.dispose);
+      await t.runAsync(() async {
+        final file = apple
+            ? await f.add('demo.ipa', ipa())
+            : await f.add('demo.apk', apk());
+        await f.bindOnline(apple ? Market.apple : Market.oppo, file);
+      });
+      final c = ProviderContainer.test(
+        overrides: [localRepositories.overrideWith((_) => f.local)],
+      );
+      await t.pumpWidget(
+        UncontrolledProviderScope(container: c, child: const AppPublisher()),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final target = find.text(label).first;
+        await t.ensureVisible(target);
+        await t.pumpAndSettle();
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      await tap('继续草稿');
+      await waitForVerification(t);
+      await tap('下一步：准备发布');
+      final vm = c.read(publishProvider(1));
+      if (!apple) {
+        vm.edit(() => vm.draft.rows.single.extras.remove('test_desc'));
+      } else {
+        f.intercept = (_) async =>
+            throw const StoreFailure('Apple 请求签名失败，请检查私钥');
+      }
+      await t.runAsync(vm.check);
+      final target = vm.report!.results.single;
+      await t.pumpAndSettle();
+      final issue = target.errors.first;
+      expect(issue, contains(apple ? '签名失败' : '测试说明'));
+      await tap('去修复');
+      expect(t.takeException(), isNull);
+      expect(find.text('下一步：准备发布'), findsNothing);
+      expect(Focus.of(t.element(find.text(issue).first)).hasFocus, isTrue);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
   group('真实发布', onlineTests);
   group('草稿与批量配置', draftTests);
 }

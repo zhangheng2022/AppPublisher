@@ -15,7 +15,10 @@ import '../../services/stores/validation.dart';
 
 typedef Materials = ({Fields store, Fields history, Fields translations});
 
+enum RepairTarget { summary, account, package, notes, action, materials }
+
 class TargetCheck {
+  RepairTarget repair = RepairTarget.summary;
   TargetCheck(
     this.target,
     this.account,
@@ -387,15 +390,18 @@ class PublishRepository {
     ];
     for (final r in results.where((r) => r.eligible)) {
       final t = r.target;
+      var source = RepairTarget.summary;
       try {
         final repeat = _store.tasks.rejectedBuild(appId, r.toJson());
         r.repeat = repeat;
+        source = RepairTarget.account;
         final listing = await _live!.lookup(
           r.account!,
           t.identifier,
           remote: t.remoteId,
           honorLanguage: t.extras['languageId'],
         );
+        source = RepairTarget.summary;
         r.listing = listing;
         final materials = resolveMaterials(
           appId,
@@ -423,6 +429,7 @@ class PublishRepository {
           t.accountRevision,
           r.extras,
         );
+        source = RepairTarget.package;
         final first = r.files.first.info;
         if (t.market == Market.apple) {
           if (repeat != null) {
@@ -460,6 +467,7 @@ class PublishRepository {
             listing.requireUpgrade(t.market, file.info.build, repeat != null);
           }
         }
+        source = RepairTarget.materials;
         checkSchedule(
           t.action,
           r.extras,
@@ -477,8 +485,10 @@ class PublishRepository {
           }
         }
       } on DraftError catch (e) {
+        r.repair = source;
         r.errors.add(e.message);
       } on StoreFailure catch (e) {
+        r.repair = source;
         r.errors.add(e.message);
       } catch (_) {
         r.errors.add('无法核对线上版本或资料');
@@ -524,6 +534,7 @@ class PublishRepository {
         errors.add('原驳回记录已变化，请重新选择目标');
       }
     }
+    var repair = errors.isEmpty ? RepairTarget.account : RepairTarget.summary;
     final a = metadata.find(row.accountId);
     final link = metadata.links.where((l) => l.id == row.linkId).firstOrNull;
     if (a == null || !a.usable) {
@@ -544,6 +555,7 @@ class PublishRepository {
       errors.add('请在渠道配置中核验应用');
     }
 
+    if (errors.isEmpty) repair = RepairTarget.package;
     final files = <LocalPackage>[];
     for (final (index, hash) in row.hashes.indexed) {
       final role = row.dual ? (index == 0 ? '32 位' : '64 位') : '';
@@ -587,6 +599,15 @@ class PublishRepository {
     final notes = row.notes ?? draft.notes;
     final upload = row.action == PublishAction.upload;
     final problem = row.market.liveProblem(row.action, notes);
+    if (errors.isEmpty) {
+      repair = problem == null
+          ? (upload && row.market == Market.xiaomi
+                ? RepairTarget.action
+                : RepairTarget.summary)
+          : row.market.supportsAction(row.action)
+          ? RepairTarget.notes
+          : RepairTarget.action;
+    }
     if (problem != null) errors.add(problem);
     return TargetCheck(
       row,
@@ -601,7 +622,7 @@ class PublishRepository {
             p.info.signature.status == Signature.detected ||
             row.dual && p.info.signature.signer == null,
       ),
-    );
+    )..repair = repair;
   }
 
   Future<int> confirm(
