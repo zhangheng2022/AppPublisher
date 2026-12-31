@@ -442,18 +442,17 @@ class TaskStore {
     );
   }
 
-  bool hasWork(int now) => db
-      .select(
-        """
-    SELECT 1 FROM release_jobs j JOIN release_batches b ON j.batch=b.id
-    WHERE (j.phase='unknown' AND j.due<=?1) OR
-    (b.paused=0 AND j.paused=0 AND j.stopped=0 AND
-      (j.phase='queued' OR (j.phase IN ('processing','waiting') AND j.due<=?1) OR
-       (j.phase='staged' AND EXISTS(SELECT 1 FROM release_files f WHERE f.job=j.id AND f.expires<=?1))))
-    LIMIT 1""",
-        [now],
-      )
-      .isNotEmpty;
+  List<ReleaseTask> dueJobs(int now) => _pending(
+    '''
+    WHERE j.id IN (
+      SELECT j.id FROM release_jobs j JOIN release_batches b ON j.batch=b.id
+      WHERE (j.phase='unknown' AND j.due<=?1) OR
+      (b.paused=0 AND j.paused=0 AND j.stopped=0 AND
+        (j.phase='queued' OR (j.phase IN ('processing','waiting') AND j.due<=?1) OR
+         (j.phase='staged' AND EXISTS(SELECT 1 FROM release_files f WHERE f.job=j.id AND f.expires<=?1))))
+    )''',
+    [now],
+  );
 
   Map<int, List<Row>> _files(String filter, List<Object?> args) {
     final files = <int, List<Row>>{};
@@ -466,11 +465,13 @@ class TaskStore {
     return files;
   }
 
-  List<ReleaseTask> get pending {
-    const filter = "WHERE j.phase NOT IN ('cancelled','submitted')";
-    final records = db.select('$_join $filter ORDER BY j.id');
+  List<ReleaseTask> get pending =>
+      _pending("WHERE j.phase NOT IN ('cancelled','submitted')", const []);
+
+  List<ReleaseTask> _pending(String filter, List<Object?> args) {
+    final records = db.select('$_join $filter ORDER BY j.id', args);
     if (records.isEmpty) return [];
-    final files = _files(filter, const []);
+    final files = _files(filter, args);
     return [
       for (final row in records)
         _read(row, fileRows: files[row['id']] ?? const []),

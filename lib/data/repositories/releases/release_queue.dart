@@ -428,8 +428,7 @@ class ReleaseQueue {
     if (_closed || _busy || _updating) return;
     _busy = true;
     try {
-      if (_recovered && !tasks.hasWork(now)) return;
-      var jobs = tasks.pending;
+      var jobs = _recovered ? tasks.dueJobs(now) : tasks.pending;
       if (!_recovered) {
         var changed = false;
         for (final job in jobs) {

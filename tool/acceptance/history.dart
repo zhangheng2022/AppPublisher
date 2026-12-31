@@ -8,7 +8,7 @@ import '../../test/data/fixtures/history_fixture.dart';
 import '../../test/data/fixtures/live_fixture.dart';
 
 void main() {
-  test('未到期的含图批次不触发整批解码', () async {
+  test('含图批次仅解码到期任务', () async {
     final f = LiveFixture()..open();
     addTearDown(f.dispose);
     final file = await f.add('wait.apk', apk());
@@ -24,19 +24,21 @@ void main() {
       tasks.db.execute(
         "UPDATE release_jobs SET phase=CASE WHEN id%2=0 THEN 'processing' ELSE 'waiting' END,due=60000",
       );
-      final samples = <int>[];
-      var decoded = 0;
-      for (var i = 0; i < 6; i++) {
-        final sw = Stopwatch()..start();
-        if (tasks.hasWork(59999)) decoded += tasks.pending.length;
-        if (i > 0) samples.add(sw.elapsedMicroseconds);
+      tasks.db.execute('UPDATE release_jobs SET due=59999 WHERE id=1');
+      for (final (time, expected) in [(59998, 0), (59999, 1), (60000, count)]) {
+        final samples = <int>[];
+        var decoded = 0;
+        for (var i = 0; i < 6; i++) {
+          final sw = Stopwatch()..start();
+          decoded = tasks.dueJobs(time).length;
+          if (i > 0) samples.add(sw.elapsedMicroseconds);
+        }
+        samples.sort();
+        stdout.writeln(
+          'scheduler count=$count due=$expected decoded=$decoded medianUs=${samples[2]}',
+        );
+        expect(decoded, expected);
       }
-      samples.sort();
-      stdout.writeln(
-        'idle count=$count decoded=$decoded medianUs=${samples[2]}',
-      );
-      expect(tasks.hasWork(60000), isTrue);
-      expect(decoded, 0);
     }
   });
 

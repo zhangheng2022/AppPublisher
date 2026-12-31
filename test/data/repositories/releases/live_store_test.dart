@@ -864,7 +864,7 @@ void main() {
     q.pause(1, false);
     await q.tick();
     expect(job().phase, TaskPhase.expired);
-    expect(q.tasks.hasWork(q.now), isFalse);
+    expect(q.tasks.dueJobs(q.now), isEmpty);
     await q.tick();
     expect(f.requests, hasLength(count));
     expect(f.packages.protected, contains(job().files.single.hash));

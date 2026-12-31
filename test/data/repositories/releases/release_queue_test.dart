@@ -242,24 +242,59 @@ void main() {
     expect(f.calls('file-upload'), hasLength(1));
   });
 
+  test('日常调度跳过未到期的损坏快照，到期或重启仍校验原确认', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    final db = q.tasks.db;
+    fillHistory(f, 2);
+    db.execute("UPDATE release_jobs SET phase='waiting',due=500");
+    db.execute("UPDATE release_jobs SET due=700 WHERE id=2");
+    db.execute("UPDATE mock_confirmations SET payload='{' WHERE id=2");
+    expect(q.tasks.dueJobs(499), isEmpty);
+    final job = q.tasks.dueJobs(500).single;
+    expect(job.id, 1);
+    expect(job.files.single.hash, file.hash);
+    expect(() => q.tasks.dueJobs(700), throwsFormatException);
+    expect(() => q.tasks.pending, throwsFormatException);
+  });
+
+  test('同账号候选不能挤占后续账号名额，暂存过期不占并发', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    await q.tick();
+    fillHistory(f, 3);
+    q.tasks.db.execute(
+      "UPDATE mock_confirmations SET revision=revision+100 WHERE id>1",
+    );
+    await enqueue([await f.bind(Market.honor, file)]);
+    final db = q.tasks.db;
+    db.execute("UPDATE release_jobs SET phase='queued' WHERE id<=2");
+    db.execute("UPDATE release_jobs SET phase='staged' WHERE id=3");
+    db.execute("UPDATE release_files SET expires=1 WHERE job=3");
+    q.configure((parallel: 2, retries: 3, seconds: 5, increasing: true));
+    expect(q.tasks.dueJobs(q.now).map((j) => j.id), [1, 2, 3, 4]);
+    await q.tick();
+    expect(q.tasks.job(2).phase, TaskPhase.queued);
+    expect(q.tasks.job(3).phase, TaskPhase.expired);
+    expect(q.tasks.job(4).phase, TaskPhase.staged);
+  });
+
   test('未到期不解码，暂停不唤醒，取消后的未知结果仍只读核对', () async {
     await enqueue([await f.bind(Market.huawei, file)]);
     final db = q.tasks.db;
     for (final phase in ['waiting', 'processing']) {
       db.execute('UPDATE release_jobs SET phase=?, due=500, paused=0', [phase]);
-      expect(q.tasks.hasWork(499), isFalse);
-      expect(q.tasks.hasWork(500), isTrue);
+      expect(q.tasks.dueJobs(499), isEmpty);
+      expect(q.tasks.dueJobs(500), isNotEmpty);
       q.pause(1, true);
-      expect(q.tasks.hasWork(500), isFalse);
+      expect(q.tasks.dueJobs(500), isEmpty);
       q.pause(1, false);
     }
     db.execute("UPDATE release_jobs SET phase='unknown', stopped=1, due=500");
-    expect(q.tasks.hasWork(499), isFalse);
-    expect(q.tasks.hasWork(500), isTrue);
+    expect(q.tasks.dueJobs(499), isEmpty);
+    expect(q.tasks.dueJobs(500), isNotEmpty);
     db.execute("UPDATE release_jobs SET phase='staged', stopped=0");
     db.execute("UPDATE release_files SET expires=700");
-    expect(q.tasks.hasWork(699), isFalse);
-    expect(q.tasks.hasWork(700), isTrue);
+    expect(q.tasks.dueJobs(699), isEmpty);
+    expect(q.tasks.dueJobs(700), isNotEmpty);
   });
 
   test('升级旧任务缺设备选择时只阻断小米，保留确认、副本和其他渠道', () async {
