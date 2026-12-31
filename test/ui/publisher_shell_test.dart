@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:app_publisher/app/app.dart';
 import 'package:app_publisher/app/router.dart';
 import 'package:app_publisher/data/models/accounts.dart';
-import 'package:app_publisher/data/models/publishing.dart';
 import 'package:app_publisher/data/models/release_tasks.dart';
 import 'package:app_publisher/data/services/updates/update_service.dart';
 import 'package:app_publisher/ui/features/updates/update_controller.dart';
@@ -107,11 +106,7 @@ void main() {
     final link = f.accounts.state.links.single;
     final draft = f.repo.read(1);
     draft.rows.add(
-      DraftTarget.select(
-        link,
-        f.accounts.state.accounts.single,
-        f.repo.library,
-      ),
+      sampleTarget(link, f.accounts.state.accounts.single, f.repo.library),
     );
     f.repo.save(draft);
     f.requests.clear();

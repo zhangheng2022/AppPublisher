@@ -28,7 +28,7 @@ void main() {
   void due() => queue().tasks.db.execute('UPDATE reviews SET due=0');
   void newDraft() {
     final draft = f.repo.read(1)..notes = '修正应用资料';
-    final row = DraftTarget.select(
+    final row = sampleTarget(
       f.accounts.state.links.single,
       f.accounts.state.accounts.single,
       f.repo.library,
@@ -936,7 +936,7 @@ void main() {
     final p = await f.add('new.apk', apk(version: '2.6', code: 26));
     final d = f.repo.read(1);
     d.rows.add(
-      DraftTarget.select(
+      sampleTarget(
         f.accounts.state.links.single,
         f.accounts.state.accounts.single,
         f.repo.library,

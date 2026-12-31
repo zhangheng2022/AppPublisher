@@ -130,15 +130,8 @@ class ReleaseTask {
 }
 
 class ReleaseBatch {
-  ReleaseBatch(
-    this.id,
-    this.app,
-    this.name,
-    this.created,
-    this.paused,
-    this.jobs,
-  );
-  final int id, app, created;
+  ReleaseBatch(this.id, this.name, this.created, this.paused, this.jobs);
+  final int id, created;
   final String name;
   final bool paused;
   final List<ReleaseTask> jobs;

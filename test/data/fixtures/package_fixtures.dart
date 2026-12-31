@@ -12,18 +12,14 @@ File zip(String path, Map<String, List<int>> entries) {
   return File(path)..writeAsBytesSync(ZipEncoder().encode(archive));
 }
 
-Map<String, List<int>> ipa({
-  bool binary = false,
-  String version = '2.5',
-  String id = 'cn.example.pine',
-}) => {
+Map<String, List<int>> ipa({bool binary = false, String version = '2.5'}) => {
   'Payload/Pine.app/Info.plist': binary
       ? base64.decode(
           'YnBsaXN0MDDVAQIDBAUGBwgJCl8QE0NGQnVuZGxlRGlzcGxheU5hbWVfEBJDRkJ1bmRsZUV4ZWN1dGFibGVfEBJDRkJ1bmRsZUlkZW50aWZpZXJfEBpDRkJ1bmRsZVNob3J0VmVyc2lvblN0cmluZ18QD0NGQnVuZGxlVmVyc2lvbmRnfmeXexSLsFRQaW5lXxAPY24uZXhhbXBsZS5waW5lUzIuNVQ0Mi4xCBMpPlNwgouQoqYAAAAAAAABAQAAAAAAAAALAAAAAAAAAAAAAAAAAAAAqw==',
         )
       : utf8.encode('''<plist><dict>
 <key>CFBundleDisplayName</key><string>松林笔记</string>
-<key>CFBundleIdentifier</key><string>$id</string>
+<key>CFBundleIdentifier</key><string>cn.example.pine</string>
 <key>CFBundleExecutable</key><string>Pine</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>42.1</string>

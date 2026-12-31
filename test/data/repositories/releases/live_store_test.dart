@@ -48,6 +48,32 @@ void main() {
     await confirm();
   }
 
+  test('样本只自动选择唯一可用包或同版本的双架构包', () async {
+    final first = await f.add('32.apk', {
+      ...apk(),
+      'lib/armeabi-v7a/app.so': [1],
+    });
+    final single = await f.bind(Market.oppo, first);
+    expect(single.hashes, [first.hash]);
+    final account = f.accounts.state.accounts.single;
+    final link = f.accounts.state.links.single;
+    DraftTarget select() => sampleTarget(link, account, f.repo.library);
+    final other = await f.add('next.apk', {
+      ...apk(version: '3.0'),
+      'lib/arm64-v8a/app.so': [2],
+    }, appId: 1);
+    expect(select().hashes, [null]);
+    final second = await f.add('64.apk', {
+      ...apk(),
+      'lib/arm64-v8a/app.so': [3],
+    }, appId: 1);
+    expect(select().hashes, [null]);
+    f.store.block(other.hash, Signature.invalid);
+    expect(select().hashes, [first.hash, second.hash]);
+    f.store.block(second.hash, Signature.invalid);
+    expect(select().hashes, [first.hash]);
+  });
+
   test('上传进度只通知本次发送的文件，结束后仍广播状态变化', () async {
     await prepare(Market.huawei, PublishAction.upload);
     final q = queue();
@@ -921,7 +947,7 @@ void main() {
       final file = await f.add('fixed.apk', apk(code: 26));
       final draft = f.repo.read(1)..notes = '修正上次发布问题';
       draft.rows.add(
-        DraftTarget.select(
+        sampleTarget(
             f.accounts.state.links.single,
             f.accounts.state.accounts.single,
             f.repo.library,

@@ -653,7 +653,6 @@ class TaskStore {
         result.add(
           ReleaseBatch(
             task.batch,
-            task.app,
             names[task.app]!,
             r['created'] as int,
             task.batchPaused,

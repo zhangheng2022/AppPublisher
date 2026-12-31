@@ -59,6 +59,26 @@ http.Response reply(Object data) => http.Response.bytes(
 );
 String body(http.Request r) => utf8.decode(r.bodyBytes, allowMalformed: true);
 
+DraftTarget sampleTarget(AppLink link, Account account, Library library) {
+  final row = DraftTarget(
+    linkId: link.id,
+    market: account.market,
+    identifier: link.target.identity.identifier,
+    accountId: account.id,
+    accountRevision: account.revision,
+    remoteId: link.remote.remoteId,
+  );
+  final options = row.candidates(library, link.target.appId);
+  row.dual =
+      account.market.liveDual &&
+      options.length == 2 &&
+      options.any((p) => p.info.apkKind == ApkKind.arm32) &&
+      options.any((p) => p.info.apkKind == ApkKind.arm64) &&
+      options.first.info.version == options.last.info.version;
+  row.suggest(library, link.target.appId);
+  return row;
+}
+
 class LiveFixture extends PublishFixture {
   final requests = <http.Request>[];
   final unexpected = <String>[];
@@ -134,7 +154,7 @@ class LiveFixture extends PublishFixture {
         name: name,
       ), true);
     }
-    final row = DraftTarget.select(
+    final row = sampleTarget(
       accounts.state.forAccount(acc.id).single,
       acc,
       repo.library,

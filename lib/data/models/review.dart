@@ -70,7 +70,6 @@ class Review {
   final int? intent;
   final String? receipt;
   final RejectionResolution? resolution;
-  String get label => resolution?.label ?? stage.labelFor(source);
   bool get canRelease =>
       stage == ReviewStage.ready &&
       intent == null &&
