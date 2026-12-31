@@ -21,7 +21,6 @@ void business(Object? code, String reason) {
     throw const StoreFailure('商店未返回有效业务码，请查询结果');
   }
   final hint = switch (number) {
-    204144660 => '华为仍在编译，请等待处理并核对草稿',
     20076 => '请在荣耀后台补充应用简介',
     4000045 || 4000049 => '请核对应用宝安装包架构与上传标志',
     911215 => 'OPPO 应用正在审核，请核对当前申请',
@@ -48,11 +47,26 @@ extension AndroidStore on StoreClient {
       json: body,
       write: method != 'GET',
     );
-    final ret = r['ret'];
-    business(
-      object(ret is String ? jsonDecode(ret) : ret)['code'],
-      '华为返回业务错误，请核对应用状态',
-    );
+    final raw = r['ret'];
+    final ret = object(raw is String ? jsonDecode(raw) : raw);
+    var hint = '华为返回业务错误，请到后台核对应用状态';
+    if (value(ret['code']) == '204144660') {
+      final msg = value(ret['msg']).toLowerCase();
+      if (msg.contains('registeredentity') && msg.contains('empty')) {
+        hint = '请在华为后台补齐备案主体信息';
+      } else if (msg.contains('being parsed') ||
+          msg.contains('package is parsing') ||
+          msg.contains('解析中') ||
+          msg.contains('正在解析')) {
+        hint = '华为安装包解析中，请稍后核对草稿';
+      } else if (msg.contains('being compiled') ||
+          msg.contains('package is compiling') ||
+          msg.contains('编译中') ||
+          msg.contains('正在编译')) {
+        hint = '华为安装包编译中，请稍后核对草稿';
+      }
+    }
+    business(ret['code'], hint);
     return r;
   }
 

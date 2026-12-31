@@ -779,6 +779,7 @@ void onlineTests() {
     await tap('继续草稿');
     await waitForVerification(t);
     await tap('下一步：准备发布');
+    expect(find.textContaining('商店回显（在架待核实）'), findsWidgets);
     expect(find.text('隐私政策网址 · 必填'), findsNothing);
     await tap('商店资料与修改');
     final privacy = find.widgetWithText(FTextField, '隐私政策网址（选填）');
@@ -798,6 +799,16 @@ void onlineTests() {
       await t.pump(const Duration(milliseconds: 10));
     }
     expect(vm.busy, isFalse);
+    final row = vm.draft.rows.single;
+    final defaults = vm.materials[row]!.store;
+    defaults['suitableType'] = '1';
+    vm.edit(() => row.extras['screenshot_1'] = samplePng(1080, 1920));
+    await t.pumpAndSettle();
+    final pick = find.widgetWithText(FButton, '选择 PNG 截图 2');
+    expect(t.widget<FButton>(pick).onPress, isNull);
+    await tap('移除截图 1');
+    defaults['suitableType'] = '0';
+    await t.pumpAndSettle();
     expect(vm.draft.rows.single.extras, {'privacyUrl': art});
     await t.pumpAndSettle();
     final input = find.descendant(

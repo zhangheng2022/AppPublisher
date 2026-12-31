@@ -17,7 +17,7 @@ Check the device scope at preflight. If the store omits it, verify the setting i
 
 ## Artwork
 
-Check the 512 × 512 PNG icon preview. The app can extract a static square bitmap from the APK. Choose one manually for XML-only or unreadable artwork. When replacing screenshots, select 3–5 PNGs in display order, all 1080 × 1920 or all 1920 × 1080.
+Check the 512 × 512 PNG icon preview. The app can extract a static square bitmap from the APK. Choose one manually for XML-only or unreadable artwork. When replacing screenshots, select 3–5 PNGs in display order, all 1080 × 1920 or all 1920 × 1080. Standard screenshots update phone listings only. For tablets only, remove standard screenshots from the draft. Manage tablet screenshots in the Xiaomi console.
 
 ## The live version is older
 

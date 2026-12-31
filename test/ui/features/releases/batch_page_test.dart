@@ -160,6 +160,40 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('待核实查询按钮等到限流结束自动恢复', (t) async {
+    var now = DateTime(2026, 12, 25);
+    final queue = ReleaseQueue(f.store, live: f.live, clock: () => now);
+    addTearDown(queue.close);
+    final until = queue.now + 180000;
+    queue.tasks.db.execute(
+      "UPDATE release_jobs SET phase='unknown',stopped=1,due=? WHERE id=2",
+      [until],
+    );
+    queue.tasks.checkpoint(2, 'pollLimitedUntil', '$until');
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localRepositories.overrideWith((_) => f.local),
+          queueProvider.overrideWithValue(queue),
+        ],
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    final batch = find.text('查看待办');
+    await t.ensureVisible(batch);
+    await t.pumpAndSettle();
+    await t.tap(batch);
+    await t.pumpAndSettle();
+    final query = find.widgetWithText(FButton, '查询提交结果');
+    expect(t.widget<FButton>(query).onPress, isNull);
+    expect(find.textContaining('查询受限'), findsOneWidget);
+    now = now.add(const Duration(seconds: 180));
+    await t.pump(const Duration(seconds: 180));
+    expect(t.widget<FButton>(query).onPress, isNotNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('限流阻止提前重试，其他目标仍可操作', (tester) async {
     var now = DateTime(2026, 12, 25);
     final queue = ReleaseQueue(f.store, live: f.live, clock: () => now);

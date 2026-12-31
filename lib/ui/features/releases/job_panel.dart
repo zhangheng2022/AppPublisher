@@ -69,7 +69,13 @@ class _JobState extends State<JobPanel> {
     final retryable =
         j.phase == TaskPhase.failed || waiting || j.phase == TaskPhase.blocked;
     final limited = retryable && q.retryLimited(j);
-    final deadline = limited ? j.due : j.review?.limited ?? 0;
+    final queryUntil = j.phase.uncertain ? q.pollLimitedUntil(j.id) : 0;
+    final queryLimited = queryUntil > q.now;
+    final deadline = queryLimited
+        ? queryUntil
+        : limited
+        ? j.due
+        : j.review?.limited ?? 0;
     final delay = deadline - q.now;
     wake?.cancel();
     if (delay > 0) {
@@ -152,6 +158,7 @@ class _JobState extends State<JobPanel> {
           Text(
             '已自动重试 ${j.retries} 次 · 剩余 ${(q.settings.retries - j.retries).clamp(0, 10)} 次 · ${time > 0 ? "$time 秒后重试" : "等待调度"}',
           ),
+        if (queryLimited) Text('查询受限 · ${releaseDate(queryUntil)} 后可查询'),
         if (limited) Text('重试受限 · ${releaseDate(j.due)} 后可手动重试'),
         if (j.batchPaused && !done) const Text('本批次已暂停，恢复批次后才能继续。'),
         if (!j.held && j.phase == TaskPhase.staged && reviewing) ...[
@@ -237,7 +244,7 @@ class _JobState extends State<JobPanel> {
                 OptionButton.action(
                   '查询提交结果',
                   true,
-                  () => run(() => q.reconcile(j.id)),
+                  queryLimited ? null : () => run(() => q.reconcile(j.id)),
                 )
               else if (!done && !j.held) ...[
                 if (retryable)

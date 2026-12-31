@@ -520,6 +520,39 @@ void main() {
     });
   }
 
+  for (final (reason, legacy, want) in [
+    ('补充图片', null, '补充图片'),
+    ('修改说明', '旧原因', '修改说明'),
+    ('  ', '旧原因', '旧原因'),
+    ('https://example.invalid/?token=fake', '旧原因', '请在商店后台查看驳回原因'),
+    ('假' * 301, null, '请在商店后台查看驳回原因'),
+    (null, null, '其他原因'),
+  ]) {
+    test('vivo 驳回原因优先级与脱敏 $want ${reason?.length}', () async {
+      await f.submit(Market.vivo);
+      f.intercept = (r) async => r.url.path.endsWith('/rest')
+          ? reply({
+              'code': 0,
+              'data': {
+                'packageName': pkg,
+                'versionCode': 25,
+                'status': 4,
+                'unPassReason': ?reason,
+                'auditReason': ?legacy,
+                if (reason == null) 'rejectReason': '其他原因',
+              },
+            })
+          : null;
+      await queue().refreshReview(1);
+      expect(review().stage, ReviewStage.rejected);
+      expect(review().detail, want);
+      expect(
+        queue().events(1).map((e) => e.text).join(),
+        isNot(contains('fake')),
+      );
+    });
+  }
+
   test('人工结束处理只关闭该待办，保留草稿和驳回证据，重启后不再查询', () async {
     await f.submit(Market.xiaomi);
     BatchGroup group() => queue().summary(1)!.group;

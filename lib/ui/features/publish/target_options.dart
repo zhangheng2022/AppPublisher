@@ -40,6 +40,9 @@ class _TargetOptionsState extends State<TargetOptions> {
     final materials = vm.materials[row];
     String? fallback(String key) =>
         materials?.store[key] ?? materials?.history[key];
+    final tabletOnly =
+        market == Market.xiaomi &&
+        (fallback('suitableType') ?? row.extras['suitableType']) == '1';
     String source(String key) =>
         materials?.store.containsKey(key) == true ? '商店' : '本地历史';
     final missing = {
@@ -370,7 +373,7 @@ class _TargetOptionsState extends State<TargetOptions> {
                           ),
                       if (market == Market.xiaomi)
                         const Text(
-                          '可选用 512×512 PNG 图标。更换截图时，按顺序选择 3 至 5 张同方向的 1080×1920 或 1920×1080 PNG。',
+                          '可选用 512×512 PNG 图标。普通截图仅用于手机，平板截图请在小米后台维护。更换普通截图时，按顺序选择 3 至 5 张同方向的 1080×1920 或 1920×1080 PNG。',
                         ),
                       for (final field in market.fieldsForUpdate.entries.where(
                         (e) => !missing.contains(e.key),
@@ -385,7 +388,11 @@ class _TargetOptionsState extends State<TargetOptions> {
                                     ? '更换已选 PNG ${field.key == "icon" ? "图标" : field.value}'
                                     : '选择 PNG ${field.key == "icon" ? "图标" : field.value}',
                                 false,
-                                vm.busy ? null : () => vm.image(row, field.key),
+                                vm.busy ||
+                                        tabletOnly &&
+                                            screenshots.containsKey(field.key)
+                                    ? null
+                                    : () => vm.image(row, field.key),
                               ),
                               if (row.extras.containsKey(field.key))
                                 OptionButton(

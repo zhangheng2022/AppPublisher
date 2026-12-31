@@ -191,7 +191,12 @@ extension StoreReview on StoreClient {
             _ => _unclear,
           },
           '5' => const Observation(ReviewStage.withdrawn),
-          '4' => _rejected(info['auditReason'] ?? info['rejectReason']),
+          '4' => _rejected(
+            ['unPassReason', 'auditReason', 'rejectReason']
+                .map((key) => value(info[key]))
+                .where((s) => s.isNotEmpty)
+                .firstOrNull,
+          ),
           _ => _unclear,
         };
       case Market.tencent:

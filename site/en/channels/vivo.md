@@ -23,4 +23,4 @@ AppPublisher checks for 5–200 characters in the release notes. **兼容设备*
 
 ## Check sale status
 
-After approval, check whether the version is available for sale. Pending sale still requires distribution. If the build numbers differ, evidence for one cannot confirm both. [Check both builds](../review.html#record-a-portal-check).
+After approval, check whether the version is available for sale. Pending sale still requires distribution. Check the console for rejection details if the reason contains a link or credentials, or is too long. If the build numbers differ, evidence for one cannot confirm both. [Check both builds](../review.html#record-a-portal-check).

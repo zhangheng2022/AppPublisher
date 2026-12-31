@@ -346,7 +346,9 @@ extension AppleStore on StoreClient {
           a['platform'] == 'IOS',
     );
     final state = object(a['state'])['state'];
-    require(state != 'FAILED', 'Apple 构建上传处理失败，请检查构建');
+    if (state == 'FAILED') {
+      throw const StoreTaskFailed('Apple 构建上传处理失败，请检查构建');
+    }
     if (state == 'AWAITING_UPLOAD' || state == 'PROCESSING') return null;
     require(state == 'COMPLETE', 'Apple 构建上传状态无法识别');
     final build = _linkedId(record, 'build');

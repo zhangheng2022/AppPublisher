@@ -46,6 +46,7 @@ extension LiveQueue on ReleaseQueue {
 
   Future<void> _poll(ReleaseTask j) async {
     final steps = tasks.steps(j.id);
+    if ((int.tryParse(steps['pollLimitedUntil'] ?? '') ?? 0) > now) return;
     if (steps['intent'] == 'prepare' || steps['intent'] == 'bind') {
       j.due = 0x1fffffffffffff;
       _move(j, TaskPhase.unknown, '商店草稿可能已修改，本次未发起提审，请在后台核实');
@@ -125,11 +126,14 @@ extension LiveQueue on ReleaseQueue {
       if (_closed) return;
       final latest = tasks.job(j.id);
       if (latest.phase.terminal) return;
-      if (e is StoreFailure &&
-          e.retryAfter != null &&
-          latest.phase == TaskPhase.processing) {
+      if (e is StoreFailure && e.retryAfter != null) {
         latest.due = now + 1000 * e.retryAfter!;
-        _move(latest, TaskPhase.processing, '商店查询限流，将按要求稍后只读核对');
+        latest.message = '商店查询限流，将按要求稍后只读核对';
+        _store.transaction(() {
+          tasks.checkpoint(latest.id, 'pollLimitedUntil', '${latest.due}');
+          tasks.save(latest, now, latest.message);
+        });
+        _notify(latest.batch);
         return;
       }
       if (e is StoreTaskFailed) {
@@ -452,7 +456,9 @@ extension LiveQueue on ReleaseQueue {
       if (latest.phase.terminal) return;
       final failure = e is StoreFailure ? e : const StoreFailure('无法验证请求或商店响应');
       final writes = client?.writes ?? 0;
-      if (writes > 1 || writes == 1 && !failure.refused) {
+      if (e is StoreTaskFailed && writes == 0) {
+        _taskFailed(latest, e.message);
+      } else if (writes > 1 || writes == 1 && !failure.refused) {
         _uncertain(latest, failure.message);
       } else if (latest.stopped) {
         _move(latest, TaskPhase.cancelled, '请求未受理，操作已取消');

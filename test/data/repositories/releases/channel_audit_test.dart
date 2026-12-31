@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:app_publisher/data/models/accounts.dart';
 import 'package:app_publisher/data/repositories/releases/release_queue.dart';
@@ -43,6 +44,29 @@ void main() {
   }
 
   ReleaseTask job() => f.local.queue.tasks.job(1);
+  for (final (message, hint) in [
+    ('The package is being parsed', '解析中'),
+    ('The package is being compiled', '编译中'),
+    ('registeredEntity and registeredEntityName can not be empty.', '备案主体'),
+    ('', '后台核对'),
+    ('https://example.invalid/?token=fake', '后台核对'),
+  ]) {
+    test('华为同码按描述提示 $hint $message', () async {
+      await f.bindOnline(Market.huawei, await f.add('app.apk', apk()));
+      for (final encoded in [false, true]) {
+        final ret = {'code': 204144660, 'msg': message};
+        f.intercept = (r) async => r.url.path.endsWith('/app-info')
+            ? reply({'ret': encoded ? jsonEncode(ret) : ret})
+            : null;
+        final errors = (await f.repo.check(1)).results.single.errors.join();
+        expect(errors, contains(hint));
+        expect(errors, contains('204144660'));
+        expect(errors, isNot(contains('fake')));
+      }
+      expect(f.calls('app-submit'), isEmpty);
+    });
+  }
+
   test('华为读取官方 urlInfo 层并原样转发 OBS 签名头', () async {
     await f.bindOnline(Market.huawei, await f.add('app.apk', apk()));
     await confirm();
@@ -248,6 +272,48 @@ void main() {
     expect(f.calls('file'), isEmpty);
   });
 
+  for (final scope in [0, 1, 2]) {
+    test('小米普通截图与设备范围 $scope', () async {
+      await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
+      f.intercept = (r) async {
+        if (!r.url.path.endsWith('/query')) return null;
+        final result =
+            jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+        result['packageInfo']['suitableType'] = scope;
+        return reply(result);
+      };
+      final draft = f.repo.read(1);
+      final png = samplePng(1080, 1920);
+      for (final key in screenshots.keys.take(3)) {
+        draft.rows.single.extras[key] = png;
+      }
+      f.repo.save(draft);
+      if (scope == 1) {
+        expect(
+          (await f.repo.check(1)).results.single.errors.join(),
+          contains('普通截图'),
+        );
+        draft.rows.single.extras.removeWhere(
+          (key, _) => screenshots.containsKey(key),
+        );
+        f.repo.save(draft);
+        await confirm();
+        f.local.queue.tasks.db.execute(
+          r'''UPDATE mock_confirmations SET payload=json_set(payload,
+          '$.targets[0].extras.screenshot_1',?1,'$.targets[0].extras.screenshot_2',?1,'$.targets[0].extras.screenshot_3',?1)''',
+          [png],
+        );
+        await tick(1);
+        expect(f.calls('push'), isEmpty);
+        expect(job().message, contains('普通截图'));
+      } else {
+        await confirm();
+        await tick(1);
+        expect(f.calls('push'), hasLength(1));
+      }
+    });
+  }
+
   test('小米未返回设备范围时须先确认，已变更时不能推送', () async {
     await f.bindOnline(Market.xiaomi, await f.add('app.apk', apk()));
     int? scope;
@@ -360,6 +426,47 @@ void main() {
     await tick(1);
     expect(body(f.calls('push').single), contains('"suitableType":2'));
   });
+
+  for (final mode in ['processing', 'unknown', 'review', 'mismatch']) {
+    test('Apple 仅匹配的构建失败结束轮询 $mode', () async {
+      await f.bindOnline(Market.apple, await f.add('app.ipa', ipa()));
+      await confirm();
+      await tick(mode == 'review' ? 2 : 1);
+      if (mode == 'unknown') {
+        f.local.queue.tasks.db.execute(
+          "UPDATE release_jobs SET phase='unknown'",
+        );
+      }
+      f.intercept = (r) async {
+        if (!r.url.path.endsWith('/buildUploads/upload')) return null;
+        final result =
+            jsonDecode(jsonEncode(f.respond(r))) as Map<String, dynamic>;
+        final attrs = result['data']['attributes'] as Map<String, dynamic>;
+        attrs['state'] = {'state': 'FAILED'};
+        if (mode == 'mismatch') attrs['cfBundleVersion'] = '99';
+        return reply(result);
+      };
+      await tick(1);
+      if (mode == 'mismatch') {
+        expect(job().phase, TaskPhase.unknown);
+        return;
+      }
+      expect(job().phase, TaskPhase.taskFailed);
+      final reads = f.calls('upload').length;
+      await f.local.close();
+      f.open();
+      await tick(2);
+      expect(job().message, contains('构建上传处理失败'));
+      expect(f.calls('upload'), hasLength(reads));
+      expect(f.calls('buildUploads'), hasLength(1));
+      expect(
+        f.calls('reviewSubmissions').every((r) => r.method == 'GET'),
+        isTrue,
+      );
+      f.local.queue.cancel(1);
+      expect(job().phase, TaskPhase.cancelled);
+    });
+  }
 
   test('Apple 文件提交返回 FAILED 不计为已上传', () async {
     await f.bindOnline(Market.apple, await f.add('app.ipa', ipa()));
@@ -733,7 +840,15 @@ void main() {
     await confirm();
     await tick(2);
     f.intercept = (r) async => r.url.path.endsWith('/task-state')
-        ? http.Response('', 429, headers: {'retry-after': '180'})
+        ? http.Response(
+            '',
+            429,
+            headers: {
+              'retry-after': HttpDate.format(
+                DateTime.now().add(const Duration(seconds: 180)),
+              ),
+            },
+          )
         : null;
     await tick(1);
     expect(job().phase, TaskPhase.processing);
@@ -743,7 +858,10 @@ void main() {
     await f.local.queue.tick();
     expect(f.calls('task-state'), hasLength(1));
     f.intercept = null;
-    await tick(1);
+    final deadline = DateTime.fromMillisecondsSinceEpoch(job().due);
+    final queue = ReleaseQueue(f.store, live: f.live, clock: () => deadline);
+    addTearDown(queue.close);
+    await queue.tick();
     expect(job().phase, TaskPhase.submitted);
     expect(f.calls('upd'), hasLength(1));
   });

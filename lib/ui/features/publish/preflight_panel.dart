@@ -213,6 +213,9 @@ class _Result extends StatelessWidget {
               ),
             const Text('将更新商店资料并提交审核。'),
             if (row.market == Market.xiaomi &&
+                screenshots.keys.any(r.extras.containsKey))
+              const Text('普通截图仅用于手机，不更新平板截图。'),
+            if (row.market == Market.xiaomi &&
                 (r.extras['privacyUrl'] ?? '').trim().isEmpty)
               const Text('隐私政策网址 · 本次不提交。小米文档将此项列为必填，更新可能被拒。'),
             if (row.action == PublishAction.scheduled)

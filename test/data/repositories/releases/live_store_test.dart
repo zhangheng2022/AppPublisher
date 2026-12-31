@@ -616,6 +616,69 @@ void main() {
     );
   });
 
+  test('华为提审同码错误保留建议，不重复关联或提审', () async {
+    await prepare();
+    f.intercept = (r) async => r.url.path.endsWith('/app-submit')
+        ? reply({
+            'ret': {
+              'code': 204144660,
+              'msg': 'registeredEntity can not be empty. token=fake',
+            },
+          })
+        : null;
+    for (var i = 0; i < 3; i++) {
+      advance();
+      await queue().tick();
+    }
+    expect(job().message, contains('备案主体'));
+    expect(job().phase, TaskPhase.unknown);
+    queue().retry(1);
+    await queue().tick();
+    expect(f.calls('app-file-info'), hasLength(1));
+    expect(f.calls('app-submit'), hasLength(1));
+    expect(
+      queue().events(1).map((e) => e.text).join(),
+      isNot(contains('fake')),
+    );
+  });
+
+  test('OPPO 停止后待核实限流到期前不手查，重启后重复限流继续等待', () async {
+    await prepare(Market.oppo);
+    await queue().tick();
+    await queue().tick();
+    queue().cancel(1);
+    advance();
+    var time = DateTime.now();
+    ReleaseQueue open() =>
+        ReleaseQueue(f.store, live: f.live, clock: () => time);
+    var q = open();
+    f.intercept = (r) async => r.url.path.endsWith('/task-state')
+        ? http.Response('', 429, headers: {'retry-after': '180'})
+        : null;
+    for (var i = 1; i <= 2; i++) {
+      await q.tick();
+      expect(job().phase, TaskPhase.unknown);
+      expect(job().due, q.now + 180000);
+      expect(() => q.reconcile(1), throwsA(isA<DraftError>()));
+      q.close();
+      await f.local.close();
+      f.open();
+      q = open();
+      time = time.add(const Duration(seconds: 179));
+      await q.tick();
+      expect(() => q.reconcile(1), throwsA(isA<DraftError>()));
+      expect(f.calls('task-state'), hasLength(i));
+      time = time.add(const Duration(seconds: 1));
+    }
+    f.intercept = null;
+    q.reconcile(1);
+    await q.tick();
+    expect(f.calls('task-state'), hasLength(3));
+    expect(f.calls('upd'), hasLength(1));
+    expect(job().phase, TaskPhase.submitted);
+    q.close();
+  });
+
   test('OPPO 异步任务失败不重放更新', () async {
     await prepare(Market.oppo);
     await queue().tick();

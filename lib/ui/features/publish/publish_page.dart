@@ -655,7 +655,11 @@ class _EditorState extends ConsumerState<_Editor> {
                   ),
                 if (verified[(identity: row.identity, market: row.market)]
                     case final Lookup lookup)
-                  Text('线上 ${lookup.online}'),
+                  Text(
+                    row.market == Market.xiaomi
+                        ? '商店回显（在架待核实） ${lookup.online}'
+                        : '线上 ${lookup.online}',
+                  ),
                 if (!packages || showPackage)
                   Text(
                     packages

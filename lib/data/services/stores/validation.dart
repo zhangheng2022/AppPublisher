@@ -80,6 +80,10 @@ void checkExtra(Market market, Fields fields, {Fields store = const {}}) {
   final widths = <int>{};
   final count = screenshots.keys.where(fields.containsKey).length;
   require(
+    market != Market.xiaomi || count == 0 || fields['suitableType'] != '1',
+    '仅平板不能提交普通截图，请移除截图后重新预检',
+  );
+  require(
     count == 0 ||
         count >= 3 && screenshots.keys.take(count).every(fields.containsKey),
     '小米截图请按顺序选择 3 至 5 张',

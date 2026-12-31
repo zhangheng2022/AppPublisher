@@ -337,9 +337,13 @@ class ReleaseQueue {
     _move(j, TaskPhase.queued, '已确认重传过期文件');
   }
 
+  int pollLimitedUntil(int id) =>
+      int.tryParse(tasks.steps(id)['pollLimitedUntil'] ?? '') ?? 0;
+
   void reconcile(int id) {
     final j = tasks.job(id);
     if (!j.phase.uncertain) return;
+    if (pollLimitedUntil(id) > now) throw const DraftError('请等商店查询限流结束');
     if (!_working.containsKey(id)) {
       j.due = 0;
       _save(j);
@@ -436,7 +440,7 @@ class ReleaseQueue {
             _taskFailed(job, 'OPPO 任务处理失败');
           } else if (job.phase.uncertain) {
             changed = true;
-            job.due = 0;
+            job.due = pollLimitedUntil(job.id);
             _move(job, TaskPhase.unknown, '重启后只读核对商店结果');
           } else if (job.phase == TaskPhase.processing) {
             continue;

@@ -21,4 +21,4 @@ AppPublisher checks for 1–1000 characters in the release notes. Keep primary a
 
 ## If processing takes time
 
-Check that the uploaded file is linked to the pending version. While processing, query the original task instead of uploading again. For a rejection, match feedback to the original or fixed build before [returning to draft](../review.html#resubmit-after-rejection).
+Check that the uploaded file is linked to the pending version. While processing, query the original task instead of uploading again. For code 204144660, check processing, compilation and registration details in the console. For a rejection, match feedback to the original or fixed build before [returning to draft](../review.html#resubmit-after-rejection).

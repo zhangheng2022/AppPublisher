@@ -19,7 +19,7 @@ Before taking over an editable draft, check its owner, version, compliance detai
 
 Enter the description in the primary language. Limit localized notes to enabled languages. Check which items will go to review before submitting.
 
-Resolve any outstanding submission in App Store Connect before trying again. If processing takes more than 24 hours after delivery, AppPublisher checks hourly. Check the original build and avoid uploading it again.
+Resolve any outstanding submission in App Store Connect before trying again. If processing takes more than 24 hours after delivery, AppPublisher checks hourly. Check the original build and avoid uploading it again. If the matching build fails, polling stops. Check the cause, cancel the target and run preflight again with the corrected build.
 
 ## Before submitting
 

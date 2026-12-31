@@ -35,7 +35,7 @@ A final recheck must pass before batch creation. Read the [integration limits](h
 
 ## Check a submission
 
-1. Find the original batch, store and account in **发布记录** (Release history). If uncertain, select **查询提交结果** (Check submission). Avoid creating a duplicate batch.
+1. Find the original batch, store and account in **发布记录** (Release history). If uncertain, select **查询提交结果** (Check submission). Avoid creating a duplicate batch. Automatic and manual checks both wait until the rate limit expires, including after restart.
 2. If still unknown, check uploaded files and submissions in the portal. Enter the full identifier and all builds. For two APKs enter 32-bit then 64-bit, e.g. `25 / 26`. Leave the task open if evidence is incomplete.
 3. Choose **已确认商店受理** only for a review request actually sent and accepted. If you verified that no review was submitted, **确认未提审，结束任务** closes the local task without undoing store actions. Once accepted, [track the review](./review.html).
 
