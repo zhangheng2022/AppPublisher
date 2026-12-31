@@ -38,6 +38,7 @@ class UpdateController extends ChangeNotifier {
   String message = '请使用 Windows 安装版获取自动更新。';
   UpdateOffer? offer;
   bool networkFailure = false;
+  bool settingsSaveFailed = false;
   bool get canDownload =>
       offer != null && (phase == UpdatePhase.available || networkFailure);
   double progress = 0;
@@ -107,21 +108,24 @@ class UpdateController extends ChangeNotifier {
     final api = service!;
     try {
       api.save(!api.enabled, api.checked);
-      _scheduleCheck();
-      if (!api.enabled && _automatic && busy) {
-        _cancelled = true;
-        _installTimer?.cancel();
-        if (phase == UpdatePhase.waiting) {
-          _finishCancellation();
-        } else {
-          _show(phase, '正在停止自动更新…');
-        }
-        return;
-      }
-      notifyListeners();
     } catch (_) {
-      _show(phase, '无法保存设置，请检查存储权限。');
+      settingsSaveFailed = true;
+      notifyListeners();
+      return;
     }
+    settingsSaveFailed = false;
+    _scheduleCheck();
+    if (!api.enabled && _automatic && busy) {
+      _cancelled = true;
+      _installTimer?.cancel();
+      if (phase == UpdatePhase.waiting) {
+        _finishCancellation();
+      } else {
+        _show(phase, '正在停止自动更新…');
+      }
+      return;
+    }
+    notifyListeners();
   }
 
   void _finishCancellation() {

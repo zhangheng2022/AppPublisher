@@ -34,7 +34,7 @@ class UpdatePage extends ConsumerWidget {
                   icon: Image.asset('assets/logo.png', width: 30, height: 30),
                   title: 'AppPublisher',
                   description: api == null
-                      ? '正在读取版本…'
+                      ? '自动更新不可用'
                       : '${api.current}  ·  ${api.current.contains('-beta.') ? 'Beta' : '正式版'}  ·  Windows x64',
                   action: api == null
                       ? null
@@ -125,6 +125,7 @@ class UpdatePage extends ConsumerWidget {
                 value: api.enabled,
                 onChange: (_) => updates.toggle(),
               ),
+              if (updates.settingsSaveFailed) errorAlert('无法保存设置，请检查存储权限。'),
               const SizedBox(height: 4),
               Text(
                 '每 ${UpdateService.checkInterval.inHours} 小时检查一次，发现新版本后自动下载。校验通过且应用空闲 30 秒后，自动安装并重启，显示主窗口。关闭后仍可手动更新。',

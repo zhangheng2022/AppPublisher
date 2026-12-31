@@ -90,6 +90,23 @@ void main() {
   });
   tearDown(() => fixture.dispose());
 
+  testWidgets('无更新服务时说明需使用安装版，不显示加载状态或更新控件', (t) async {
+    addTearDown(container.dispose);
+    container.read(routerProvider).go('/updates');
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('自动更新不可用'), findsOneWidget);
+    expect(find.text('请使用 Windows 安装版获取自动更新。'), findsOneWidget);
+    expect(find.text('正在读取版本…'), findsNothing);
+    expect(find.text('检查更新'), findsNothing);
+    expect(find.text('自动更新'), findsNothing);
+  });
+
   testWidgets('手动检查需确认下载，校验后立即交接并再次检查页面状态', (t) async {
     updates.start(api);
     await updates.check();
@@ -171,6 +188,36 @@ void main() {
       container.dispose();
     });
   }
+
+  testWidgets('设置写入失败保留下载重试入口，保存成功后清除设置错误', (t) async {
+    api.duringDownload = () => throw const SocketException('离线');
+    updates.start(api);
+    container.read(routerProvider).go('/updates');
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await t.pumpAndSettle();
+    final retry = find.textContaining('重新下载 ·');
+    final error = find.textContaining('无法保存设置');
+    expect(retry, findsOneWidget);
+    final blocked = Directory('${api.settings.path}.tmp')..createSync();
+    updates.toggle();
+    await t.pumpAndSettle();
+    expect(api.enabled, isTrue);
+    expect(error, findsOneWidget);
+    expect(retry, findsOneWidget);
+    blocked.deleteSync();
+    updates.toggle();
+    await t.pumpAndSettle();
+    expect(api.enabled, isFalse);
+    expect(error, findsNothing);
+    expect(retry, findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    container.dispose();
+  });
 
   testWidgets('自动下载中断后按期重新检查，校验失败不会安装', (t) async {
     api.duringDownload = () => throw const SocketException('离线');
