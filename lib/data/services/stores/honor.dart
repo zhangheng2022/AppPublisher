@@ -42,27 +42,55 @@ extension _HonorStore on StoreClient {
       (await _hon('get-app-current-release', {'appId': id}))['data'],
     );
     final audit = value(current['auditResult']);
+    final currentBuild = value(current['versionCode']);
     final currentName = value(current['versionName']);
-    final releasedName = value(released['versionName']);
-    final aligned =
-        audit == '1' &&
-        value(current['versionCode']) == value(released['versionCode']) &&
-        (currentName.isEmpty ||
-            releasedName.isEmpty ||
-            currentName == releasedName);
-    final verdict = switch (audit) {
-      '0' => '审核中',
-      '1' => '审核通过',
-      '2' => '审核不通过',
-      _ => '审核结果待核实',
+    final editing = audit == '4';
+    final approved = audit == '1';
+    final rejected = audit == '2';
+    var block = switch (audit) {
+      '0' => '荣耀正在审核，请等待审核结束后重新预检',
+      '1' || '2' || '4' => '',
+      _ => '无法确认荣耀当前申请状态，请在荣耀后台核实',
     };
-    String versionLabel(Json record) => [
-      if (value(record['versionName']).isNotEmpty) value(record['versionName']),
-      if (value(record['versionCode']).isNotEmpty)
-        '构建 ${value(record['versionCode'])}'
-      else
-        '构建未知',
-    ].join(' · ');
+    if (approved || rejected) {
+      require((int.tryParse(currentBuild) ?? 0) > 0, '无法核对荣耀当前申请的版本码');
+    }
+    if (approved) {
+      final publish = object(data['publishInfo']);
+      final type = value(publish['releaseType']);
+      require({'1', '2', '3'}.contains(type), '无法核对荣耀发布方式');
+      if (type == '2') {
+        final time = DateTime.tryParse(value(publish['releaseTime']));
+        require(time != null && time.isUtc, '无法核对荣耀定时发布时间');
+        if (time!.millisecondsSinceEpoch > now) {
+          block = '荣耀已有定时待发布版本，请等待发布后重新预检';
+        }
+      }
+    }
+    if (block.isEmpty) {
+      final phase = (await _hon('get-phased-release-info', {
+        'appId': id,
+      }))['data'];
+      if (phase != null) {
+        block = switch (value(object(phase)['releaseStatus'])) {
+          '1' => '荣耀已有待分阶段发布的版本，请等待全网发布后重新预检',
+          '2' => '荣耀正在分阶段发布，请等待全网发布后重新预检',
+          '3' => '荣耀分阶段发布已暂停，请先在荣耀后台处理',
+          '4' => '',
+          _ => '无法核对荣耀分阶段发布状态，请在荣耀后台核实',
+        };
+      }
+    }
+    final retry = rejected && block.isEmpty;
+    if (retry) block = '荣耀构建 $currentBuild 审核不通过，请从发布记录核实后重提';
+    String? draftHash;
+    if (editing && data['fileInfo'] != null) {
+      final apks = rows(data['fileInfo'])
+          .where((f) => value(f['fileType']) == '100');
+      require(apks.length <= 1, '荣耀草稿绑定了多个 APK，请在荣耀后台核实');
+      final hash = value(apks.firstOrNull?['fileSha256']);
+      if (hash.isNotEmpty) draftHash = hash.toLowerCase();
+    }
     return _androidListing(
       info['packageName'],
       id,
@@ -76,13 +104,14 @@ extension _HonorStore on StoreClient {
           for (final code in languages)
             code: value(byLanguage[code]!['newFeature']),
         },
-        'release': current['releaseId'],
-        if (!aligned) ...{
-          'currentBuild': value(current['versionCode']),
+        'release': requiredValue(current['releaseId']),
+        if (!approved || currentBuild != value(released['versionCode'])) ...{
+          'currentBuild': currentBuild,
           'currentVersion': currentName,
           'auditResult': audit,
         },
-        if (audit == '2') 'rejected': current['versionCode'],
+        'draftHash': ?draftHash,
+        if (retry) 'rejected': current['versionCode'],
         'files': data['fileInfo'],
       },
       defaults: {
@@ -91,9 +120,7 @@ extension _HonorStore on StoreClient {
           for (final k in ['intro', 'briefIntro']) k: value(locale[k]),
         },
       },
-      block: aligned
-          ? ''
-          : '荣耀详情 ${versionLabel(released)}，当前申请 ${versionLabel(current)}（$verdict）。请在荣耀后台核实在架版本',
+      block: block,
     );
   }
 

@@ -288,17 +288,16 @@ void main() {
     expect(withdrawn.data['busy'], isTrue);
   });
 
-  test('荣耀详情与当前申请分开显示，冲突时不声称在架，状态变化令指纹失效', () async {
-    final a = await f.account(Market.honor);
-    var build = 2;
+  test('荣耀在架和已通过的申请分别核对，不能重复提交已通过的构建', () async {
+    await f.bindOnline(Market.honor, await f.add('pine.apk', apk(code: 494)));
+    var build = 478;
     var audit = 1;
-    var version = '2.0';
     f.intercept = (r) async {
       if (r.url.path.endsWith('/get-app-detail')) {
         final response = object(f.respond(r));
         object(response['data'])['releaseInfo'] = {
-          'versionCode': 1,
-          'versionName': '1.0',
+          'versionCode': 392,
+          'versionName': '3.1.32',
         };
         return reply(response);
       }
@@ -308,42 +307,100 @@ void main() {
               'data': {
                 'releaseId': 'same',
                 'versionCode': build,
-                'versionName': version,
+                'versionName': '3.2.33',
                 'auditResult': audit,
               },
             })
           : null;
     };
-    final mismatch = await f.live.lookup(a, pkg);
-    expect(mismatch.onlineBuild, isEmpty);
-    expect(mismatch.onlineVersion, isEmpty);
-    expect(mismatch.block, contains('详情 1.0 · 构建 1'));
-    expect(mismatch.block, contains('当前申请 2.0 · 构建 2（审核通过）'));
+    final listing = (await f.repo.check(1)).included.single.listing!;
+    expect(listing.onlineBuild, '392');
+    expect(listing.onlineVersion, '3.1.32');
+    expect(listing.data['currentBuild'], '478');
+    build = 494;
+    final changed = (await f.repo.check(1)).results.single;
+    expect(changed.errors.single, contains('已审核通过的构建 494'));
+    expect(changed.listing!.matchesStamp(listing.stamp), isFalse);
+    build = 478;
+    for (audit in [0, 3, 9]) {
+      final pending = (await f.repo.check(1)).results.single;
+      expect(pending.eligible, isFalse);
+      expect(pending.listing!.onlineBuild, '392');
+      expect(pending.listing!.matchesStamp(listing.stamp), isFalse);
+    }
+    expect(f.calls('file-upload'), isEmpty);
+  });
+
+  test('荣耀编辑中的申请允许空草稿和同一安装包，保护其他草稿', () async {
+    final file = await f.add('pine.apk', apk());
+    await f.bindOnline(Market.honor, file);
+    int? build;
+    String? hash;
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('/get-app-detail')) {
+        final response = object(f.respond(r));
+        object(response['data'])['fileInfo'] = [
+          if (hash != null) {'fileType': 100, 'fileSha256': hash},
+        ];
+        return reply(response);
+      }
+      return r.url.path.endsWith('/get-app-current-release')
+          ? reply({
+              'code': 0,
+              'data': {
+                'releaseId': 'draft',
+                'versionCode': build,
+                'auditResult': 4,
+              },
+            })
+          : null;
+    };
+    expect((await f.repo.check(1)).included, hasLength(1));
+    build = 25;
+    hash = file.hash.toUpperCase();
+    expect((await f.repo.check(1)).included, hasLength(1));
+    hash = '0' * 64;
+    expect((await f.repo.check(1)).included, isEmpty);
+    hash = null;
+    build = 26;
+    expect((await f.repo.check(1)).included, isEmpty);
+    expect(f.calls('file-upload'), isEmpty);
+  });
+
+  test('荣耀定时待发布和未完成的分阶段发布阻止提审，入队后复核', () async {
+    await f.bindOnline(Market.honor, await f.add('pine.apk', apk()));
+    var time = '2099-01-01T01:01:01+0800';
+    var status = 4;
+    f.intercept = (r) async {
+      if (r.url.path.endsWith('/get-app-detail')) {
+        final response = object(f.respond(r));
+        object(response['data'])['publishInfo'] = {
+          'releaseType': 2,
+          'releaseTime': time,
+        };
+        return reply(response);
+      }
+      return r.url.path.endsWith('/get-phased-release-info')
+          ? reply({
+              'code': 0,
+              'data': {'releaseStatus': status},
+            })
+          : null;
+    };
     expect(
-      () => mismatch.requireReady(
-        Market.honor,
-        PublishAction.automatic,
-        null,
-        a.id,
-        a.revision,
-        mismatch.defaults,
-      ),
-      throwsA(isA<StoreFailure>()),
+      (await f.repo.check(1)).results.single.errors.single,
+      contains('定时待发布'),
     );
-    build = 3;
-    final changed = await f.live.lookup(a, pkg);
-    expect(changed.matchesStamp(mismatch.stamp), isFalse);
-    audit = 0;
-    final pending = await f.live.lookup(a, pkg);
-    expect(pending.block, contains('审核中'));
-    expect(pending.matchesStamp(changed.stamp), isFalse);
-    build = 1;
-    audit = 1;
-    expect((await f.live.lookup(a, pkg)).onlineBuild, isEmpty);
-    version = '1.0';
-    final aligned = await f.live.lookup(a, pkg);
-    expect(aligned.block, isEmpty);
-    expect(aligned.onlineBuild, '1');
+    time = '2020-01-01T01:01:01+0800';
+    for (status in [1, 2, 3, 99]) {
+      expect((await f.repo.check(1)).included, isEmpty);
+    }
+    status = 4;
+    await confirm();
+    status = 2;
+    await queue().tick();
+    expect(f.calls('get-file-upload-url'), isEmpty);
+    expect(f.calls('submit-audit'), isEmpty);
   });
 
   test('Apple 区分鉴权失败和应用权限不足，不回显响应内容', () async {

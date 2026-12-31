@@ -1,9 +1,25 @@
 part of 'store_client.dart';
 
 extension ListingCheck on Listing {
-  void requireUpgrade(Market market, String code, bool repeat) {
+  void requireUpgrade(Market market, LocalPackage file, bool repeat) {
+    final code = file.info.build;
     final local = int.tryParse(code) ?? 0;
     final online = int.tryParse(onlineBuild);
+    if (market == Market.honor) {
+      final current = value(data['currentBuild']);
+      if (data['auditResult'] == '1') {
+        require(local > int.parse(current), '版本码须大于荣耀已审核通过的构建 $current');
+      }
+      if (data['auditResult'] == '4') {
+        final name = value(data['currentVersion']);
+        require(
+          (current.isEmpty || current == code) &&
+              (name.isEmpty || name == file.info.version) &&
+              (data['draftHash'] == null || data['draftHash'] == file.hash),
+          '荣耀草稿与所选安装包不一致，请选择对应安装包或先在荣耀后台处理草稿',
+        );
+      }
+    }
     if (repeat && code == build) {
       if (market == Market.xiaomi) {
         require(online != null, '小米未返回在架构建号，无法确认同号重提，请先到后台核实');

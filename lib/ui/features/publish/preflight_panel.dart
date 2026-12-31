@@ -200,8 +200,22 @@ class _Result extends StatelessWidget {
             ),
           if (info.data.containsKey('online') && info.onlineBuild != info.build)
             Text('最新包 · ${info.version} (${info.build})', style: muted),
-          if (row.market == Market.honor)
+          if (row.market == Market.honor) ...[
+            if (info.data['auditResult'] == '1')
+              Text(
+                '最近审核通过 · ${info.data["currentVersion"]} (${info.data["currentBuild"]})',
+                style: muted,
+              ),
+            if (accepted &&
+                info.data['auditResult'] == '4' &&
+                row.action != PublishAction.upload)
+              Text(
+                info.data['draftHash'] == null
+                    ? '荣耀有未提交的草稿，无法核对文件摘要。确认后将上传本地 APK 并更新草稿。'
+                    : '荣耀草稿与本地 APK 摘要一致。确认后将重新上传并更新草稿。',
+              ),
             Text('荣耀更新语言 · ${r.extras["languageId"] ?? "待选择"}'),
+          ],
           if (row.market == Market.xiaomi)
             Text(
               '小米设备范围 · ${xiaomiDevices[r.extras["suitableType"]] ?? "待核实"}',

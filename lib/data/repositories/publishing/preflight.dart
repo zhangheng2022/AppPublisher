@@ -323,7 +323,7 @@ extension _PreflightChecks on PublishRepository {
         );
       } else {
         for (final file in r.files) {
-          listing.requireUpgrade(t.market, file.info.build, repeat != null);
+          listing.requireUpgrade(t.market, file, repeat != null);
         }
       }
       source = RepairTarget.materials;

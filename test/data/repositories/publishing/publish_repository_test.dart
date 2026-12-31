@@ -170,6 +170,9 @@ void main() {
   });
 
   test('不按文件名猜架构，未知架构、纯 Java 和混合包可区分', () {
+    expect(classifyApk(['lib/arm64-v8a/foo.so']).label, '64 位');
+    expect(classifyApk(['lib/armeabi-v7a/foo.so']).label, '32 位');
+    expect(ApkKind.universal.label, '32/64 位通用');
     expect(
       classifyApk(['lib/arm64-v8a/foo.so', 'lib/armeabi-v7a/foo.so']),
       ApkKind.universal,

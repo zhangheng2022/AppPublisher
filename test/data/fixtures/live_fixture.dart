@@ -348,6 +348,7 @@ class LiveFixture extends PublishFixture {
           'data': {
             'basicInfo': {'packageName': pkg, 'appId': '123'},
             'releaseInfo': {'versionCode': 1},
+            'publishInfo': {'releaseType': 1},
             'languageInfo': [
               {
                 'languageId': 'zh-CN',
@@ -361,8 +362,10 @@ class LiveFixture extends PublishFixture {
       case 'get-app-current-release':
         return {
           'code': 0,
-          'data': {'versionCode': 1, 'auditResult': 1},
+          'data': {'releaseId': 'previous', 'versionCode': 1, 'auditResult': 1},
         };
+      case 'get-phased-release-info':
+        return {'code': 0, 'data': null};
       case 'get-file-upload-url':
         return {
           'code': 0,

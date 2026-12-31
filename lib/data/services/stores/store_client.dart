@@ -10,7 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:pointycastle/export.dart' as pc;
 
 import '../../models/accounts.dart';
-import '../../models/packages.dart' show compareParts, iosVersion;
+import '../../models/packages.dart' show LocalPackage, compareParts, iosVersion;
 import '../../models/publishing.dart';
 import '../../models/release_tasks.dart';
 import '../../models/review.dart';
@@ -113,9 +113,7 @@ class Listing {
     }
     if (data.containsKey('sale') && value(data['sale']) != '1') return '';
     if (block.isNotEmpty &&
-        (data.containsKey('status') ||
-            data.containsKey('audit') ||
-            data.containsKey('release'))) {
+        (data.containsKey('status') || data.containsKey('audit'))) {
       return '';
     }
     return build;

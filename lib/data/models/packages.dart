@@ -50,15 +50,16 @@ int compareParts(List<int> a, List<int> b) {
 }
 
 enum ApkKind {
-  arm32('32 位 ARM'),
-  arm64('64 位 ARM'),
+  arm32('32 位', 'armeabi-v7a'),
+  arm64('64 位', 'arm64-v8a'),
   only64('仅 64 位架构'),
-  universal('通用 ARM'),
+  universal('32/64 位通用', 'armeabi-v7a、arm64-v8a'),
   portable('未发现原生库'),
   other('其他或未知架构');
 
-  const ApkKind(this.label);
+  const ApkKind(this.label, [this.armAbis]);
   final String label;
+  final String? armAbis;
 }
 
 class PackageInfo {

@@ -74,6 +74,7 @@ class _PackagePageState extends ConsumerState<PackagePage> {
       '应用标识': '${info.identity.platform}  ·  ${info.identity.identifier}',
       '版本':
           '${info.version}  ·  ${info.identity.platform == 'Android' ? '版本码' : '构建号'} ${info.build}',
+      'ARM 架构': ?info.apkKind?.armAbis,
       '副本':
           '${fileSize(item.size)}  ·  ${item.cached ? '已缓存' : '副本已清理，可重新导入原文件'}',
     };

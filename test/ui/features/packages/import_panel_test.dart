@@ -53,7 +53,10 @@ void main() {
     addTearDown(f.dispose);
     final files = [
       for (final id in ['one', 'two'])
-        zip('${f.root.path}/$id.apk', apk(id: 'org.example.$id')).path,
+        zip('${f.root.path}/$id.apk', {
+          ...apk(id: 'org.example.$id'),
+          'lib/arm64-v8a/example.so': [1],
+        }).path,
     ];
     await tester.runAsync(() => f.packages.importFiles(files));
     final [first, second] = f.packages.state.library.packages;
@@ -70,6 +73,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(f.packages.protected, contains(first.hash));
+    expect(find.text('arm64-v8a'), findsOneWidget);
     expect(find.text('松林笔记'), findsOneWidget);
     await tester.enterText(find.byType(EditableText), '仅第一份');
     router.go('/apps/package/${second.hash}');
