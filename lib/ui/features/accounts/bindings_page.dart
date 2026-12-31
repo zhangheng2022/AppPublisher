@@ -35,7 +35,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
   final choices = <Channel, int>{};
   final results = <Channel, Lookup>{};
   final errors = <Channel, String>{};
-  bool initialized = false, saved = false, adding = false;
+  bool initialized = false, saved = false;
   bool get publishing => widget.onVerified != null;
 
   void init(Accounts data) {
@@ -164,16 +164,7 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                   child: const Text('管理渠道账号'),
                 ),
                 if (!empty)
-                  FButton(
-                    mainAxisSize: .min,
-                    size: .sm,
-                    variant: .outline,
-                    prefix: Icon(adding ? FLucideIcons.x : FLucideIcons.plus),
-                    onPress: state.busy
-                        ? null
-                        : () => setState(() => adding = !adding),
-                    child: Text(adding ? '取消添加' : '添加账号'),
-                  ),
+                  AddAccountMenu(markets, busy: state.busy, variant: .outline),
               ],
             ),
           ),
@@ -186,14 +177,9 @@ class _BindingsState extends ConsumerState<BindingsPage> {
                 : '选择账号并核验后保存。取消勾选不会解绑已有账号。',
             style: muted,
           ),
-          if (empty || adding) ...[
+          if (empty) ...[
             const SizedBox(height: 12),
-            marketButtons(
-              context,
-              markets,
-              state.busy,
-              () => setState(() => adding = false),
-            ),
+            marketButtons(context, markets, state.busy),
           ],
           if (!empty ||
               choices.isNotEmpty ||

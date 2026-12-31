@@ -89,6 +89,7 @@ void main() {
     expect(find.text('Client ID'), findsOneWidget);
     await t.tap(find.text('返回'));
     await t.pumpAndSettle();
+    expect(find.text('华为'), findsNothing);
     expect(find.text('已选 1 个渠道'), findsOneWidget);
     await t.tap(ios);
     await t.pumpAndSettle();
@@ -140,6 +141,13 @@ void main() {
     await t.pumpAndSettle();
     container.read(routerProvider).go('/apps/1/channels');
     await t.pumpAndSettle();
+    await t.tap(find.text('添加账号'));
+    await t.pumpAndSettle();
+    expect(find.text('华为').hitTestable(), findsOneWidget);
+    expect(find.text('Apple'), findsNothing);
+    await t.tapAt(const Offset(8, 8));
+    await t.pumpAndSettle();
+    expect(find.text('华为'), findsNothing);
     await t.tap(find.text('小米 · test-xiaomi · #1'));
     await t.pumpAndSettle();
     expect(find.byType(EditableText), findsNothing);

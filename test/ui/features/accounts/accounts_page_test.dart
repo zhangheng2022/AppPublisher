@@ -94,9 +94,19 @@ void main() {
     expect(find.text('小米'), findsNothing);
     expect(find.text('1 个绑定'), findsOneWidget);
     expect(find.text('待选择应用并核验'), findsOneWidget);
-    await tap(t, '添加账号');
+    final row = find.text('松林科技 · #1');
+    final position = t.getTopLeft(row);
+    final add = Focus.of(t.element(find.text('添加账号')));
+    add.requestFocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(row), position);
+    expect(find.text('添加账号'), findsOneWidget);
     expect(find.text('小米'), findsOneWidget);
-    await tap(t, '取消添加');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(add.hasFocus, isTrue);
     expect(find.text('小米'), findsNothing);
     await tap(t, '松林科技 · #1');
     expect(find.text('等待核验应用'), findsOneWidget);
@@ -272,7 +282,8 @@ void main() {
   testWidgets('深色窄窗、键盘、密钥遮蔽和本地账号编辑', (tester) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await launch(tester);
     await tap(tester, '渠道账号');
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -289,7 +300,8 @@ void main() {
     await tap(tester, '个人密钥');
     expect(find.text('Issuer ID'), findsNothing);
     await tap(tester, '返回');
-    await tester.binding.setSurfaceSize(const Size(320, 240));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 240);
     await tester.pumpAndSettle();
     await tap(tester, '华为');
     await tap(tester, '保存账号');
@@ -317,6 +329,14 @@ void main() {
     expect(find.text('账号已保存'), findsOneWidget);
     expect(repo.state.accounts.single.market, Market.huawei);
     expect(vault.values.length, 1);
+    await tap(tester, '添加账号');
+    await tester.ensureVisible(find.text('应用宝'));
+    await tester.pumpAndSettle();
+    expect(find.text('应用宝').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('应用宝'));
+    await tester.pumpAndSettle();
+    await tap(tester, '返回');
+    expect(find.text('应用宝'), findsNothing);
     await tap(tester, '公司甲 · #1');
     await tap(tester, '编辑账号');
     expect(find.byType(FTextField), findsOneWidget);

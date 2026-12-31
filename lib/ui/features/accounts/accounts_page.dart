@@ -70,11 +70,14 @@ class AccountPage extends ConsumerWidget {
   }
 }
 
+void _addAccount(BuildContext context, Market market) {
+  context.push('/accounts/new/${market.name}');
+}
+
 Widget marketButtons(
   BuildContext context,
   Iterable<Market> markets,
   bool busy,
-  VoidCallback onSelect,
 ) => Wrap(
   spacing: 8,
   runSpacing: 8,
@@ -83,178 +86,216 @@ Widget marketButtons(
       FButton(
         variant: .outline,
         mainAxisSize: .min,
-        onPress: busy
-            ? null
-            : () {
-                onSelect();
-                context.push('/accounts/new/${market.name}');
-              },
+        onPress: busy ? null : () => _addAccount(context, market),
         child: Text(market.label),
       ),
   ],
 );
 
-class AccountsPage extends StatefulWidget {
+class AddAccountMenu extends StatefulWidget {
+  const AddAccountMenu(
+    this.markets, {
+    required this.busy,
+    this.variant = .primary,
+    super.key,
+  });
+
+  final Iterable<Market> markets;
+  final bool busy;
+  final FButtonVariant variant;
+
+  @override
+  State<AddAccountMenu> createState() => _AddAccountMenuState();
+}
+
+class _AddAccountMenuState extends State<AddAccountMenu> {
+  final trigger = FocusNode();
+
+  @override
+  void dispose() {
+    trigger.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FPopoverMenu(
+    menuAnchor: .topRight,
+    childAnchor: .bottomRight,
+    maxHeight: MediaQuery.sizeOf(context).height / 2,
+    childFocusNode: trigger,
+    autofocus: true,
+    semanticsLabel: '选择渠道添加账号',
+    menuBuilder: (_, controller, _) => [
+      FItemGroup(
+        intrinsicWidth: true,
+        children: [
+          for (final market in widget.markets)
+            FItem(
+              title: Text(market.label),
+              enabled: !widget.busy,
+              onPress: () {
+                controller.hide(animated: false);
+                trigger.requestFocus();
+                _addAccount(context, market);
+              },
+            ),
+        ],
+      ),
+    ],
+    builder: (_, controller, _) => FButton(
+      focusNode: trigger,
+      variant: widget.variant,
+      size: .sm,
+      mainAxisSize: .min,
+      prefix: const Icon(FLucideIcons.plus),
+      suffix: const Icon(FLucideIcons.chevronDown),
+      onPress: widget.busy ? null : controller.toggle,
+      child: const Text('添加账号'),
+    ),
+  );
+}
+
+class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key});
 
   @override
-  State<AccountsPage> createState() => _AccountsPageState();
-}
-
-class _AccountsPageState extends State<AccountsPage> {
-  bool adding = false;
-
-  @override
-  Widget build(
-    BuildContext context,
-  ) => AccountPage('渠道账号', back: false, maxWidth: 1056, (state, vm) {
-    final theme = context.theme;
-    final data = state.data;
-    final empty = data.accounts.isEmpty;
-    final importBackup = state.busy
-        ? null
-        : () => context.push('/accounts/import');
-    final muted = theme.typography.body.sm.copyWith(
-      color: theme.colors.mutedForeground,
-    );
-    return [
-      SectionHeading(
-        empty ? '选择渠道添加账号' : '本机账号（${data.accounts.length}）',
-        action: empty
-            ? FButton(
-                variant: .outline,
-                size: .sm,
-                mainAxisSize: .min,
-                prefix: const Icon(FLucideIcons.folderOpen),
-                onPress: importBackup,
-                child: const Text('导入备份'),
-              )
-            : ActionRow(
-                label: '更多账号操作',
-                more: [
-                  ('导入备份', FLucideIcons.folderOpen, importBackup),
-                  (
-                    '导出备份',
-                    FLucideIcons.download,
-                    state.busy || !data.accounts.any((a) => !a.deleting)
-                        ? null
-                        : () => context.push('/accounts/export'),
-                  ),
-                  (
-                    '检查本地凭证',
-                    FLucideIcons.shieldCheck,
-                    state.busy ? null : vm.refresh,
-                  ),
-                ],
-                children: [
-                  FButton(
-                    variant: adding ? .secondary : .primary,
-                    size: .sm,
-                    mainAxisSize: .min,
-                    prefix: Icon(adding ? FLucideIcons.x : FLucideIcons.plus),
-                    onPress: state.busy
-                        ? null
-                        : () => setState(() => adding = !adding),
-                    child: Text(adding ? '取消添加' : '添加账号'),
-                  ),
-                ],
-              ),
-      ),
-      if (empty || adding) ...[
-        const SizedBox(height: 12),
-        marketButtons(
-          context,
-          Market.values,
-          state.busy,
-          () => setState(() => adding = false),
-        ),
-        const SizedBox(height: 10),
-        Text('保存后，在应用的渠道配置中选择账号并核验。', style: muted),
-      ],
-      if (data.waiting.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Text('待恢复绑定 · ${data.waiting.length} 条，确认归属后可在「渠道配置」中处理。'),
-        ),
-      if (!empty) ...[
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final wide =
-                constraints.maxWidth >=
-                MediaQuery.textScalerOf(context).scale(600);
-            Widget columns(
-              Widget market,
-              Widget label,
-              Widget status,
-              Widget bindings,
-            ) => Row(
-              spacing: 12,
-              children: [
-                Expanded(flex: 2, child: market),
-                Expanded(flex: 5, child: label),
-                Expanded(
-                  flex: 3,
-                  child: Align(alignment: Alignment.centerLeft, child: status),
+  Widget build(BuildContext context) {
+    return AccountPage('渠道账号', back: false, maxWidth: 1056, (state, vm) {
+      final theme = context.theme;
+      final data = state.data;
+      final empty = data.accounts.isEmpty;
+      final importBackup = state.busy
+          ? null
+          : () => context.push('/accounts/import');
+      final muted = theme.typography.body.sm.copyWith(
+        color: theme.colors.mutedForeground,
+      );
+      return [
+        SectionHeading(
+          empty ? '选择渠道添加账号' : '本机账号（${data.accounts.length}）',
+          action: empty
+              ? FButton(
+                  variant: .outline,
+                  size: .sm,
+                  mainAxisSize: .min,
+                  prefix: const Icon(FLucideIcons.folderOpen),
+                  onPress: importBackup,
+                  child: const Text('导入备份'),
+                )
+              : ActionRow(
+                  label: '更多账号操作',
+                  more: [
+                    ('导入备份', FLucideIcons.folderOpen, importBackup),
+                    (
+                      '导出备份',
+                      FLucideIcons.download,
+                      state.busy || !data.accounts.any((a) => !a.deleting)
+                          ? null
+                          : () => context.push('/accounts/export'),
+                    ),
+                    (
+                      '检查本地凭证',
+                      FLucideIcons.shieldCheck,
+                      state.busy ? null : vm.refresh,
+                    ),
+                  ],
+                  children: [AddAccountMenu(Market.values, busy: state.busy)],
                 ),
-                Expanded(flex: 2, child: bindings),
-              ],
-            );
-            Widget accountRow(Account account) {
-              final label = Text(account.display, maxLines: 6);
-              final market = Text(
-                account.market.label,
-                style: theme.typography.body.md.copyWith(fontWeight: .w600),
-              );
-              final status = FBadge(
-                variant: !account.usable && account.enabled
-                    ? .destructive
-                    : .secondary,
-                child: Text(account.status),
-              );
-              final bindings = Text(
-                '${data.forAccount(account.id).length} 个绑定',
-                style: muted,
-              );
-              return FItem(
-                key: ValueKey(account.id),
-                style: cardItemStyle(context),
-                title: wide
-                    ? columns(market, label, status, bindings)
-                    : Wrap(spacing: 12, children: [market, label]),
-                subtitle: wide
-                    ? null
-                    : Wrap(
-                        spacing: 12,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [status, bindings],
-                      ),
-                suffix: const Icon(FLucideIcons.chevronRight, size: 16),
-                onPress: () => context.push('/accounts/${account.id}'),
-              );
-            }
-
-            return ItemCard(
-              children: [
-                if (wide)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(26, 12, 50, 10),
-                    child: columns(
-                      Text('渠道', style: muted),
-                      Text('账号名称', style: muted),
-                      Text('账号状态', style: muted),
-                      Text('应用绑定', style: muted),
+        ),
+        if (empty) ...[
+          const SizedBox(height: 12),
+          marketButtons(context, Market.values, state.busy),
+          const SizedBox(height: 10),
+          Text('保存后，在应用的渠道配置中选择账号并核验。', style: muted),
+        ],
+        if (data.waiting.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text('待恢复绑定 · ${data.waiting.length} 条，确认归属后可在「渠道配置」中处理。'),
+          ),
+        if (!empty) ...[
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final wide =
+                  constraints.maxWidth >=
+                  MediaQuery.textScalerOf(context).scale(600);
+              Widget columns(
+                Widget market,
+                Widget label,
+                Widget status,
+                Widget bindings,
+              ) => Row(
+                spacing: 12,
+                children: [
+                  Expanded(flex: 2, child: market),
+                  Expanded(flex: 5, child: label),
+                  Expanded(
+                    flex: 3,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: status,
                     ),
                   ),
-                for (final account in data.accounts) accountRow(account),
-              ],
-            );
-          },
-        ),
-      ],
-    ];
-  });
+                  Expanded(flex: 2, child: bindings),
+                ],
+              );
+              Widget accountRow(Account account) {
+                final label = Text(account.display, maxLines: 6);
+                final market = Text(
+                  account.market.label,
+                  style: theme.typography.body.md.copyWith(fontWeight: .w600),
+                );
+                final status = FBadge(
+                  variant: !account.usable && account.enabled
+                      ? .destructive
+                      : .secondary,
+                  child: Text(account.status),
+                );
+                final bindings = Text(
+                  '${data.forAccount(account.id).length} 个绑定',
+                  style: muted,
+                );
+                return FItem(
+                  key: ValueKey(account.id),
+                  style: cardItemStyle(context),
+                  title: wide
+                      ? columns(market, label, status, bindings)
+                      : Wrap(spacing: 12, children: [market, label]),
+                  subtitle: wide
+                      ? null
+                      : Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [status, bindings],
+                        ),
+                  suffix: const Icon(FLucideIcons.chevronRight, size: 16),
+                  onPress: () => context.push('/accounts/${account.id}'),
+                );
+              }
+
+              return ItemCard(
+                children: [
+                  if (wide)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(26, 12, 50, 10),
+                      child: columns(
+                        Text('渠道', style: muted),
+                        Text('账号名称', style: muted),
+                        Text('账号状态', style: muted),
+                        Text('应用绑定', style: muted),
+                      ),
+                    ),
+                  for (final account in data.accounts) accountRow(account),
+                ],
+              );
+            },
+          ),
+        ],
+      ];
+    });
+  }
 }
 
 class AccountDetailsPage extends ConsumerWidget {
