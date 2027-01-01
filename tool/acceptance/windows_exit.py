@@ -42,11 +42,19 @@ with tempfile.TemporaryDirectory() as directory:
     shutil.copytree("build/windows/x64/runner/Debug", bundle)
     exe = bundle / "app_publisher.exe"
     (bundle / "version.txt").write_text("1.0.0+1")
+    marker = root / "startup"
     env = dict(os.environ, APP_PUBLISHER_OFFLINE="1", LOCALAPPDATA=directory,
+               APP_PUBLISHER_EXIT_MARKER=str(marker),
                TMP=directory, TEMP=directory)
+    started = time.monotonic()
     process = subprocess.Popen([exe], env=env)
     try:
-        wait_for((root / "step-1").exists)
+        try:
+            wait_for((root / "step-1").exists)
+        except TimeoutError as error:
+            stage = marker.read_text() if marker.exists() else "before Dart"
+            raise TimeoutError(f"Startup stage: {stage} ({time.monotonic()-started:.2f}s)") from error
+        print(f"Draft exit fixture ready in {time.monotonic()-started:.2f}s")
         windows = []
 
         @c.WINFUNCTYPE(c.c_bool, c.c_void_p, c.c_void_p)

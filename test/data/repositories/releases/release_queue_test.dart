@@ -403,11 +403,27 @@ void main() {
     db.execute("UPDATE release_jobs SET phase='staged' WHERE id=3");
     db.execute("UPDATE release_files SET expires=1 WHERE job=3");
     q.configure((parallel: 2, retries: 3, seconds: 5, increasing: true));
-    expect(q.tasks.dueJobs(q.now).map((j) => j.id), [1, 2, 3, 4]);
+    expect(q.tasks.dueJobs(q.now).map((j) => j.id), [1, 3, 4]);
+    expect(q.tasks.dueJobs(q.now, slots: 0).map((j) => j.id), [3]);
+    expect(q.tasks.dueJobs(q.now, slots: 1).map((j) => j.id), [1, 3]);
+    final busy = {q.tasks.job(1).account};
+    expect(q.tasks.dueJobs(q.now, occupied: busy).map((j) => j.id), [3, 4]);
+    expect(busy, hasLength(1));
     await q.tick();
     expect(q.tasks.job(2).phase, TaskPhase.queued);
     expect(q.tasks.job(3).phase, TaskPhase.expired);
     expect(q.tasks.job(4).phase, TaskPhase.staged);
+  });
+
+  test('千条同账号任务只读取首条，下一轮仍会检查后续任务文件', () async {
+    await enqueue([await f.bind(Market.huawei, file)]);
+    fillHistory(f, 1000);
+    final db = q.tasks.db;
+    db.execute("UPDATE release_jobs SET phase='queued'");
+    db.execute('UPDATE release_files SET size=0 WHERE job=2');
+    expect(q.tasks.dueJobs(q.now).single.id, 1);
+    db.execute("UPDATE release_jobs SET phase='submitted' WHERE id=1");
+    expect(() => q.tasks.dueJobs(q.now), throwsA(isA<DraftError>()));
   });
 
   test('未到期不解码，暂停不唤醒，取消后的未知结果仍只读核对', () async {

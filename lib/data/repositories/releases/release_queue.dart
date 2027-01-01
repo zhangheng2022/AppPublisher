@@ -453,7 +453,12 @@ class ReleaseQueue {
     if (_closed || _busy || _updating) return;
     _busy = true;
     try {
-      var jobs = _recovered ? tasks.dueJobs(now) : tasks.pending;
+      final occupied = {..._reviewAccounts, ..._working.values};
+      final limit = tasks.settings.parallel;
+      var count = _working.length;
+      var jobs = _recovered
+          ? tasks.dueJobs(now, slots: limit - count, occupied: occupied)
+          : tasks.pending;
       if (!_recovered) {
         var changed = false;
         for (final job in jobs) {
@@ -478,9 +483,6 @@ class ReleaseQueue {
         if (changed) jobs = tasks.pending;
       }
       if (jobs.isEmpty) return;
-      final occupied = {..._reviewAccounts, ..._working.values};
-      final limit = tasks.settings.parallel;
-      var count = _working.length;
       final work = <Future<void>>[];
       for (final j in jobs) {
         if (_working.containsKey(j.id)) continue;

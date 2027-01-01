@@ -8,7 +8,7 @@ import '../../test/data/fixtures/history_fixture.dart';
 import '../../test/data/fixtures/live_fixture.dart';
 
 void main() {
-  test('含图批次仅解码到期任务', () async {
+  test('含图批次每轮只解码同账号的首条到期任务', () async {
     final f = LiveFixture()..open();
     addTearDown(f.dispose);
     final file = await f.add('wait.apk', apk());
@@ -37,7 +37,7 @@ void main() {
         stdout.writeln(
           'scheduler count=$count due=$expected decoded=$decoded medianUs=${samples[2]}',
         );
-        expect(decoded, expected);
+        expect(decoded, expected == 0 ? 0 : 1);
       }
     }
   });

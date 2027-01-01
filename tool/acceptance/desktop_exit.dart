@@ -15,10 +15,18 @@ import '../../test/data/fixtures/account_fixtures.dart';
 // Separate entry point. No store access, device vault or installed library.
 Future<void> main() async {
   if (Platform.environment['APP_PUBLISHER_OFFLINE'] != '1') exit(2);
+  void mark(String stage) {
+    if (Platform.environment['APP_PUBLISHER_EXIT_MARKER'] case final path?) {
+      File(path).writeAsStringSync(stage);
+    }
+  }
+
+  mark('dart');
   WidgetsFlutterBinding.ensureInitialized();
   Timer(const Duration(seconds: 40), () => exit(3));
   final root = Directory.systemTemp.createTempSync('draft-exit-');
   final store = PackageStore.open(root);
+  mark('store');
   final db = store.tasks.db;
   db.execute("INSERT INTO apps(id,name,created) VALUES(1,'退出验证',1)");
   final local = LocalRepositories(store, MemoryVault());
@@ -30,6 +38,10 @@ Future<void> main() async {
   );
   await scope.read(localRepositories.future);
   await WidgetsBinding.instance.endOfFrame;
+  if (Platform.isWindows) {
+    await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  }
+  mark('frame');
   final vm = scope.read(publishProvider(1));
   const input = '未保存的通用说明';
   db.execute(
@@ -52,7 +64,9 @@ Future<void> main() async {
     }
   }
 
-  await Future<void>.delayed(const Duration(milliseconds: 500));
+  if (Platform.isMacOS) {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
   step(1);
   final router = scope.read(routerProvider);
   while (router.routerDelegate.currentConfiguration.uri.path != '/publish/1') {

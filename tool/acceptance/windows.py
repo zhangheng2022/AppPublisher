@@ -158,6 +158,13 @@ def boot(root, label, version=None, *, crash=False):
             current = db.execute("PRAGMA user_version").fetchone()[0]
             assert current in (version, SCHEMA)
             check_offline(db, current)
+    # A restored v12 database can pass every query before the app has run.
+    # Keep the previous empty marker outside this temporary test library.
+    lock = folder / "library.lock"
+    if lock.exists():
+        assert lock.resolve() == lock and lock.stat().st_size == 0
+        lock.rename(root / f"{label}.lock")
+    opened = None
     actual = None
     jobs = None
     startup = subprocess.STARTUPINFO()
@@ -171,8 +178,10 @@ def boot(root, label, version=None, *, crash=False):
         for tick in range(200):
             time.sleep(0.12)
             assert process.poll() is None, (label, process.returncode)
-            if not path.exists():
+            if not lock.exists() or not path.exists():
                 continue
+            if opened is None:
+                opened = tick
             with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)) as db:
                 actual = db.execute("PRAGMA user_version").fetchone()[0]
                 if actual != SCHEMA:
@@ -184,7 +193,7 @@ def boot(root, label, version=None, *, crash=False):
                               "release_batches", "release_files", "reviews"):
                     assert not db.execute(f"SELECT 1 FROM {table}").fetchall()
                 assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='simulated_calls'").fetchall()
-                if tick < 12 or db.execute("SELECT 1 FROM cache_cleanup").fetchall():
+                if tick - opened < 12 or db.execute("SELECT 1 FROM cache_cleanup").fetchall():
                     continue
                 assert not (folder / "incoming.part").exists()
                 assert not list(folder.glob("*.bin"))
@@ -199,7 +208,7 @@ def boot(root, label, version=None, *, crash=False):
                 close_window(process)
             print(label, jobs, "exit", process.returncode, flush=True)
             return
-        raise TimeoutError(f"{label}: schema={actual}, jobs={jobs}, tick={tick}")
+        raise TimeoutError(f"{label}: opened={opened}, schema={actual}, jobs={jobs}, tick={tick}")
     finally:
         if process.poll() is None:
             process.kill()

@@ -165,6 +165,11 @@ LRESULT CALLBACK Win32Window::WndProc(HWND const window,
     EnableFullDpiSupportIfAvailable(window);
     that->window_handle_ = window;
   } else if (Win32Window* that = GetThisFromHandle(window)) {
+    // A light/dark switch need not change the accent color. Let Flutter
+    // process the same notification after updating the native frame.
+    if (message == WM_SETTINGCHANGE || message == WM_THEMECHANGED) {
+      UpdateTheme(window);
+    }
     return that->MessageHandler(window, message, wparam, lparam);
   }
 

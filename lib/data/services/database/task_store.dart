@@ -446,17 +446,42 @@ class TaskStore {
     );
   }
 
-  List<ReleaseTask> dueJobs(int now) => _pending(
-    '''
-    WHERE j.id IN (
-      SELECT j.id FROM release_jobs j JOIN release_batches b ON j.batch=b.id
+  List<ReleaseTask> dueJobs(
+    int now, {
+    int? slots,
+    Set<int> occupied = const {},
+  }) {
+    // Only decode confirmations that can run this tick. Expiry needs no slot.
+    final rows = db.select(
+      '''
+      SELECT j.id,j.phase,CASE WHEN json_valid(c.payload) THEN
+        json_extract(c.payload,'\$.targets[' || j.slot || '].account') END AS account
+      FROM release_jobs j JOIN release_batches b ON j.batch=b.id
+      JOIN mock_confirmations c ON c.id=j.batch
       WHERE (j.phase='unknown' AND j.due<=?1) OR
       (b.paused=0 AND j.paused=0 AND j.stopped=0 AND
         (j.phase='queued' OR (j.phase IN ('processing','waiting') AND j.due<=?1) OR
          (j.phase='staged' AND EXISTS(SELECT 1 FROM release_files f WHERE f.job=j.id AND f.expires<=?1))))
-    )''',
-    [now],
-  );
+      ORDER BY j.id''',
+      [now],
+    );
+    if (rows.isEmpty) return [];
+    var remaining = slots ?? settings.parallel;
+    final busy = {...occupied};
+    final ids = <int>[];
+    for (final row in rows) {
+      final account = row['account'];
+      if (row['phase'] != 'staged' && account is int) {
+        if (remaining <= 0 || !busy.add(account)) continue;
+        remaining--;
+      }
+      ids.add(row['id'] as int);
+    }
+    if (ids.isEmpty) return [];
+    return _pending('WHERE j.id IN (SELECT value FROM json_each(?))', [
+      jsonEncode(ids),
+    ]);
+  }
 
   Map<int, List<Row>> _files(String filter, List<Object?> args) {
     final files = <int, List<Row>>{};
