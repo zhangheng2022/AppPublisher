@@ -2,13 +2,77 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 void showNotice(BuildContext context, String text, {bool warning = false}) {
-  showFToast(
+  final area = context.findAncestorStateOfType<_NoticeAreaState>()!;
+  area._add();
+  showRawFToast(
     context: context,
+    onDismiss: area._remove,
     alignment: .topCenter,
     duration: const Duration(seconds: 3),
-    icon: Icon(warning ? FLucideIcons.circleAlert : FLucideIcons.circleCheck),
-    title: Semantics(liveRegion: true, child: Text(text)),
+    builder: (context, _) {
+      final toast = FToast(
+        style: area.widget.wide
+            ? const .context()
+            : .delta(
+                padding: .value(
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                ),
+              ),
+        icon: Icon(
+          warning ? FLucideIcons.circleAlert : FLucideIcons.circleCheck,
+        ),
+        title: Semantics(liveRegion: true, child: Text(text)),
+      );
+      if (area.widget.wide) return toast;
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: area._height),
+        child: SingleChildScrollView(primary: false, child: toast),
+      );
+    },
   );
+}
+
+class NoticeArea extends StatefulWidget {
+  const NoticeArea({required this.wide, required this.child, super.key});
+
+  final bool wide;
+  final Widget child;
+
+  @override
+  State<NoticeArea> createState() => _NoticeAreaState();
+}
+
+class _NoticeAreaState extends State<NoticeArea> {
+  int _active = 0;
+
+  // 窄窗给提示和正文分配相同的边界，长提示在自己的区域内滚动。
+  double get _height => 12 + MediaQuery.textScalerOf(context).scale(22);
+
+  void _add() => setState(() => _active++);
+
+  void _remove() {
+    if (mounted) setState(() => _active--);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = !widget.wide;
+    return FToaster(
+      style: compact
+          ? .delta(
+              padding: .value(const EdgeInsets.symmetric(horizontal: 8)),
+              expandBehavior: .disabled,
+              max: 1,
+            )
+          : const .context(),
+      child: Column(
+        children: [
+          if (compact && _active > 0) SizedBox(height: _height),
+          Expanded(child: widget.child),
+        ],
+      ),
+    );
+  }
 }
 
 Widget errorAlert(String message) =>

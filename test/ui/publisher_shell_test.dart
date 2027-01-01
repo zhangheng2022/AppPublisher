@@ -145,6 +145,55 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('批次通知随窗口缩窄移到导航下方，账号仍可点击', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final container = ProviderContainer.test(
+      overrides: [localRepositories.overrideWith((_) => f.local)],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const AppPublisher(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    f.local.queue.pause(1, true);
+    await tester.pumpAndSettle();
+    final notice = find.textContaining('批次 #1 · 批次暂停中');
+    expect(notice, findsOneWidget);
+    final toast = find.byType(FToast);
+    expect(
+      tester.getCenter(toast).dx,
+      tester.getCenter(find.byType(FScaffold)).dx,
+    );
+
+    await tester.binding.setSurfaceSize(const Size(320, 600));
+    await tester.pumpAndSettle();
+    final header = tester.widget<FScaffold>(find.byType(FScaffold)).header!;
+    expect(
+      tester.getTopLeft(toast).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.byWidget(header)).dy),
+    );
+    await tester.tap(find.text('账号'));
+    await tester.pumpAndSettle();
+    final router = container.read(routerProvider);
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/accounts');
+    expect(notice, findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(toast, findsNothing);
+    expect(
+      tester.getTopLeft(find.byType(PublisherPage)).dy,
+      tester
+          .getBottomLeft(
+            find.byWidget(
+              tester.widget<FScaffold>(find.byType(FScaffold)).header!,
+            ),
+          )
+          .dy,
+    );
+  });
+
   for (final narrow in [true, false]) {
     testWidgets('${narrow ? "深色窄窗" : "浅色宽窗"}下导航和各页标题可见', (tester) async {
       final dispatcher = tester.platformDispatcher;

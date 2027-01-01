@@ -372,7 +372,11 @@ void main() {
     await tap(tester, '保存账号');
     expect(repo.state.accounts.single.alias, '公司乙');
     await tap(tester, '返回');
-    await tester.tap(find.byIcon(FLucideIcons.ellipsis));
+    final menu = find.byIcon(FLucideIcons.ellipsis);
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    expect(menu.hitTestable(), findsOneWidget);
+    await tester.tap(menu);
     await tester.pumpAndSettle();
     await tap(tester, '导出备份');
     expect(

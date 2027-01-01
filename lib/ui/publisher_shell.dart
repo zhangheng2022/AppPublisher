@@ -57,8 +57,7 @@ class PublisherShell extends ConsumerWidget {
   final String path;
   final Widget child;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget _listenForNotices(BuildContext context, WidgetRef ref, Widget? body) {
     ref.listen(_batchNotices, (_, next) {
       if (next case AsyncData(:final value)) {
         final summary = value.summary;
@@ -72,6 +71,11 @@ class PublisherShell extends ConsumerWidget {
         );
       }
     });
+    return body!;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final updates = ref.watch(updatesProvider);
     Widget updateLink(bool wide) => ListenableBuilder(
       listenable: updates,
@@ -153,30 +157,30 @@ class PublisherShell extends ConsumerWidget {
       builder: (context, constraints) {
         final wide =
             constraints.maxWidth >= 720 && constraints.maxHeight >= 360;
-        return FScaffold(
-          childPad: false,
-          sidebar: wide
-              ? SizedBox(
-                  width: 208,
-                  child: FSidebar(
-                    header: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 16, 12, 18),
-                      child: brand,
-                    ),
-                    footer: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (Platform.isWindows) updateLink(true),
-                        item(Destination.guide),
-                      ],
-                    ),
+        final sidebar = wide
+            ? SizedBox(
+                width: 208,
+                child: FSidebar(
+                  header: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 12, 18),
+                    child: brand,
+                  ),
+                  footer: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final d in Destination.values)
-                        if (d != Destination.guide) item(d),
+                      if (Platform.isWindows) updateLink(true),
+                      item(Destination.guide),
                     ],
                   ),
-                )
-              : null,
+                  children: [
+                    for (final d in Destination.values)
+                      if (d != Destination.guide) item(d),
+                  ],
+                ),
+              )
+            : null;
+        return FScaffold(
+          childPad: false,
           header: wide
               ? null
               : ConstrainedBox(
@@ -215,7 +219,18 @@ class PublisherShell extends ConsumerWidget {
                     ),
                   ),
                 ),
-          child: child,
+          child: NoticeArea(
+            wide: wide,
+            child: Consumer(
+              builder: _listenForNotices,
+              child: Row(
+                children: [
+                  ?sidebar,
+                  Expanded(child: child),
+                ],
+              ),
+            ),
+          ),
         );
       },
     );
