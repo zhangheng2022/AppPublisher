@@ -10,6 +10,7 @@ import 'package:app_publisher/ui/features/updates/update_controller.dart';
 import 'package:app_publisher/app/local_repositories.dart';
 import 'package:app_publisher/main.dart';
 import 'package:app_publisher/ui/publisher_shell.dart';
+import 'package:app_publisher/ui/shared/feedback.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -179,19 +180,42 @@ void main() {
     final router = container.read(routerProvider);
     expect(router.routerDelegate.currentConfiguration.uri.path, '/accounts');
     expect(notice, findsOneWidget);
+    final top = tester.getTopLeft(find.byType(PublisherPage));
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
     expect(toast, findsNothing);
-    expect(
-      tester.getTopLeft(find.byType(PublisherPage)).dy,
-      tester
-          .getBottomLeft(
-            find.byWidget(
-              tester.widget<FScaffold>(find.byType(FScaffold)).header!,
-            ),
-          )
-          .dy,
+    expect(tester.getTopLeft(find.byType(PublisherPage)), top);
+  });
+
+  testWidgets('窄窗通知出现、连续到达和消失时队列设置保持原位可点', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(470, 713));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [localRepositories.overrideWith((_) => f.local)],
+        child: const AppPublisher(),
+      ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('记录'));
+    await tester.pumpAndSettle();
+    final settings = find.text('队列设置');
+    final rect = tester.getRect(settings);
+    for (final message in ['队列设置已保存', '批次 #1 · 批次暂停中']) {
+      showNotice(tester.element(settings), message);
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(tester.getRect(settings.hitTestable()), rect);
+    }
+    await tester.tapAt(rect.center);
+    await tester.pumpAndSettle();
+    expect(find.text('保存设置'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.byType(FToast), findsNothing);
+    expect(tester.getRect(settings.hitTestable()), rect);
   });
 
   for (final narrow in [true, false]) {

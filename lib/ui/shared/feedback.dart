@@ -2,16 +2,14 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 void showNotice(BuildContext context, String text, {bool warning = false}) {
-  final area = context.findAncestorStateOfType<_NoticeAreaState>()!;
-  area._add();
   showRawFToast(
     context: context,
-    onDismiss: area._remove,
     alignment: .topCenter,
     duration: const Duration(seconds: 3),
     builder: (context, _) {
+      final area = context.findAncestorWidgetOfExactType<NoticeArea>()!;
       final toast = FToast(
-        style: area.widget.wide
+        style: area.wide
             ? const .context()
             : .delta(
                 padding: .value(
@@ -23,53 +21,38 @@ void showNotice(BuildContext context, String text, {bool warning = false}) {
         ),
         title: Semantics(liveRegion: true, child: Text(text)),
       );
-      if (area.widget.wide) return toast;
+      if (area.wide) return toast;
       return ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: area._height),
+        constraints: BoxConstraints(maxHeight: area._height(context)),
         child: SingleChildScrollView(primary: false, child: toast),
       );
     },
   );
 }
 
-class NoticeArea extends StatefulWidget {
+class NoticeArea extends StatelessWidget {
   const NoticeArea({required this.wide, required this.child, super.key});
 
   final bool wide;
   final Widget child;
 
-  @override
-  State<NoticeArea> createState() => _NoticeAreaState();
-}
-
-class _NoticeAreaState extends State<NoticeArea> {
-  int _active = 0;
-
-  // 窄窗给提示和正文分配相同的边界，长提示在自己的区域内滚动。
-  double get _height => 12 + MediaQuery.textScalerOf(context).scale(22);
-
-  void _add() => setState(() => _active++);
-
-  void _remove() {
-    if (mounted) setState(() => _active--);
-  }
+  // 窄窗始终预留一行，避免通知显隐时移动鼠标下的按钮。
+  double _height(BuildContext context) =>
+      wide ? 0 : 12 + MediaQuery.textScalerOf(context).scale(22);
 
   @override
   Widget build(BuildContext context) {
-    final compact = !widget.wide;
     return FToaster(
-      style: compact
+      style: !wide
           ? .delta(
               padding: .value(const EdgeInsets.symmetric(horizontal: 8)),
               expandBehavior: .disabled,
               max: 1,
             )
           : const .context(),
-      child: Column(
-        children: [
-          if (compact && _active > 0) SizedBox(height: _height),
-          Expanded(child: widget.child),
-        ],
+      child: Padding(
+        padding: EdgeInsets.only(top: _height(context)),
+        child: child,
       ),
     );
   }
